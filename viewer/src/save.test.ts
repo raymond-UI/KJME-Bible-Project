@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { staleRun, validSave } from "./save";
+import { listenHost, readReply, sameOrigin, saveReply, staleRun, validSave } from "./save";
 
 test("a save names a run, a batch and answers", () => {
   expect(validSave({ run: "main-rut-1", batch: "RUT.1.b01", answers: [] })).toBe(true);
@@ -8,9 +8,35 @@ test("a save names a run, a batch and answers", () => {
   expect(validSave(null)).toBe(false);
 });
 
+test("an id can't be a path or a flag (A1-16a)", () => {
+  for (const run of ["..", "a..b", "--mock", "-x", ".hidden", "a/b", ""]) expect(validSave({ run, batch: "RUT.1.b01", answers: [] })).toBe(false);
+  expect(validSave({ run: "main_rut-1.2", batch: "RUT.1.b01", answers: [] })).toBe(true);
+});
+
+test("only pages served here may save, and only this machine listens unless the LAN is opened (A1-16a)", () => {
+  expect(sameOrigin(null, "localhost:3000")).toBe(true);
+  expect(sameOrigin("http://localhost:3000", "localhost:3000")).toBe(true);
+  expect(sameOrigin("https://evil.example", "localhost:3000")).toBe(false);
+  expect(sameOrigin("null", "localhost:3000")).toBe(false);
+  expect(listenHost({})).toBe("127.0.0.1");
+  expect(listenHost({ KJME_ALLOW_LAN: "1" })).toBe("0.0.0.0");
+});
+
 test("a save from a page on another run of the book is refused (A1-8)", () => {
   const books = [{ code: "JUD", run: "main-jud-b" }];
   expect(staleRun(books, { run: "main-jud-b", batch: "JUD.1.b02", answers: [] })).toBeNull();
   expect(staleRun(books, { run: "main-rut-1", batch: "RUT.1.b01", answers: [] })).toBeNull();
   expect(staleRun(books, { run: "main-jud", batch: "JUD.1.b02", answers: [] })).toContain("now holds main-jud-b");
+});
+
+test("a resolve that worked with an export that failed reads as saved, with what to do (A1-16c)", () => {
+  expect(saveReply("run hold first", null)).toEqual({ status: 500, body: "run hold first" });
+  const ok = saveReply(null, null), half = saveReply(null, "disk full");
+  expect(readReply("main-rut", ok.status, ok.body)).toEqual({ saved: true, note: null });
+  const r = readReply("main-rut", half.status, half.body);
+  expect(r.saved).toBe(true);
+  expect(r.note).toContain("disk full");
+  expect(r.note).toContain("export-viewer --run main-rut");
+  expect(readReply("main-rut", 500, "run hold first")).toEqual({ saved: false, note: "run hold first" });
+  expect(readReply("main-rut", 409, "")).toEqual({ saved: false, note: "The server said 409." });
 });

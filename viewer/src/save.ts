@@ -1,6 +1,7 @@
 // Server-side checks on a save request, kept apart from serve.ts so they can be tested.
 
-const ID = /^[\w.-]+$/;
+/** A run or batch id: letters, digits, "_", "." and "-", starting with a letter or digit and never "..", so it can't be a path or a flag. */
+const ID = /^(?!.*\.\.)[A-Za-z0-9][\w.-]*$/;
 
 export interface ResolveBody { run: string; batch: string; answers: unknown[] }
 export const validSave = (b: any): b is ResolveBody => !!b && ID.test(String(b.run)) && ID.test(String(b.batch)) && Array.isArray(b.answers);
@@ -10,4 +11,35 @@ export function staleRun(books: { code: string; run: string }[], { run, batch }:
   const have = books.find((b) => b.code === batch.split(".")[0]);
   if (!have || have.run === run) return null;
   return `This page shows run ${run}, but the viewer now holds ${have.run}. Reload the page and answer again.`;
+}
+
+/**
+ * Whether a request came from a page served here. A browser sends Origin on a cross-site POST, so a page on another
+ * site cannot save through this server; a request with no Origin (curl on this machine) is let through.
+ */
+export function sameOrigin(origin: string | null, host: string | null): boolean {
+  if (!origin) return true;
+  try { return new URL(origin).host === host; } catch { return false; }
+}
+
+/** The address to listen on: this machine only, unless KJME_ALLOW_LAN=1 opens the viewer to the LAN. */
+export const listenHost = (env: Record<string, string | undefined>) => (env.KJME_ALLOW_LAN === "1" ? "0.0.0.0" : "127.0.0.1");
+
+/**
+ * The reply to a save: a failed resolve is an error, but a resolve that worked and an export that failed is a save,
+ * so the page can say so instead of offering Save again on a decision the run already holds (A1-16c).
+ */
+export function saveReply(resolveErr: string | null, exportErr: string | null): { status: number; body: string } {
+  if (resolveErr) return { status: 500, body: resolveErr };
+  return { status: 200, body: JSON.stringify(exportErr ? { ok: true, exported: false, error: exportErr } : { ok: true, exported: true }) };
+}
+
+/** What the page makes of the reply: whether the run holds the decision, and what to tell the reader. */
+export interface SaveResult { saved: boolean; note: string | null }
+export function readReply(run: string, status: number, text: string): SaveResult {
+  if (status < 200 || status >= 300) return { saved: false, note: text || `The server said ${status}.` };
+  let r: { exported?: boolean; error?: string } = {};
+  try { r = JSON.parse(text); } catch { /* an old server: a plain OK */ }
+  if (r.exported !== false) return { saved: true, note: null };
+  return { saved: true, note: `Saved to the run, but the viewer file did not update (${r.error ?? "export failed"}). In harness/, run bun src/cli.ts export-viewer --run ${run}, then reload.` };
 }

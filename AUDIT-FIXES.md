@@ -58,22 +58,22 @@ When an item is done, set its status, add the commit, and note anything decided 
 
 | ID | Gate | Item | Owner | Status | Commit |
 |---|---|---|---|---|---|
-| A1-8 | gate | One run id per chapter breaks book-level work (accepted text, consistency pass, occurrences lookup; each export replaces the book's viewer file). One run id per book; reject an export or save whose run differs from the manifest's. | code | done | step 5 |
-| A1-9 | | A stopped run still launches the consistency pass, which never caches (fresh id in its input) and cuts groups to 12 verses. | code | done | step 5 |
-| A1-10 | | Bad `--chapters`, `--book`, `--run` fail silently; a new run without `--config` uses the pilot config; `--mock` can mark a real run's batches accepted. | code | done | step 5 |
-| A1-12 | | Budget guard: an unpriced model costs $0; at the lookup limit `tools` is dropped while tool blocks remain (likely a 400). | code | done | step 5 |
-| A1-6 | | C2 always places a change on the first occurrence of its KJV word ("was" in John 1:1). Prefer the occurrence inside an uncovered hunk. | code | done | step 5 |
-| A1-15 | | Batches can reach twice `max_verses` (310 of 6,737 have 7 to 12). Decide whether 12 is fine and document it, or split. | code + Raymond | done (kept, documented); Raymond may choose a strict cap | step 5 |
+| A1-8 | gate | One run id per chapter breaks book-level work (accepted text, consistency pass, occurrences lookup; each export replaces the book's viewer file). One run id per book; reject an export or save whose run differs from the manifest's. | code | done | 7ad72f3 |
+| A1-9 | | A stopped run still launches the consistency pass, which never caches (fresh id in its input) and cuts groups to 12 verses. | code | done | 7ad72f3 |
+| A1-10 | | Bad `--chapters`, `--book`, `--run` fail silently; a new run without `--config` uses the pilot config; `--mock` can mark a real run's batches accepted. | code | done | 7ad72f3 |
+| A1-12 | | Budget guard: an unpriced model costs $0; at the lookup limit `tools` is dropped while tool blocks remain (likely a 400). | code | done | 7ad72f3 |
+| A1-6 | | C2 always places a change on the first occurrence of its KJV word ("was" in John 1:1). Prefer the occurrence inside an uncovered hunk. | code | done | 7ad72f3 |
+| A1-15 | | Batches can reach twice `max_verses` (310 of 6,737 have 7 to 12). Decide whether 12 is fine and document it, or split. | code + Raymond | done (kept, documented); Raymond may choose a strict cap | 7ad72f3 |
 
 ## Step 6. Viewer server and save flow
 
 | ID | Gate | Item | Owner | Status | Commit |
 |---|---|---|---|---|---|
-| A1-16a | | Server listens on all interfaces, no Origin check, accepts `..` and `--mock` as ids. Bind to 127.0.0.1; validate ids and origin. | code | todo | |
-| A1-16b | | Save is live before any pick, so one click records the model's recommendation as yours. Require a pick per question. | code | todo | |
-| A1-16c | | A failed export after a good resolve leaves the card stuck; show "saved, export failed". | code | todo | |
-| A1-16d | | An open escalation with no questions reads "Decided by the run". | code | todo | |
-| A1-16e | | Italics are dropped inside changed spans. | code | todo | |
+| A1-16a | | Server listens on all interfaces, no Origin check, accepts `..` and `--mock` as ids. Bind to 127.0.0.1; validate ids and origin. | code | done | step 6 |
+| A1-16b | | Save is live before any pick, so one click records the model's recommendation as yours. Require a pick per question. | code | done | step 6 |
+| A1-16c | | A failed export after a good resolve leaves the card stuck; show "saved, export failed". | code | done | step 6 |
+| A1-16d | | An open escalation with no questions reads "Decided by the run". | code | done | step 6 |
+| A1-16e | | Italics are dropped inside changed spans. | code | done | step 6 |
 
 ## Step 7. Documents and tidying
 

@@ -69,21 +69,24 @@ function useAnswers(runId: string) {
 function useSave(runId: string, clear: (batch: string) => void, reload: () => Promise<void>) {
   const [saving, setSaving] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  /** Passages the run took but the viewer file did not catch up with: what to tell the reader (A1-16c). */
+  const [savedOnly, setSavedOnly] = useState<Record<string, string>>({});
   const save = async (batch: string, list: Answer[]) => {
     setSaving(batch);
-    const err = await saveDecision(runId, batch, list);
-    setErrors((e) => { const o = { ...e }; if (err) o[batch] = err; else delete o[batch]; return o; });
-    if (!err) { clear(batch); await reload(); }
+    const r = await saveDecision(runId, batch, list);
+    setErrors((e) => { const o = { ...e }; if (!r.saved && r.note) o[batch] = r.note; else delete o[batch]; return o; });
+    if (r.saved && r.note) setSavedOnly((s) => ({ ...s, [batch]: r.note! }));
+    if (r.saved) { clear(batch); await reload(); }
     setSaving(null);
   };
-  return { saving, errors, save };
+  return { saving, errors, savedOnly, save };
 }
 
 /** Answering escalated passages: the reader's picks and saving them, as the decision cards take them. */
 export function useDecisions(runId: string, reload: () => Promise<void>) {
   const ans = useAnswers(runId);
   const sv = useSave(runId, ans.clear, reload);
-  return { answers: ans.answers, pickAnswer: ans.pick, saving: sv.saving, saveErrors: sv.errors, save: sv.save };
+  return { answers: ans.answers, pickAnswer: ans.pick, saving: sv.saving, saveErrors: sv.errors, savedOnly: sv.savedOnly, save: sv.save };
 }
 
 /** Copy to the clipboard, or show the text to copy by hand when the clipboard is blocked. */

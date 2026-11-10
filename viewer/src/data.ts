@@ -1,6 +1,7 @@
 // Where the data comes from: a standalone build inlines it; the web app fetches data/index.json and one file per book.
 import type { Manifest, ViewerData } from "./types";
 import type { Answer } from "./answers";
+import { readReply, type SaveResult } from "./save";
 
 interface Inline { manifest: Manifest; books: Record<string, ViewerData> }
 declare global { interface Window { __KJME_INLINE__?: Inline } }
@@ -46,12 +47,12 @@ export async function canSave(): Promise<boolean> {
   } catch { return false; }
 }
 
-/** Resolve an escalated passage with these answers, then re-export the book. Returns the error text, or null. */
-export async function saveDecision(run: string, batch: string, answers: Answer[]): Promise<string | null> {
+/** Resolve an escalated passage with these answers, then re-export the book: whether the run took it, and what to say. */
+export async function saveDecision(run: string, batch: string, answers: Answer[]): Promise<SaveResult> {
   try {
     const r = await fetch("api/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ run, batch, answers }) });
-    return r.ok ? null : (await r.text()) || `The server said ${r.status}.`;
-  } catch (e) { return `Could not reach the server: ${(e as Error).message}`; }
+    return readReply(run, r.status, await r.text());
+  } catch (e) { return { saved: false, note: `Could not reach the server: ${(e as Error).message}` }; }
 }
 
 /** localStorage under the "kjme:" prefix, the same keys the single-file viewer used. */

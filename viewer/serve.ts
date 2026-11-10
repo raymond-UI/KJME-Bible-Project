@@ -1,7 +1,7 @@
 // Dev server: the app with hot reload, the exported book data from public/, and saving decisions through the harness.
 // Saving runs the harness on this machine, so it is only offered to this machine (KJME_ALLOW_LAN=1 opens it to the LAN).
 import index from "./index.html";
-import { staleRun, validSave, type ResolveBody } from "./src/save";
+import { listenHost, sameOrigin, saveReply, staleRun, validSave, type ResolveBody } from "./src/save";
 
 const port = Number(process.env.PORT ?? 3000);
 const HARNESS = `${import.meta.dir}/../harness`;
@@ -32,10 +32,10 @@ async function refusal(body: unknown): Promise<Response | null> {
   return stale ? new Response(stale, { status: 409 }) : null;
 }
 
-/** Write the answers into the run, then re-export its book for the viewer. */
-async function resolveAndExport({ run, batch, answers }: ResolveBody): Promise<string | null> {
-  return (await harness(["resolve", "--run", run, "--batch", batch, "--answers", JSON.stringify(answers)]))
-    ?? (await harness(["export-viewer", "--run", run]));
+/** Write the answers into the run, then re-export its book for the viewer; the export is skipped if the resolve failed. */
+async function resolveAndExport({ run, batch, answers }: ResolveBody): Promise<{ status: number; body: string }> {
+  const resolveErr = await harness(["resolve", "--run", run, "--batch", batch, "--answers", JSON.stringify(answers)]);
+  return saveReply(resolveErr, resolveErr ? null : await harness(["export-viewer", "--run", run]));
 }
 
 /** One save at a time: two harness processes on one run would overwrite each other's record. */
@@ -45,15 +45,17 @@ const serial = <T>(f: () => Promise<T>): Promise<T> => { const p = queue.then(f,
 /** Resolve one escalated passage with the reader's answers, then re-export its book. */
 async function resolveDecision(req: Request): Promise<Response> {
   if (!allowed(req)) return new Response("Saving is only open to this machine.", { status: 403 });
+  if (!sameOrigin(req.headers.get("origin"), req.headers.get("host"))) return new Response("Saving is only open to pages served here.", { status: 403 });
   const body = await req.json().catch(() => null);
   const refused = await refusal(body);
   if (refused) return refused;
-  const err = await serial(() => resolveAndExport(body as ResolveBody));
-  return err ? new Response(err, { status: 500 }) : Response.json({ ok: true });
+  const r = await serial(() => resolveAndExport(body as ResolveBody));
+  return new Response(r.body, { status: r.status });
 }
 
 const server: Bun.Server<undefined> = Bun.serve({
   port,
+  hostname: listenHost(process.env),
   routes: {
     "/": index,
     "/api/live": (req): Response => Response.json({ send: allowed(req) }),

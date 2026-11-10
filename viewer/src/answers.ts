@@ -20,7 +20,7 @@ export const questionKey = (q: Question) => `${q.verse}|${q.kjv}`;
 export const savedPick = (q: Question, p: Pick): SavedPick => ("i" in p ? { wording: q.choices[p.i]?.wording ?? null } : { other: p.other });
 
 /** The reader's saved pick for a question, if it still matches one of its choices. */
-function storedPick(answers: Answers, batch: string, q: Question): Pick | null {
+export function storedPick(answers: Answers, batch: string, q: Question): Pick | null {
   const s = answers[batch]?.[questionKey(q)];
   if (!s || typeof s !== "object") return null;
   if ("other" in s) return typeof s.other === "string" ? { other: s.other } : null;
@@ -62,9 +62,12 @@ export function answerFor(q: Question, p: Pick): Answer | null {
   return { verse_id: q.verse, kjv: q.kjv, wording: norm(w) === norm(q.kjv) ? null : w };
 }
 
-/** Every question's answer, or null if any is not answered yet. */
+/**
+ * Every question's answer, or null if any is not answered yet. Only the reader's own picks count: the
+ * recommendation is shown in the verse, but saving it unpicked would record the model's answer as the reader's (A1-16b).
+ */
 export function answersFor(d: PassageDecision, answers: Answers): Answer[] | null {
-  const out = d.questions.map((q, i) => answerFor(q, pickOf(answers, d, i)));
+  const out = d.questions.map((q) => { const p = storedPick(answers, d.batch, q); return p && answerFor(q, p); });
   return out.every(Boolean) ? (out as Answer[]) : null;
 }
 

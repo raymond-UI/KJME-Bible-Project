@@ -91,4 +91,16 @@ describe("Doc", () => {
     expect(html).toContain(" done");
     expect(html).toContain(" flagged");
   });
+
+  test("italics inside a change or a routine update stay italic (A1-16e)", () => {
+    const d = structuredClone(data), v = d.verses.find((x) => x.runs.read.some((r) => r.c?.startsWith("chg ")) && x.runs.read.some((r) => r.c === "mech"))!;
+    const chg = v.runs.read.find((r) => r.c?.startsWith("chg "))!, mech = v.runs.read.find((r) => r.c === "mech")!;
+    chg.c = "it " + chg.c;
+    mech.c = "it mech";
+    const html = (mechOn: boolean) => renderToStaticMarkup(
+      <Doc data={d} model={buildModel(d)} view="clean" mech={mechOn} focus active={null} status={() => null} onPick={() => {}} />);
+    expect(html(false)).toMatch(new RegExp(`<span class="u [^"]*"[^>]*><i>${chg.t}</i></span>`));
+    expect(html(false)).toContain(`<i>${mech.t}</i>`);
+    expect(html(true)).toContain(`<span class="m"><i>${mech.t}</i></span>`);
+  });
 });

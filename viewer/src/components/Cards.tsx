@@ -1,7 +1,7 @@
 // Rail cards: one per group of identical edits, and one per passage decision.
 import { useEffect, useRef } from "react";
 import type { Choice, PassageDecision, Question, ViewerData } from "../types";
-import { answersFor, decisionLine, partsFor, pickOf, type Answer, type Answers, type Pick } from "../answers";
+import { answersFor, decisionLine, partsFor, pickOf, storedPick, type Answer, type Answers, type Pick } from "../answers";
 import { groupLabel, who, type DecisionItem, type Group, type Item, type Model } from "../model";
 import type { Status } from "./Doc";
 import { Diff, HowDecided, PlainRuns, Reason, Snippet } from "./bits";
@@ -18,6 +18,8 @@ export interface CardApi {
   live: boolean;
   saving: string | null;
   saveErrors: Record<string, string>;
+  /** Passages saved to the run whose viewer file failed to update, and what to do about it. */
+  savedOnly: Record<string, string>;
   focusNote: number;
   open: (key: string) => void;
   approve: (key: string) => void;
@@ -174,18 +176,19 @@ function ChoiceRow({ q, c, name, on, pick }: { q: Question; c: Choice; name: str
 
 /** One disputed span: the verse with the pick in it, every choice, and a field for other wording. */
 function QuestionBlock({ d, q, qi, api }: { d: PassageDecision; q: Question; qi: number; api: CardApi }) {
-  const p = pickOf(api.answers, d, qi), name = `${d.batch}-${qi}`;
-  const other = "other" in p ? p.other : "";
+  // The verse shows the pick, else the recommendation; a radio is checked only once the reader picks (A1-16b).
+  const p = pickOf(api.answers, d, qi), mine = storedPick(api.answers, d.batch, q), name = `${d.batch}-${qi}`;
+  const other = mine && "other" in mine ? mine.other : "";
   const set = (x: Pick) => api.pickAnswer(d.batch, q, x);
   return (
     <fieldset className="qb" aria-label={`“${q.kjv}” in ${q.ref}`}>
       <VerseLine q={q} p={p} />
       <div className="rows">
-        {q.choices.map((c, i) => <ChoiceRow key={i} q={q} c={c} name={name} on={"i" in p && p.i === i} pick={() => set({ i })} />)}
-        <label className={`row${"other" in p ? " on" : ""}`}>
-          <input type="radio" name={name} checked={"other" in p} onChange={() => set({ other })} />
+        {q.choices.map((c, i) => <ChoiceRow key={i} q={q} c={c} name={name} on={!!mine && "i" in mine && mine.i === i} pick={() => set({ i })} />)}
+        <label className={`row${mine && "other" in mine ? " on" : ""}`}>
+          <input type="radio" name={name} checked={!!mine && "other" in mine} onChange={() => set({ other })} />
           <input className="otherw" type="text" placeholder="Other wording" aria-label={`Other wording for “${q.kjv}”`}
-            value={other} onFocus={() => { if (!("other" in p)) set({ other }); }} onChange={(e) => set({ other: e.currentTarget.value })} />
+            value={other} onFocus={() => { if (!mine || !("other" in mine)) set({ other }); }} onChange={(e) => set({ other: e.currentTarget.value })} />
         </label>
       </div>
     </fieldset>
@@ -198,7 +201,7 @@ function Decided({ d }: { d: PassageDecision }) {
     <>
       {d.questions.map((q, qi) => <VerseLine key={qi} q={q} p={{ i: Math.max(0, q.chosen) }} />)}
       {!d.questions.length && <p className="ctx2">{d.question}</p>}
-      <p className="done-l">Decided by {d.resolved_by ?? "the run"}</p>
+      <p className="done-l">{d.resolved_by ? `Decided by ${d.resolved_by}` : "Decided"}</p>
     </>
   );
 }
@@ -217,7 +220,8 @@ function Settled({ d, api }: { d: PassageDecision; api: CardApi }) {
 
 /** Save through the dev server, or copy the answers when the viewer cannot save. */
 function SaveBar({ d, api }: { d: PassageDecision; api: CardApi }) {
-  const list = answersFor(d, api.answers), busy = api.saving === d.batch, err = api.saveErrors[d.batch];
+  const list = answersFor(d, api.answers), busy = api.saving === d.batch, err = api.saveErrors[d.batch], done = api.savedOnly[d.batch];
+  if (done) return <p className="err" role="status">{done}</p>;
   const go = () => {
     if (!list) return;
     if (api.live) api.save(d.batch, list);
@@ -233,14 +237,33 @@ function SaveBar({ d, api }: { d: PassageDecision; api: CardApi }) {
   );
 }
 
+/**
+ * An open passage with no wording to pick (no eligible candidate, or a question the run could not tie to words):
+ * how to answer it, since the viewer has nothing to save (A1-16d). The card's header carries the question.
+ */
+function OpenWithoutWords({ d, run }: { d: PassageDecision; run: string }) {
+  return (
+    <p className="done-l">Open. Answer it in harness/: <code>bun src/cli.ts resolve --run {run} --batch {d.batch} --select recommended</code>, or a candidate id.</p>
+  );
+}
+
+function OpenBody({ d, api }: { d: PassageDecision; api: CardApi }) {
+  if (!d.questions.length) return <OpenWithoutWords d={d} run={api.data.run.id} />;
+  return (
+    <>
+      {d.questions.map((q, qi) => <QuestionBlock key={qi} d={d} q={q} qi={qi} api={api} />)}
+      <Settled d={d} api={api} />
+      <SaveBar d={d} api={api} />
+    </>
+  );
+}
+
 function DecisionBody({ x, api }: { x: DecisionItem; api: CardApi }) {
-  const d = x.d, open = d.status !== "resolved" && d.questions.length > 0;
+  const d = x.d;
   return (
     <div className="cb">
       {d.context && <p className="ctx2">{d.context}</p>}
-      {open ? d.questions.map((q, qi) => <QuestionBlock key={qi} d={d} q={q} qi={qi} api={api} />) : <Decided d={d} />}
-      <Settled d={d} api={api} />
-      {open && <SaveBar d={d} api={api} />}
+      {d.status === "resolved" ? <><Decided d={d} /><Settled d={d} api={api} /></> : <OpenBody d={d} api={api} />}
     </div>
   );
 }

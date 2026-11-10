@@ -28,7 +28,8 @@ describe("answers", () => {
     expect(answerFor(q, { i: idx("first state") })).toMatchObject({ verse_id: "JUD.1.6", kjv: "first estate", wording: "first state" });
     expect(answerFor(q, { other: "First Estate" })!.wording).toBeNull();
     expect(answerFor(q, { other: "  " })).toBeNull();
-    expect(answersFor(d, {})).toHaveLength(1);
+    expect(answersFor(d, {})).toBeNull(); // the recommendation is shown, not saved unpicked (A1-16b)
+    expect(answersFor(d, saved(null))).toHaveLength(1);
     expect(answersFor(d, { [d.batch]: { [K]: { other: "" } } })).toBeNull();
   });
 

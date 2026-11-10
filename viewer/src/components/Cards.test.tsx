@@ -14,7 +14,7 @@ const data = php as unknown as ViewerData;
 const model = buildModel(data);
 const noop = () => {};
 const api = (o: Partial<CardApi> = {}): CardApi => ({
-  data, model, active: null, status: () => null, note: () => "", answers: {}, live: true, saving: null, saveErrors: {}, focusNote: 0,
+  data, model, active: null, status: () => null, note: () => "", answers: {}, live: true, saving: null, saveErrors: {}, savedOnly: {}, focusNote: 0,
   open: noop, approve: noop, flag: noop, undo: noop, setNote: noop, pickAnswer: noop, save: noop, copy: noop, jump: noop, gloss: noop, ...o,
 });
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
@@ -114,12 +114,35 @@ describe("DecisionCard", () => {
     expect(typed).toContain("<mark>original rank</mark>");
   });
 
+  test("Save waits for a pick on every question; the recommendation is shown but not checked (A1-16b)", () => {
+    const none = html(<DecisionCard x={x} api={japi({ active: x.key })} />);
+    expect(none).toMatch(/<button class="act sv" disabled="">Save decision/);
+    expect(none).not.toContain('checked=""');
+    const q = d.questions[0]!, i = q.choices.findIndex((c) => c.recommended);
+    const picked = html(<DecisionCard x={x} api={japi({ active: x.key, answers: { [d.batch]: { [questionKey(q)]: { wording: q.choices[i]!.wording } } } })} />);
+    expect(picked).toMatch(/<button class="act sv">Save decision/);
+    expect(picked).toContain('checked=""');
+  });
+
   test("empty typed wording cannot be saved; the static viewer copies instead; errors show", () => {
     const h = html(<DecisionCard x={x} api={japi({ active: x.key, answers: { [d.batch]: { [questionKey(d.questions[0]!)]: { other: " " } } } })} />);
     expect(h).toMatch(/<button class="act sv" disabled="">Save decision/);
     expect(html(<DecisionCard x={x} api={japi({ active: x.key, live: false })} />)).toContain(">Copy decision</button>");
     expect(html(<DecisionCard x={x} api={japi({ active: x.key, saving: d.batch })} />)).toContain("Saving…");
     expect(html(<DecisionCard x={x} api={japi({ active: x.key, saveErrors: { [d.batch]: "run hold first" } })} />)).toContain("run hold first");
+  });
+
+  test("a passage saved to the run whose export failed says so, without offering Save again (A1-16c)", () => {
+    const h = html(<DecisionCard x={x} api={japi({ active: x.key, savedOnly: { [d.batch]: "Saved to the run, but the viewer file did not update" } })} />);
+    expect(h).toContain("Saved to the run");
+    expect(h).not.toContain("Save decision");
+  });
+
+  test("an open passage with no words to pick says it is open and how to answer it (A1-16d)", () => {
+    const bare = { ...x, d: { ...d, questions: [], status: "escalated" } };
+    const h = html(<DecisionCard x={bare} api={japi({ active: x.key })} />);
+    expect(h).not.toContain("Decided");
+    expect(h).toContain(`resolve --run ${jdata.run.id} --batch ${d.batch}`);
   });
 
   test("a decided passage reads back, without choices", () => {
