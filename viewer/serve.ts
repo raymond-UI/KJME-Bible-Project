@@ -28,12 +28,16 @@ async function resolveAndExport({ run, batch, answers }: ResolveBody): Promise<s
     ?? (await harness(["export-viewer", "--run", run]));
 }
 
+/** One save at a time: two harness processes on one run would overwrite each other's record. */
+let queue: Promise<unknown> = Promise.resolve();
+const serial = <T>(f: () => Promise<T>): Promise<T> => { const p = queue.then(f, f); queue = p.catch(() => {}); return p; };
+
 /** Resolve one escalated passage with the reader's answers, then re-export its book. */
 async function resolveDecision(req: Request): Promise<Response> {
   if (!allowed(req)) return new Response("Saving is only open to this machine.", { status: 403 });
   const body = await req.json().catch(() => null);
   if (!valid(body)) return new Response("Send {run, batch, answers}.", { status: 400 });
-  const err = await resolveAndExport(body);
+  const err = await serial(() => resolveAndExport(body));
   return err ? new Response(err, { status: 500 }) : Response.json({ ok: true });
 }
 

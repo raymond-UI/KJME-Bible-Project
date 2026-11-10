@@ -153,3 +153,28 @@ test("an untabled -eth form left unchanged is a warning (C4)", () => {
   const r = materialize({ verses: [{ id: "TST.1.1", text: "He that zzzeth shall live.", changes: [] }] }, { id: "t", batch_id: "b", author: "t", attempt: 1 }, [v], tables, glossary);
   expect(r.report.results.find((x) => x.check === "C4")?.severity).toBe("warning");
 });
+
+test("a kept word counts as a use of its KEEP sense", async () => {
+  const { keptSenses } = await import("./pipeline.js");
+  const g = new Glossary(join(mkdtempSync(join(tmpdir(), "kjme-")), "g.json"), 3);
+  g.entries = [
+    { id: "g-stay-keep", kjv_form: "stay", sense: "remain", update: "KEEP", category: "keep", status: "proposed" },
+    { id: "g-stay-refrain", kjv_form: "stay", sense: "hold back", update: "refrain", category: "shifted_meaning", status: "proposed" },
+  ];
+  const kept = pretagVerse({ id: "GEN.19.17", book: "GEN", chapter: 19, verse: 17, text: "neither stay thou in all the plain", italics: [], paragraph_start: false }, tables, NONE, g);
+  expect(keptSenses([kept], [{ id: "GEN.19.17", text: "", changes: [] }] as any, g)).toEqual(["g-stay-keep"]);
+  const s = kept.pretag.find((p) => p.text === "stay")!;
+  expect(keptSenses([kept], [{ id: "GEN.19.17", text: "", changes: [{ kjv: { start: s.start, end: s.end, text: "stay" } }] }] as any, g)).toEqual([]);
+});
+
+test("an escalate-only term changed per a human's ruling needs no new flag (C5)", () => {
+  const g = new Glossary(join(mkdtempSync(join(tmpdir(), "kjme-")), "g.json"), 3);
+  const kjv = "These are spots in your feasts of charity.";
+  const lockedE = { locked: [], escalate_only: [{ term: "charity" }] };
+  const v = pretagVerse({ id: "JUD.1.12", book: "JUD", chapter: 1, verse: 12, text: kjv, italics: [], paragraph_start: false }, tables, lockedE, g);
+  const run = (gid: string | null) => materialize({ verses: [{ id: "JUD.1.12", text: "These are spots in your feasts of love.", changes: [{ kjv: "charity", update: "love", category: "shifted_meaning", reason: "R4", glossary_id: gid, uncertain: false, evidence: [] } as RawChange] }] },
+    { id: "t", batch_id: "b", author: "t", attempt: 1 }, [v], tables, g).report.results.filter((r) => r.check === "C5");
+  expect(run(null)).toHaveLength(1);
+  g.rule([{ verse_id: "JUD.1.12", kjv: "charity", wording: "love" }], "Raymond", "D-1");
+  expect(run("g-charity-love")).toHaveLength(0);
+});

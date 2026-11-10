@@ -58,6 +58,7 @@ One `candidate` (`schemas/candidate.schema.json`). JSON only. No prose outside i
    Code computes character offsets, italics and pronoun number marks from your text, and logs the mechanical changes (pronouns and table verb forms) itself. Do not log those.
 6. For any word you change that has no glossary entry, add a `glossary_proposals` entry:
    - the sense
+   - `applies_when` (the context this sense applies in) and, if the word has other senses, `not_when`
    - the update
    - the verse id as an example
 7. **Re-read each verse aloud in your head against the KJV.** If the meaning moved at all, revert the change.

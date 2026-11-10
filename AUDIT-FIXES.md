@@ -10,25 +10,25 @@ When an item is done, set its status, add the commit, and note anything decided 
 
 | ID | Gate | Item | Owner | Status | Commit |
 |---|---|---|---|---|---|
-| A1-1 | gate | Debate round 2 shows each reviewer its own review (`pipeline.ts:206`). Swap the arguments; test whose review arrives. | code | done | STEP1 |
-| A2-C1 | gate | "art" (the noun) becomes "are" and C4 forces it (EXO.30.25, EXO.30.35, 2CH.16.14, ACT.17.29). Map "art" only as a verb next to "thou". | code | done | STEP1 |
-| A2-C2 | gate | "justifieth" and "sanctifieth" are locked, so "justifies" fails C5 (8 verses). Lock the lemma, allow the regular ending. | code | done | STEP1 |
-| A1-7 | gate | C9 exempts every mechanical tag, so names ending in -eth (Mephibosheth, Ashtoreth; 42 names) lose the name check. Exempt only tokens the tables change; add ordinals ("twentieth") to the stoplist; catch "forgettest"/"dwellest" without "thou"; add a check that flagged -eth/-est forms are gone or logged as kept; extend the tables from the scan. | code | done | STEP1 |
-| A1-3 | gate | Track view shows deleted KJV words as live text when a run's first change id is mechanical (`Doc.tsx:39`; 9 runs in Ruth). | code | done | STEP1 |
-| A1-4 | gate | Viewer saves picks by position; a re-export points them at other wording, and an out-of-range index crashes the card. Store verse, KJV span and wording; re-match on load. | code | done | STEP1 |
-| A2-S1 | | Translator prompt: the question and command sub-bullets sit under `perfect`, not `word_order` (`_translator-base.md:40-44`). | code | done | STEP1 |
+| A1-1 | gate | Debate round 2 shows each reviewer its own review (`pipeline.ts:206`). Swap the arguments; test whose review arrives. | code | done | acf20d2 |
+| A2-C1 | gate | "art" (the noun) becomes "are" and C4 forces it (EXO.30.25, EXO.30.35, 2CH.16.14, ACT.17.29). Map "art" only as a verb next to "thou". | code | done | acf20d2 |
+| A2-C2 | gate | "justifieth" and "sanctifieth" are locked, so "justifies" fails C5 (8 verses). Lock the lemma, allow the regular ending. | code | done | acf20d2 |
+| A1-7 | gate | C9 exempts every mechanical tag, so names ending in -eth (Mephibosheth, Ashtoreth; 42 names) lose the name check. Exempt only tokens the tables change; add ordinals ("twentieth") to the stoplist; catch "forgettest"/"dwellest" without "thou"; add a check that flagged -eth/-est forms are gone or logged as kept; extend the tables from the scan. | code | done | acf20d2 |
+| A1-3 | gate | Track view shows deleted KJV words as live text when a run's first change id is mechanical (`Doc.tsx:39`; 9 runs in Ruth). | code | done | acf20d2 |
+| A1-4 | gate | Viewer saves picks by position; a re-export points them at other wording, and an out-of-range index crashes the card. Store verse, KJV span and wording; re-match on load. | code | done | acf20d2 |
+| A2-S1 | | Translator prompt: the question and command sub-bullets sit under `perfect`, not `word_order` (`_translator-base.md:40-44`). | code | done | acf20d2 |
 
 ## Step 2. Glossary control
 
 | ID | Gate | Item | Owner | Status | Commit |
 |---|---|---|---|---|---|
-| A1-2 | gate | Shared glossary approves coordinator entries after 3 uses with no human. Turn off auto-ratification for the shared glossary. | code | todo | |
-| A2-C4 | gate | Require `applies_when` on new entries; clean `main-glossary.json` by hand (`g-left-stopped`, `g-wherefore-therefore`, duplicates `g-lust-desires`/`g-lusts-desires`, a form with parentheses); put coordinator entries back to proposed. Find why KEEP senses never gain uses. | code + Raymond | todo | |
-| A2-C7 | gate | A human answer on an escalation is not written to the glossary (`pipeline.ts:414` passes `[]`), so the same question is asked again. Save answers as ratified entries. | code | todo | |
-| A1-14 | | `glossary_conflict` escalations cannot be resolved (2 on record). Add a resolve path; pause the entry meanwhile. | code | todo | |
-| A2-W7 | | Glossary warnings are noise: 57 of 63 from `g-which-who` and `g-left-stopped`. Sense-split single-sense seeds ("let", "wherefore", "meat", "suffer"). | code | todo | |
-| A2-W6 | | Translators' glossary proposals (119) are never read. Show them to the coordinator, or stop asking. | code | todo | |
-| A1-13 | | Shared files written without lock or atomic rename (`util.ts`, `glossary.ts`, `serve.ts`). Temp file + rename, a lock file, serialised saves. | code | todo | |
+| A1-2 | gate | Shared glossary approves coordinator entries after 3 uses with no human. Turn off auto-ratification for the shared glossary. | code | done | step 2 |
+| A2-C4 | gate | Require `applies_when` on new entries; clean `main-glossary.json` by hand (`g-left-stopped`, `g-wherefore-therefore`, duplicates `g-lust-desires`/`g-lusts-desires`, a form with parentheses); put coordinator entries back to proposed. Find why KEEP senses never gain uses. | code + Raymond | done (code and clean); Raymond promotes entries | step 2 |
+| A2-C7 | gate | A human answer on an escalation is not written to the glossary (`pipeline.ts:414` passes `[]`), so the same question is asked again. Save answers as ratified entries. | code | done | step 2 |
+| A1-14 | | `glossary_conflict` escalations cannot be resolved (2 on record). Add a resolve path; pause the entry meanwhile. | code | done | step 2 |
+| A2-W7 | | Glossary warnings are noise: 57 of 63 from `g-which-who` and `g-left-stopped`. Sense-split single-sense seeds ("let", "wherefore", "meat", "suffer"). | code | done | step 2 |
+| A2-W6 | | Translators' glossary proposals (119) are never read. Show them to the coordinator, or stop asking. | code | done | step 2 |
+| A1-13 | | Shared files written without lock or atomic rename (`util.ts`, `glossary.ts`, `serve.ts`). Temp file + rename, a lock file, serialised saves. | code | done | step 2 |
 
 ## Step 3. Review flow
 

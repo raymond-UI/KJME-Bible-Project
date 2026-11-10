@@ -220,7 +220,7 @@ export async function processBatch(ctx: PipelineCtx, plan: BatchPlan, prev: { ba
   const minConfidence = config.escalation?.min_confidence ?? 0.7;
   const coordIn = {
     ...batchInput(ctx, plan, prev, agents.hasReference("coordinator")),
-    candidates: pool_.map((x) => ({ id: x.c.id, author: x.c.author, ...candidateView(x.c, x.r, x.c.id) })),
+    candidates: pool_.map((x) => ({ id: x.c.id, author: x.c.author, ...candidateView(x.c, x.r, x.c.id), glossary_proposals: x.c.glossary_proposals ?? [] })),
     reviews: finalReviews, eligible, debate: { ran: debated, triggers: reasons }, confidence_threshold: minConfidence,
     ...(eligible.length === 0 ? { note: "No candidate is eligible. Escalate, with a precise question and your recommendation." } : {}),
   };
@@ -287,10 +287,11 @@ export async function processBatch(ctx: PipelineCtx, plan: BatchPlan, prev: { ba
 
 function applyAccepted(ctx: PipelineCtx, batchId: string, decisionId: string, verses: Candidate["verses"], proposals: any[]): void {
   const used = verses.flatMap((v) => v.changes.map((c) => c.glossary_id).filter(Boolean)) as string[];
-  ctx.glossary.recordUses(used);
-  const { added, conflicts } = ctx.glossary.propose(proposals, decisionId);
-  for (const c of conflicts) ctx.store.add("escalations", { id: newId("E"), batch_id: batchId, decision_id: decisionId, trigger: "glossary_conflict", question: `Glossary conflict for "${c.kjv_form}" (${c.sense}): existing "${c.existing}" (${c.existing_id}) vs proposed "${c.proposed}".`, options: [{ label: c.existing, ref: c.existing_id }, { label: c.proposed, ref: "proposed" }], status: "open", blocking: false, at: now() });
+  ctx.glossary.recordUses([...used, ...keptSenses(storedVerses(ctx, batchId), verses, ctx.glossary)]);
+  const { added, conflicts, refused } = ctx.glossary.propose(proposals, decisionId);
+  for (const c of conflicts) ctx.store.add("escalations", { id: newId("E"), batch_id: batchId, decision_id: decisionId, trigger: "glossary_conflict", question: `Glossary conflict for "${c.kjv_form}" (${c.sense}): existing "${c.existing}" (${c.existing_id}) vs proposed "${c.proposed}".`, options: [{ label: c.existing, ref: c.existing_id }, { label: c.proposed, ref: "proposed" }], conflict: c, status: "open", blocking: false, at: now() });
   if (added.length) ctx.store.add("events", { id: newId("ev"), type: "glossary_added", batch_id: batchId, decision_id: decisionId, entries: added, at: now() });
+  if (refused.length) ctx.store.add("events", { id: newId("ev"), type: "glossary_refused", batch_id: batchId, decision_id: decisionId, reason: "no applies_when", proposals: refused, at: now() });
   saveAccepted(ctx.store, verses, batchId, decisionId, "accepted");
   ctx.store.setBatch(batchId, "accepted");
 }
@@ -415,5 +416,36 @@ export function acceptResolution(ctx: PipelineCtx, esc: any, cand: Candidate, by
   const decisionId = newId("D");
   ctx.store.add("decisions", { id: decisionId, batch_id: esc.batch_id, decided_by: by, outcome: "select", winner: cand.id, final_verses: cand.verses, rationale: note ?? `Human resolution of escalation ${esc.id}.`, confidence: 1, supersedes: esc.decision_id, at: now() });
   ctx.store.add("escalations", { ...esc, status: "resolved", resolved_by: by, resolution: cand.id, ...(answers ? { answers } : {}), resolved_at: now() });
+  // The answers become ratified rulings, so the next run follows them instead of asking again.
+  const ruled = answers?.length ? ctx.glossary.rule(answers, by, decisionId) : [];
+  if (ruled.length) ctx.store.add("events", { id: newId("ev"), type: "glossary_ruled", batch_id: esc.batch_id, decision_id: decisionId, entries: ruled, by, at: now() });
   applyAccepted(ctx, esc.batch_id, decisionId, cand.verses, []);
+}
+
+/** Open glossary_conflict escalations. */
+export const openConflicts = (store: Store): any[] =>
+  latest(store.all("escalations")).filter((e) => e.trigger === "glossary_conflict" && e.status === "open");
+
+/** A human settles a glossary conflict: the existing entry is ratified, or replaced by the proposed rendering. */
+export function settleConflict(ctx: PipelineCtx, esc: any, pick: "existing" | "proposed", by: string): string {
+  const c = esc.conflict ?? { existing_id: esc.options?.[0]?.ref, proposed: esc.options?.[1]?.label, decision_id: esc.decision_id };
+  const id = ctx.glossary.settle(c, pick, by);
+  ctx.store.add("escalations", { ...esc, status: "resolved", resolved_by: by, resolution: id, resolved_at: now() });
+  return id;
+}
+
+/**
+ * KEEP senses a batch applied: a kept word makes no change to cite, so without this a KEEP entry never gains a
+ * use. A tagged word left unchanged, whose form has a KEEP entry, counts as a use of that entry.
+ */
+export function keptSenses(pretagged: PretaggedVerse[], verses: Candidate["verses"], glossary: Glossary): string[] {
+  const out: string[] = [];
+  for (const pv of pretagged) {
+    const changes = verses.find((v) => v.id === pv.id)?.changes ?? [];
+    for (const p of pv.pretag) {
+      const e = p.tag === "glossary" && p.glossary_id ? glossary.get(p.glossary_id) : undefined;
+      if (e?.update === "KEEP" && !changes.some((c) => c.kjv.start < p.end && p.start < c.kjv.end)) out.push(e.id);
+    }
+  }
+  return out;
 }

@@ -22,3 +22,13 @@ test("C6 fails when a sense pinned to this verse is not followed", () => {
   expect(glossaryVerdict(tags(pinnedKeep, to), "PHP.3.10", "made conformable to his death", () => false)?.hard).toBe(true);
   expect(glossaryVerdict(tags(pinnedKeep, to), "PHP.3.10", "made conformable unto his death", () => true)).toBeNull();
 });
+
+test("C6 counts a proposed KEEP sibling, so a word kept in its ordinary sense does not warn (A2-W7)", () => {
+  const proposedKeep = { ...keep, status: "proposed" as const };
+  expect(glossaryVerdict(tags(proposedKeep, to), "RUT.1.3", "and she was left", () => true)).toBeNull();
+});
+
+test("C6 pins a verse only through an active entry", () => {
+  const proposedPin = { ...entry("g-unto-keep", "KEEP", ["PHP.3.10"]), status: "proposed" as const };
+  expect(glossaryVerdict(tags(proposedPin, to), "PHP.3.10", "made conformable to his death", () => false)).toBeNull();
+});

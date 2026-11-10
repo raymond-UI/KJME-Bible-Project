@@ -53,23 +53,29 @@ function levenshtein(a: string, b: string): number {
 
 type GlossaryTag = { i: number; text: string; g: GlossaryEntry };
 
-/** Active glossary tags grouped by the KJV words they cover: several entries on one word are its senses. */
+const active = (g: GlossaryEntry) => g.status === "ratified" || g.status === "provisional";
+
+/**
+ * Glossary tags grouped by the KJV words they cover: several entries on one word are its senses. A word is checked
+ * once one of its senses is active, and then every sense not rejected counts, so a word kept in its ordinary sense
+ * (a `KEEP` sibling still `proposed`) does not warn.
+ */
 function glossaryGroups(pretag: PretaggedVerse["pretag"], glossary: Glossary): GlossaryTag[][] {
   const groups = new Map<string, GlossaryTag[]>();
   for (const p of pretag) {
     const g = p.tag === "glossary" ? glossary.get(p.glossary_id!) : undefined;
-    if (!g || !(g.status === "ratified" || g.status === "provisional")) continue;
+    if (!g || g.status === "rejected") continue;
     const k = `${p.i}:${p.text.toLowerCase()}`;
     groups.set(k, [...(groups.get(k) ?? []), { i: p.i, text: p.text, g }]);
   }
-  return [...groups.values()];
+  return [...groups.values()].filter((group) => group.some((t) => active(t.g)));
 }
 
 /** C6 for one word: a hard failure if an entry pins this verse and is not followed; a warning if no sense is followed. */
 export function glossaryVerdict(group: GlossaryTag[], verseId: string, text: string, kept: (i: number) => boolean): { hard: boolean; detail: string } | null {
   const lower = text.toLowerCase();
   const followed = (t: GlossaryTag) => t.g.update === "KEEP" ? kept(t.i) : lower.includes(t.g.update.toLowerCase());
-  const pinned = group.filter((t) => (t.g.examples ?? []).includes(verseId));
+  const pinned = group.filter((t) => active(t.g) && (t.g.examples ?? []).includes(verseId));
   if (pinned.length && !pinned.some(followed)) {
     const g = pinned[0]!.g;
     return { hard: true, detail: `glossary ${g.id} pins "${g.kjv_form}" -> "${g.update}" in this verse` };
@@ -213,7 +219,7 @@ export function materialize(
     }
     for (const p of v.pretag.filter((p) => p.tag === "escalate_only")) {
       const touched = ranges.filter((r) => r.a[0] <= p.i && p.i < r.a[1]);
-      for (const r of touched) if (!askedAbout(r.c)) fail("C5", v.id, `change to escalate-only term "${p.text}" must set uncertain: true (R7)`);
+      for (const r of touched) if (!askedAbout(r.c) && !followsRuling(r.c, glossary)) fail("C5", v.id, `change to escalate-only term "${p.text}" must set uncertain: true (R7)`);
     }
 
     // C6: glossary compliance. Entries for the same KJV word are its senses: the rendering needs to follow one of them.
@@ -281,6 +287,12 @@ export function mechanicalRaw(verses: PretaggedVerse[]): { verses: RawVerse[] } 
 export const HUMAN = "human";
 /** R7: a model may change an escalate-only term only by flagging it for a human; a human's own answer needs no flag. */
 export const askedAbout = (c: Pick<Change, "uncertain" | "source">): boolean => c.uncertain || c.source === HUMAN;
+
+/** A change that cites a human's ratified ruling and renders it: an escalate-only term already decided needs no new flag. */
+function followsRuling(c: Pick<Change, "glossary_id" | "update">, glossary: Glossary): boolean {
+  const e = c.glossary_id ? glossary.get(c.glossary_id) : undefined;
+  return !!e && e.status === "ratified" && !!e.ratified_by && e.ratified_by !== "auto" && changeKey("", e.update) === changeKey("", c.update.text);
+}
 
 /** Normalized (kjv, update) key, for checking that merged changes exist in some source. */
 export function changeKey(kjv: string, update: string): string {

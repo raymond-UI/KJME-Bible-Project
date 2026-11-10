@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname } from "node:path";
 
@@ -6,9 +6,41 @@ export function readJson<T = any>(path: string): T {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
+/** Write through a temp file and rename, so a reader never sees half a file and a crash never leaves one. */
 export function writeJson(path: string, data: unknown): void {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, JSON.stringify(data, null, 2) + "\n");
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n");
+  renameSync(tmp, path);
+}
+
+const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch (e: any) { return e?.code === "EPERM"; } };
+const held = new Set<string>();
+
+/**
+ * Take `<path>.lock` for the rest of this process, so two runs cannot overwrite each other's copy of a shared
+ * file. A lock left by a process that has exited is taken over. Throws if a live process holds it.
+ */
+export function holdLock(path: string): void {
+  const lock = `${path}.lock`;
+  if (held.has(lock)) return;
+  mkdirSync(dirname(lock), { recursive: true });
+  for (let tries = 0; tries < 2; tries++) {
+    try {
+      const fd = openSync(lock, "wx");
+      writeSync(fd, String(process.pid));
+      closeSync(fd);
+      held.add(lock);
+      process.on("exit", () => rmSync(lock, { force: true }));
+      return;
+    } catch (e: any) {
+      if (e?.code !== "EEXIST") throw e;
+      const pid = Number(readFileSync(lock, "utf8"));
+      if (pid && pid !== process.pid && alive(pid)) throw new Error(`${path} is in use by process ${pid}; wait for it to finish`);
+      rmSync(lock, { force: true });
+    }
+  }
+  throw new Error(`could not lock ${path}`);
 }
 
 export function appendJsonl(path: string, record: unknown): void {

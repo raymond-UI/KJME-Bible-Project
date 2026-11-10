@@ -14,7 +14,7 @@ const CONTRACTS: Record<string, string> = {
 
 Return one JSON object and nothing else, in this shape:
 
-{"verses":[{"id":"<verse id>","text":"<your full updated verse>","changes":[{"kjv":"<exact contiguous words from the KJV verse>","update":"<the exact words that replace them in your text>","category":"archaic_word|shifted_meaning|syntax|spelling|punctuation|verb_form|pronoun_sg|pronoun_pl","reason":"<one sentence, cite a rule>","glossary_id":"<id or null>","uncertain":false,"evidence":[{"lookup_id":"<id>","note":"<what it showed>"}]}]}],"glossary_proposals":[{"kjv_form":"","sense":"","update":"<text or KEEP>","category":"","example":"<verse id>"}],"notes":""}
+{"verses":[{"id":"<verse id>","text":"<your full updated verse>","changes":[{"kjv":"<exact contiguous words from the KJV verse>","update":"<the exact words that replace them in your text>","category":"archaic_word|shifted_meaning|syntax|spelling|punctuation|verb_form|pronoun_sg|pronoun_pl","reason":"<one sentence, cite a rule>","glossary_id":"<id or null>","uncertain":false,"evidence":[{"lookup_id":"<id>","note":"<what it showed>"}]}]}],"glossary_proposals":[{"kjv_form":"","sense":"","update":"<text or KEEP>","category":"","applies_when":"<the context this sense applies in>","not_when":"<where it does not, or empty>","example":"<verse id>"}],"notes":""}
 
 Harness rules:
 - Include every verse of the batch, in order, with the same ids.
@@ -42,7 +42,7 @@ Harness rules:
 
 Return one JSON object and nothing else, in this shape:
 
-{"outcome":"select|merge|escalate","winner":"<candidate id or null>","final_verses":[],"glossary_proposals":[{"kjv_form":"","sense":"","update":"<text or KEEP>","category":"","example":"<verse id>"}],"rationale":"<at most 5 sentences>","cites":["<review ids and rules>"],"confidence":0.0,"doubts":[],"escalation":null}
+{"outcome":"select|merge|escalate","winner":"<candidate id or null>","final_verses":[],"glossary_proposals":[{"kjv_form":"","sense":"","update":"<text or KEEP>","category":"","applies_when":"<the context this sense applies in>","not_when":"<where it does not, or empty>","example":"<verse id>"}],"rationale":"<at most 5 sentences>","cites":["<review ids and rules>"],"confidence":0.0,"doubts":[],"escalation":null}
 
 Harness rules:
 - Use candidate ids from the input, not reviewer labels. \`eligible\` lists the candidates you may select.
@@ -55,7 +55,7 @@ Harness rules:
   - focus_verses: only the verses the decision is about.
   - disputed: every KJV word or phrase the question is about, by verse. Until a human decides, the harness keeps the batch's undisputed edits and holds only these at the mechanical draft, so name each one, and nothing else.
 - doubts: when you select or merge but are not sure, list each word you are unsure of as {"verse_id":"","kjv":"<KJV wording>","question":"<one plain sentence a human can answer>"}. If your confidence is below the harness threshold the batch escalates on these doubts, so a low confidence with no doubts gives the human nothing to decide. Leave it empty when you are sure.
-- Propose glossary entries for new decisions, including KEEP decisions.`,
+- Propose glossary entries for new decisions, including KEEP decisions. Each candidate's \`glossary_proposals\` are its translator's; adopt the ones the final text follows. A proposal with no \`applies_when\` is refused.`,
 
   "consistency-editor": `
 ## Output contract (harness)

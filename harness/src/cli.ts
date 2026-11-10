@@ -12,7 +12,7 @@ import { Store } from "./store.js";
 import { Agents, BudgetExceeded, StopRun } from "./agents.js";
 import { AnthropicGateway, ClaudeCodeGateway, MockGateway, OpenRouterGateway } from "./llm.js";
 import { mockRespond } from "./mock.js";
-import { runBook, acceptedMap, holdOpenEscalations, openEscalation, answeredCandidate, acceptResolution, type PipelineCtx } from "./pipeline.js";
+import { runBook, acceptedMap, holdOpenEscalations, openEscalation, answeredCandidate, acceptResolution, openConflicts, settleConflict, type PipelineCtx } from "./pipeline.js";
 import { consistencyPass } from "./consistency.js";
 import { writeReport } from "./report.js";
 import { exportViewer } from "./viewer.js";
@@ -67,7 +67,9 @@ function context(opts: Record<string, string | boolean>) {
   const source = loadOsis(srcPath);
   const glossaryPath = glossaryFile(config.glossary?.path, HARNESS, store.path("glossary.json"), !!opts.mock);
   remember(store, configPath, glossaryPath);
-  const glossary = Glossary.open(glossaryPath, join(SYSTEM, config.glossary?.seed ?? "data/glossary.seed.json"), config.glossary?.ratify_after_uses ?? 3);
+  // A shared glossary binds every later run, so nothing in it ratifies without a human unless the config says so.
+  const autoRatify = config.glossary?.auto_ratify ?? glossaryPath === store.path("glossary.json");
+  const glossary = Glossary.open(glossaryPath, join(SYSTEM, config.glossary?.seed ?? "data/glossary.seed.json"), config.glossary?.ratify_after_uses ?? 3, autoRatify);
   const refDir = resolve(SYSTEM, config.reference?.path ?? "reference/data");
   const reference = new Reference(refDir, source, () => acceptedMap(store));
   const mock = !!opts.mock;
@@ -141,6 +143,29 @@ function resolveCmd(opts: Record<string, string | boolean>) {
   console.log(`Resolved ${esc.batch_id} with ${cand.id} (by ${by}).`);
 }
 
+/** Glossary conflicts: list the open ones, or settle one with --id and --pick existing|proposed. */
+function conflictsCmd(opts: Record<string, string | boolean>) {
+  const { ctx, store } = context(opts);
+  const open = openConflicts(store);
+  if (!opts.id) return listConflicts(open);
+  const esc = open.find((e) => e.id === opts.id);
+  if (!esc) throw new Error(`no open glossary conflict ${opts.id}`);
+  const pick = conflictPick(opts.pick);
+  const by = String(opts.by ?? editorOf(ctx.config));
+  const id = settleConflict(ctx, esc, pick, by);
+  console.log(`Settled ${esc.id}: ${pick} (${id}), by ${by}.`);
+}
+
+function listConflicts(open: { id: string; question: string }[]) {
+  for (const e of open) console.log(`${e.id}  ${e.question}`);
+  if (!open.length) console.log("No open glossary conflicts.");
+}
+
+function conflictPick(pick: unknown): "existing" | "proposed" {
+  if (pick === "existing" || pick === "proposed") return pick;
+  throw new Error("--pick must be existing or proposed");
+}
+
 async function main() {
   const { cmd, opts } = args();
   switch (cmd) {
@@ -196,6 +221,7 @@ async function main() {
       return;
     }
     case "resolve": return resolveCmd(opts);
+    case "conflicts": return conflictsCmd(opts);
     case "hold": {
       // Rebuild the provisional text of open escalations from the record: undisputed edits kept, disputed words held.
       const { ctx, store, source } = context(opts);
@@ -272,6 +298,7 @@ async function main() {
                               run the pipeline (resumable: re-run the same command)
   status                      batch states, spend, open escalations
   resolve --batch <id> --select <candidate id|recommended|provisional> [--by <name>] [--note <text>]
+  conflicts [--id <escalation id> --pick existing|proposed [--by <name>]]   list or settle glossary conflicts
   hold                        rebuild open escalations' provisional text: undisputed edits kept, disputed words held
   consistency                 re-run the consistency pass
   report                      rebuild report.md and viewer-data.json

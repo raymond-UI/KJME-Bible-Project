@@ -70,6 +70,13 @@ bun src/cli.ts glossary-import --config main.config.json --by <your name>
 
 Rulings go into the shared glossary, `runs/main-glossary.json`, which every main run reads and adds to. Take a few words at a time; unreviewed files are skipped and existing templates are never overwritten.
 
+The shared glossary never ratifies an entry by itself: a model's new entry stays `proposed` until a person promotes it, and your answers on escalations are written to it as rulings. Only one process can write it at a time (`runs/main-glossary.json.lock`), so stop a run before resolving from the viewer.
+
+```bash
+bun src/cli.ts conflicts --config main.config.json                                  # open glossary conflicts
+bun src/cli.ts conflicts --config main.config.json --id <esc> --pick existing --by <your name>
+```
+
 The main work runs in small pieces, each checked before the next:
 
 ```bash

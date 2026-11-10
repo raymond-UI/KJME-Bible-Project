@@ -45,9 +45,12 @@ For every change in the final text that applied, or should create, a glossary en
 - If the entry exists and was followed, record nothing. Entries that share a `kjv_form` are separate senses: check the change cites the one whose `applies_when` fits the verse.
 - If it is new, add it to `glossary_proposals` with:
   - the KJV form
-  - the sense (stated so a later agent can recognize it). If the form already has an entry in another sense, say in `notes` what context tells the two apart.
+  - the sense (stated so a later agent can recognize it)
+  - `applies_when`: the context this sense applies in, and `not_when` where it does not. Required: the harness refuses an entry without it, since an entry with no condition fires on every use of the word.
   - the update, or `KEEP`
   - the example verse
+- Each candidate carries its translator's `glossary_proposals`. Use them: adopt the ones the final text follows, and leave the rest.
+- Your entries start as `proposed` in the shared glossary. Only a human ratifies an entry.
 - Also propose `KEEP` entries when the committee deliberately kept an archaic word. Those decisions matter just as much.
 - If the final text contradicts an existing entry, explain why in `rationale` and propose an amendment. This always escalates as a `glossary_conflict`.
 

@@ -67,15 +67,15 @@ A flagged `-eth` / `-est` form the tables do not cover (`mandatory_update: null`
 
 Every `locked` term in the KJV verse appears unchanged at its aligned position, and its small-caps flag is kept.
 
-Any change touching an `escalate_only` term must have `uncertain: true`. If it does not, the check fails.
+Any change touching an `escalate_only` term must have `uncertain: true`. If it does not, the check fails, unless the change cites a glossary entry a person ratified and follows its update.
 
 ## C6. Glossary compliance (warning)
 
 Sense cannot be checked by code, so this is a warning, not a hard failure.
 
-For each `ratified` or `provisional` entry whose `kjv_form` or `forms` appear in the verse:
+For each word with a `ratified` or `provisional` entry whose `kjv_form` or `forms` appear in the verse. Every sense of that word not `rejected` counts, so a word kept in its ordinary sense passes through its `KEEP` sibling even while that sibling is `proposed`:
 
-- If the verse id is in `examples`, require the entry's update.
+- If the verse id is in the `examples` of an active entry, require that entry's update.
   - Here the check is **hard**, because the sense is pinned.
 - If the verse id is in `exceptions`, skip it.
 - Otherwise, warn when the token was rendered differently. The reviewers judge the sense.
