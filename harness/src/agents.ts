@@ -14,13 +14,14 @@ const CONTRACTS: Record<string, string> = {
 
 Return one JSON object and nothing else, in this shape:
 
-{"verses":[{"id":"<verse id>","text":"<your full updated verse>","changes":[{"kjv":"<exact contiguous words from the KJV verse>","update":"<the exact words that replace them in your text>","category":"archaic_word|shifted_meaning|syntax|spelling|punctuation|verb_form|pronoun_sg|pronoun_pl","reason":"<one sentence, cite a rule>","glossary_id":"<id or null>","uncertain":false,"evidence":[{"lookup_id":"<id>","note":"<what it showed>"}]}]}],"glossary_proposals":[{"kjv_form":"","sense":"","update":"<text or KEEP>","category":"","applies_when":"<the context this sense applies in>","not_when":"<where it does not, or empty>","example":"<verse id>"}],"notes":""}
+{"verses":[{"id":"<verse id>","text":"<your full updated verse>","changes":[{"kjv":"<exact contiguous words from the KJV verse>","update":"<the exact words that replace them in your text>","category":"archaic_word|shifted_meaning|syntax|spelling|punctuation|verb_form|pronoun_sg|pronoun_pl","reason":"<one sentence, cite a rule>","glossary_id":"<id or null>","uncertain":false,"evidence":[{"lookup_id":"<id>","note":"<what it showed>"}]}]}],"glossary_proposals":[{"kjv_form":"","sense":"","update":"<text or KEEP>","category":"","applies_when":"<the context this sense applies in>","not_when":"<where it does not, or empty>","example":"<verse id>"}],"doubts":[{"verse_id":"<verse id>","kjv":"<KJV words you kept but are unsure of>","question":"<one plain sentence a human can answer>"}],"notes":""}
 
 Harness rules:
 - Include every verse of the batch, in order, with the same ids.
 - Start from each verse's \`mechanical\` text. The pronoun and table verb-form updates already in it are logged by the harness. Do not log them.
 - Log every other difference between the KJV text and your text. \`kjv\` is copied exactly from the KJV verse (not the mechanical draft). \`update\` appears exactly in your text. Keep each change as small as it can be; group words only when they change together.
 - Offsets, italics and pronoun number marks are computed by the harness. Never write a marker such as "you(pl)" into the text.
+- A word you keep but are unsure of goes in \`doubts\`, not \`notes\`. Reviewers see it, and the batch escalates to a human if the accepted text keeps the word.
 - Preloaded Greek (NT) or Hebrew (OT) is in \`reference.original\` when you have reference access. Cite it in evidence as \`pre:<verse id>\`. Tool lookups return their own lookup_id.`,
 
   reviewer: `

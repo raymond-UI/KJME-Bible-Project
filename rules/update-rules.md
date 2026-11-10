@@ -69,7 +69,8 @@ A word whose modern meaning differs from its KJV meaning **must** change. Keepin
 
 - Entries are sense-conditioned. "Suffer" meaning *allow* changes. "Suffer" meaning *endure pain* stays.
 - Decide the sense from the KJV context.
-- If the sense cannot be settled from the English, mark the change `uncertain` in the reason. The coordinator escalates it.
+- If the sense cannot be settled from the English, mark the change `uncertain`. The batch escalates.
+- If you keep the word but are unsure, list it in `doubts` (R11).
 
 ## R5. Syntax
 
@@ -135,6 +136,6 @@ Agents have no network access. The only outside source is the offline `lookup` t
 
 ## R11. When in doubt
 
-Keep the KJV wording, and say why in the candidate's `notes`.
+Keep the KJV wording, and list the word in the candidate's `doubts` with a question a person can answer.
 
-The reviewers and coordinator decide whether the doubt was justified.
+The reviewers see the doubt. If the accepted text keeps the word, the batch escalates with that question (`translator_doubt`).

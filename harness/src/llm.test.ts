@@ -97,4 +97,31 @@ describe("AnthropicGateway", () => {
     await g.call(req);
     expect(refusals).toBe(3);
   });
+  test("a refusal silences the field for that model only, and is reported once (A1-5)", async () => {
+    const { AnthropicGateway } = await import("./llm.js");
+    process.env.TEST_ANTHROPIC_KEY = "k";
+    const bodies: any[] = [], warnings: string[] = [];
+    globalThis.fetch = (async (_u: string, init: any) => {
+      const b = JSON.parse(init.body); bodies.push(b);
+      if (b.model === "claude-opus-5-5" && "temperature" in b) return new Response('{"error":{"message":"temperature is not supported"}}', { status: 400 });
+      return new Response(JSON.stringify({ model: b.model, stop_reason: "end_turn", content: [{ type: "text", text: "ok" }], usage: {} }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const g = new AnthropicGateway({ api_key_env: "TEST_ANTHROPIC_KEY" }, undefined, (m) => warnings.push(m));
+    const opus = { system: "s", user: "u", model: "claude-opus-5-5", maxTokens: 10, temperature: 0 } as any;
+    const haiku = { ...opus, model: "claude-haiku-5-5", temperature: 0.4 };
+    await g.call(opus); await g.call(opus); await g.call(haiku);
+    expect(bodies.map((b) => [b.model, b.temperature])).toEqual([["claude-opus-5-5", 0], ["claude-opus-5-5", undefined], ["claude-opus-5-5", undefined], ["claude-haiku-5-5", 0.4]]);
+    expect(warnings).toEqual(["claude-opus-5-5 refused temperature; its configured value has no effect in this run. Remove it from the config."]);
+  });
+  test("the user message carries a cache breakpoint, as the system prompt does (A2-W9)", async () => {
+    const { AnthropicGateway } = await import("./llm.js");
+    process.env.TEST_ANTHROPIC_KEY = "k";
+    let body: any;
+    globalThis.fetch = (async (_u: string, init: any) => {
+      body = JSON.parse(init.body);
+      return new Response(JSON.stringify({ model: "m", stop_reason: "end_turn", content: [{ type: "text", text: "ok" }], usage: {} }), { status: 200 });
+    }) as unknown as typeof fetch;
+    await new AnthropicGateway({ api_key_env: "TEST_ANTHROPIC_KEY" }).call({ system: "s", user: "the batch", model: "claude-opus-5-5", maxTokens: 10 } as any);
+    expect(body.messages[0].content).toEqual([{ type: "text", text: "the batch", cache_control: { type: "ephemeral" } }]);
+  });
 });

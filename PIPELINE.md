@@ -85,26 +85,31 @@ Steps:
 ### 5. Review (agents, parallel)
 
 - **Agents:** `reviewer-scorer`, `reviewer-meaning-auditor`.
-- **In:** `batch`, the eligible candidates relabeled `A`, `B`, `C` in a random order per reviewer, and their check reports. The mechanical draft is included as label `M`.
+- **In:** `batch`, the eligible candidates relabeled `A`, `B`, `C` in a random order per reviewer, and their check reports. The mechanical draft is included as label `M` when it passed the checks.
 - **Out:** `review` with `round: 1`.
+
+Each different text is reviewed once. Candidates with identical text are shown as one, under the first by id; the decision records the others in `same_text`, and the coordinator sees their authors and glossary proposals. `M` is left out when a translator wrote the same text.
 
 ### 6. Debate (agents, conditional)
 
 Debate runs if any of these hold:
 
-- the reviewers' top-ranked labels differ
-- they disagree on any gate for any candidate
-- the scorer's top two weighted totals differ by less than `config.escalation.score_gap`
+- they disagree on G1, G2 or G5 for a translator's candidate (a split on `M` does not count)
+- the scorer's top two weighted totals, which are different texts, differ by less than `config.escalation.score_gap`
+
+The auditor lists the candidates it passes in no particular order, so its list is not compared with the scorer's ranking.
 
 Each reviewer then receives the other's round-1 review and returns a `review` with `round: 2`. There is at most one round (`config.debate_rounds`). No further rounds.
 
-The meaning auditor is the costly reviewer. If it passed every gate on both its own top candidate and the scorer's leader, it has no objection to settle: only the scorer reconsiders, and the auditor's round-1 review stands as final. Set `config.debate_skip_clear_auditor: false` to always run both. (In the Philippians pilot this would have skipped 9 of 17 auditor round-2 calls; in none of them did the auditor's round 2 change its top choice or any gate.)
+The meaning auditor is the costly reviewer. If it passed every gate on the scorer's leader, and the scorer failed no candidate on G1 or G5 that the auditor passed, it has no objection to settle: only the scorer reconsiders, and the auditor's round-1 review stands as final. Set `config.debate_skip_clear_auditor: false` to always run both. (In the Philippians pilot this would have skipped 9 of 17 auditor round-2 calls; in none of them did the auditor's round 2 change its top choice or any gate.)
 
 ### 7. Coordinate (agent)
 
 - **Agent:** `coordinator`.
-- **In:** `batch`, candidates (de-anonymized), check reports, all reviews.
+- **In:** `batch`, candidates (de-anonymized), check reports, all reviews, and the `eligible` list.
 - **Out:** `decision`.
+
+The code sets eligibility. A candidate is eligible when it passed the checks and both reviewers judged it in their final round, and no veto stands: G2 from either reviewer, or G1 or G5 from the meaning auditor. The scorer's G1 and G5 failures trigger the debate but do not disqualify on their own.
 
 There are three possible outcomes:
 
@@ -225,17 +230,19 @@ released → (feedback reopens verses) → revising → locked → signed_off �
 The coordinator escalates when:
 
 1. No candidate is eligible after repair.
-2. Reviewers still disagree on any G1 gate after debate.
+2. Reviewers still disagree on a G1 gate after debate and the coordinator cannot settle it (`g1_dispute`). The auditor's G1 failure already makes a candidate ineligible; the scorer's is advice the coordinator weighs.
 3. The coordinator's `confidence` is below `config.escalation.min_confidence`.
 4. A change touches an `escalate_only` term, or a translator marked a sense as `uncertain`.
-5. A merged text fails checks.
-6. A `glossary_conflict` is raised.
-7. Public feedback argues against a G1 decision or a ratified glossary entry (`public_feedback`).
+5. The accepted text keeps a word a translator listed in `doubts` (`translator_doubt`).
+6. A merged text fails checks.
+7. A `glossary_conflict` is raised.
+8. Public feedback argues against a G1 decision or a ratified glossary entry (`public_feedback`).
 
-Each escalation carries one fixed `trigger`: `no_eligible`, `g1_dispute`, `low_confidence`, `escalate_only_term`, `uncertain_sense`, `merge_failed_checks`, `merge_new_wording`, `invalid_selection`, `glossary_conflict` or `public_feedback`. The code maps any other name the coordinator gives onto these by meaning, else `coordinator`.
+Each escalation carries one fixed `trigger`: `no_eligible`, `g1_dispute`, `low_confidence`, `escalate_only_term`, `uncertain_sense`, `merge_failed_checks`, `merge_new_wording`, `invalid_selection`, `translator_doubt`, `glossary_conflict` or `public_feedback`. The code maps any other name the coordinator gives onto these by meaning, else `coordinator`.
 
 When the code raises the escalation itself, it still writes a question a human can answer and a `disputed` list:
 - `uncertain_sense`: one question per uncertain change, naming the verse, the KJV words and the proposed update.
+- `translator_doubt`: one question per doubted word the text kept, from the translator's own question. Doubts come from the winner and the candidates with the same text, or for a merge from every eligible candidate.
 - `low_confidence`: built from the coordinator's `doubts`, the words it said it was unsure of. A coordinator that is unsure must name them; with none, the question asks about the text as a whole.
 
 An escalation record contains:

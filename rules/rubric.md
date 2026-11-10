@@ -18,6 +18,12 @@ Code checks G2, G3 and G4 (`checks/CHECKS.md`). It checks G5 only partly, becaus
 
 G1 is judged only by agents, and by humans on escalation.
 
+Who can disqualify:
+
+- G2 to G4: the code, or either reviewer.
+- G1 and G5: the meaning auditor. The scorer's G1 or G5 failure opens a debate, where the auditor answers it; on its own it does not disqualify.
+- A candidate both reviewers did not judge in their final round is not eligible.
+
 ## Scores
 
 Each score is an integer from 1 to 5. Scores are given only to candidates that pass every gate.

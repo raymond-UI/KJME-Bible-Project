@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { AUDITOR, auditorClear, otherReview, relabel, SCORER, type Review } from "./pipeline.js";
+import { AUDITOR, auditorClear, debateReasons, dedupePool, eligibleIds, otherReview, relabel, SCORER, type Review } from "./pipeline.js";
+import type { Candidate, CheckReport } from "./checks.js";
 
 const pass = { G1: "pass", G2: "pass", G3: "pass", G4: "pass", G5: "pass" };
 const scores = (n: number) => ({ S1: n, S2: n, S3: n, S4: n });
@@ -25,9 +26,49 @@ test("the auditor reconsiders when the scorer passed nothing", () => {
 
 test("in debate each reviewer is shown the other's review, in its own labels", () => {
   const s = review("s", ["A", "B"], [{ label: "A", s: 5 }, { label: "B", s: 3 }]);
-  const a: Review = { ...review("a", ["B", "A"], [{ label: "A" }, { label: "B" }]), labelToId: { A: "c2", B: "c1", M: "mech" } };
+  const a: Review = { ...review(AUDITOR, ["B", "A"], [{ label: "A" }, { label: "B" }]), labelToId: { A: "c2", B: "c1", M: "mech" } };
   expect(otherReview(SCORER, s, a)).toBe(a);
   expect(otherReview(AUDITOR, s, a)).toBe(s);
-  // The auditor's "B" is c1, which the scorer knows as "A".
-  expect(relabel(otherReview(SCORER, s, a), { c1: "A", c2: "B", mech: "M" }).ranking).toEqual(["A", "B"]);
+  expect(relabel(otherReview(SCORER, s, a), { c1: "A", c2: "B", mech: "M" }).candidates.map((c: any) => c.label).sort()).toEqual(["A", "B"]);
+  // The scorer's ranking carries over; the auditor's list is in no order, so it is not passed on as a ranking.
+  expect(relabel(otherReview(AUDITOR, s, a), { c1: "B", c2: "A", mech: "M" }).ranking).toEqual(["B", "A"]);
+  expect(relabel(otherReview(SCORER, s, a), { c1: "A", c2: "B", mech: "M" }).ranking).toEqual([]);
+});
+
+const auditor = (cands: { label: string; gates?: object }[]): Review => ({ ...review(AUDITOR, [], cands), reviewer: AUDITOR });
+const scorer = (cands: { label: string; gates?: object; s?: number }[]): Review => ({ ...review(SCORER, [], cands), reviewer: SCORER });
+
+test("the auditor reconsiders when the scorer failed on meaning a candidate the auditor passed (A2-C3)", () => {
+  const s = scorer([{ label: "A", s: 5 }, { label: "B", gates: { ...pass, G1: "fail" } }]);
+  expect(auditorClear(s, auditor([{ label: "A" }, { label: "B" }]))).toBe(false);
+  expect(auditorClear(s, auditor([{ label: "A" }, { label: "B", gates: { ...pass, G1: "fail" } }]))).toBe(true);
+});
+
+const cand = (id: string, text: string, passed = true) => ({
+  c: { id, batch_id: "b", author: id, attempt: 1, verses: [{ id: "RUT.1.1", text, pronoun_marks: [], italics: [], changes: [] }], glossary_proposals: [], notes: "" } as Candidate,
+  r: { candidate_id: id, passed, results: [], metrics: {} } as unknown as CheckReport,
+});
+
+test("identical texts are reviewed once, and the mechanical draft joins only if it passed and is new (A2-W1, A2-W4)", () => {
+  const [a, b, c] = [cand("b.cadence", "x"), cand("b.clarity", "x"), cand("b.minimalist", "y")];
+  expect(dedupePool([a, b, c], cand("b.mechanical", "z"))).toEqual({ pool: [a, c, expect.objectContaining({ c: expect.objectContaining({ id: "b.mechanical" }) })], same: { "b.cadence": ["b.clarity"] } });
+  expect(dedupePool([a, c], cand("b.mechanical", "z", false)).pool).toEqual([a, c]);
+  expect(dedupePool([a, c], cand("b.mechanical", "y"))).toEqual({ pool: [a, c], same: { "b.minimalist": ["b.mechanical"] } });
+});
+
+test("debate triggers ignore the mechanical draft and the auditor's list order (A2-W2)", () => {
+  const s = scorer([{ label: "A", s: 5 }, { label: "B", s: 2 }, { label: "M", gates: { ...pass, G1: "fail" } }]);
+  const a = auditor([{ label: "B" }, { label: "A" }, { label: "M" }]);
+  expect(debateReasons(s, a, "mech", 0.05)).toEqual([]);
+  expect(debateReasons(s, auditor([{ label: "A", gates: { ...pass, G5: "fail" } }, { label: "B" }]), "mech", 0.05)).toEqual(["gate_G5_c1"]);
+  expect(debateReasons(scorer([{ label: "A", s: 4 }, { label: "B", s: 4 }]), a, "mech", 0.05)).toEqual(["close_scores"]);
+});
+
+test("only the auditor vetoes on meaning; an unjudged candidate is not eligible (A2-C3, A1-11, A2-W3)", () => {
+  const f = (reviewer: string, c: Record<string, object>) => ({ reviewer, candidates: Object.fromEntries(Object.entries(c).map(([k, g]) => [k, { gates: { ...pass, ...g } }])) });
+  const finals = [
+    f(SCORER, { c1: { G1: "fail" }, c2: {}, c3: { G2: "fail" }, c4: { G5: "fail" } }),
+    f(AUDITOR, { c1: {}, c2: { G5: "fail" }, c3: {}, c4: {} }),
+  ];
+  expect(eligibleIds(["c1", "c2", "c3", "c4", "c5"], finals)).toEqual({ eligible: ["c1", "c4"], unjudged: ["c5"] });
 });

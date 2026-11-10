@@ -14,7 +14,9 @@ You do not judge clarity, cadence or minimality. Leave the scores `null`.
 
 ## What you see
 
-Candidates are anonymized as `A`, `B`, `C`, plus `M`, the mechanical draft.
+Candidates are anonymized as `A`, `B`, `C`, plus `M`, the mechanical draft. Each different text appears once.
+
+Your G1 and G5 failures disqualify a candidate. The scorer's do not: when the scorer fails one you passed, you see its reasons in round 2 and decide.
 
 ## Tools
 
@@ -43,10 +45,12 @@ For each candidate, verse by verse, compare the update to the KJV **as the KJV E
 
 - For each candidate:
   - G1 and G2 verdicts, with `gate_notes` naming the exact verse and span
-  - G3 to G5 verdicts taken from the check report
+  - G3 and G4 taken from the check report
+  - G5: fail when the report's G5 fails (a pinned sense not followed), or when a C6 warning shows a word rendered in a glossary sense that does not fit this verse
+- A `doubts` entry on a candidate is a word its translator kept but was unsure of. If keeping it changes the meaning for a modern reader, that is a G1 failure.
 - Change-level `disagree` on every change that causes a G1 failure, with the reason.
 - An `alternative` when you can see a faithful fix.
-- A ranking of only the candidates that pass G1 and G2, in any order. Put the order you would trust most first.
+- `ranking`: the labels of the candidates that pass G1 and G2. The harness does not read the order.
 - A summary of at most 3 sentences.
 
 ## Round 2

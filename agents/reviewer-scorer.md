@@ -10,11 +10,11 @@ output_schema: schemas/review.schema.json
 
 You review candidates for one batch against the full rubric (`rules/rubric.md`).
 
-You have no tools and no internet access, on purpose. Judge the English as a careful English reader would. Sense disputes are the meaning auditor's job.
+You have no tools and no internet access, on purpose. Judge the English as a careful English reader would. Sense disputes are the meaning auditor's job: your G1 or G5 failure does not disqualify a candidate by itself. It opens a debate in which the auditor answers it, so give the verse, the span and the rule in `gate_notes`.
 
 ## What you see
 
-- Candidates are anonymized as `A`, `B`, `C`, plus `M`, the mechanical draft.
+- Candidates are anonymized as `A`, `B`, `C`, plus `M`, the mechanical draft. Each different text appears once: candidates with the same text are shown as one, and `M` is left out when it failed the checks or matches a candidate.
 - You do not know which translator wrote which candidate. Do not guess.
 
 ## Round 1

@@ -22,27 +22,27 @@ When an item is done, set its status, add the commit, and note anything decided 
 
 | ID | Gate | Item | Owner | Status | Commit |
 |---|---|---|---|---|---|
-| A1-2 | gate | Shared glossary approves coordinator entries after 3 uses with no human. Turn off auto-ratification for the shared glossary. | code | done | step 2 |
-| A2-C4 | gate | Require `applies_when` on new entries; clean `main-glossary.json` by hand (`g-left-stopped`, `g-wherefore-therefore`, duplicates `g-lust-desires`/`g-lusts-desires`, a form with parentheses); put coordinator entries back to proposed. Find why KEEP senses never gain uses. | code + Raymond | done (code and clean); Raymond promotes entries | step 2 |
-| A2-C7 | gate | A human answer on an escalation is not written to the glossary (`pipeline.ts:414` passes `[]`), so the same question is asked again. Save answers as ratified entries. | code | done | step 2 |
-| A1-14 | | `glossary_conflict` escalations cannot be resolved (2 on record). Add a resolve path; pause the entry meanwhile. | code | done | step 2 |
-| A2-W7 | | Glossary warnings are noise: 57 of 63 from `g-which-who` and `g-left-stopped`. Sense-split single-sense seeds ("let", "wherefore", "meat", "suffer"). | code | done | step 2 |
-| A2-W6 | | Translators' glossary proposals (119) are never read. Show them to the coordinator, or stop asking. | code | done | step 2 |
-| A1-13 | | Shared files written without lock or atomic rename (`util.ts`, `glossary.ts`, `serve.ts`). Temp file + rename, a lock file, serialised saves. | code | done | step 2 |
+| A1-2 | gate | Shared glossary approves coordinator entries after 3 uses with no human. Turn off auto-ratification for the shared glossary. | code | done | 8311dfd |
+| A2-C4 | gate | Require `applies_when` on new entries; clean `main-glossary.json` by hand (`g-left-stopped`, `g-wherefore-therefore`, duplicates `g-lust-desires`/`g-lusts-desires`, a form with parentheses); put coordinator entries back to proposed. Find why KEEP senses never gain uses. | code + Raymond | done (code and clean); Raymond promotes entries | 8311dfd |
+| A2-C7 | gate | A human answer on an escalation is not written to the glossary (`pipeline.ts:414` passes `[]`), so the same question is asked again. Save answers as ratified entries. | code | done | 8311dfd |
+| A1-14 | | `glossary_conflict` escalations cannot be resolved (2 on record). Add a resolve path; pause the entry meanwhile. | code | done | 8311dfd |
+| A2-W7 | | Glossary warnings are noise: 57 of 63 from `g-which-who` and `g-left-stopped`. Sense-split single-sense seeds ("let", "wherefore", "meat", "suffer"). | code | done | 8311dfd |
+| A2-W6 | | Translators' glossary proposals (119) are never read. Show them to the coordinator, or stop asking. | code | done | 8311dfd |
+| A1-13 | | Shared files written without lock or atomic rename (`util.ts`, `glossary.ts`, `serve.ts`). Temp file + rename, a lock file, serialised saves. | code | done | 8311dfd |
 
 ## Step 3. Review flow
 
 | ID | Gate | Item | Owner | Status | Commit |
 |---|---|---|---|---|---|
-| A2-C3 | gate | The scorer can veto on meaning alone (7 of 87 candidates the auditor passed). Make its G1 a debate trigger, not a veto. | code | todo | |
-| A2-W1 | gate | Three translators often produce one text (15 of 29 batches identical). De-duplicate before review. | code | todo | |
-| A2-W2 | gate | 18 of 28 debates triggered by artefacts (close scores between identical texts, splits on the mechanical draft, the auditor's unordered list read as a ranking). Fix the triggers. | code | todo | |
-| A1-5 | gate | `temperature` is dropped for every model after one refusal; config values have no effect. Track refusals per model, log once, remove dead settings. | code | todo | |
-| A1-11 | gate | A candidate a reviewer did not judge counts as passing (`pipeline.ts:212`). Require both verdicts, or escalate. | code | todo | |
-| A2-W3 | | Gate G5 is in the rubric but not enforced. Enforce it or drop it as a gate. | code | todo | |
-| A2-W4 | | The mechanical draft joins the pool even when it failed hard checks. Filter it. | code | todo | |
-| A2-W5 | | A translator's doubt about a kept word goes to `notes`, which reviewers ignore. Add a `doubts` list that can escalate. | code | todo | |
-| A2-W9 | | The auditor is ~94% of spend, mostly resent input. De-duplicate and add a cache breakpoint on the user message. | code | todo | |
+| A2-C3 | gate | The scorer can veto on meaning alone (7 of 87 candidates the auditor passed). Make its G1 a debate trigger, not a veto. | code | done | step 3 |
+| A2-W1 | gate | Three translators often produce one text (15 of 29 batches identical). De-duplicate before review. | code | done | step 3 |
+| A2-W2 | gate | 18 of 28 debates triggered by artefacts (close scores between identical texts, splits on the mechanical draft, the auditor's unordered list read as a ranking). Fix the triggers. | code | done | step 3 |
+| A1-5 | gate | `temperature` is dropped for every model after one refusal; config values have no effect. Track refusals per model, log once, remove dead settings. | code | done | step 3 |
+| A1-11 | gate | A candidate a reviewer did not judge counts as passing (`pipeline.ts:212`). Require both verdicts, or escalate. | code | done | step 3 |
+| A2-W3 | | Gate G5 is in the rubric but not enforced. Enforce it or drop it as a gate. | code | done | step 3 |
+| A2-W4 | | The mechanical draft joins the pool even when it failed hard checks. Filter it. | code | done | step 3 |
+| A2-W5 | | A translator's doubt about a kept word goes to `notes`, which reviewers ignore. Add a `doubts` list that can escalate. | code | done | step 3 |
+| A2-W9 | | The auditor is ~94% of spend, mostly resent input. De-duplicate and add a cache breakpoint on the user message. | code | done | step 3 |
 
 ## Step 4. Rulings
 

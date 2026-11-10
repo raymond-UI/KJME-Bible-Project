@@ -135,27 +135,37 @@ export class OpenRouterGateway implements Gateway {
   }
 }
 
+/** The optional field a 400 refuses, when this request sent it. */
+function refusedField(e: any, body: any): "temperature" | "output_config" | null {
+  if (e?.status !== 400) return null;
+  const m = String(e.message);
+  if (/temperature/i.test(m) && "temperature" in body) return "temperature";
+  return /effort|output_config/i.test(m) && "output_config" in body ? "output_config" : null;
+}
+
 export class AnthropicGateway implements Gateway {
   name = "anthropic";
-  private dropTemperature = false;
-  private dropEffort = false;
-  constructor(private cfg: any, name?: string) { if (name) this.name = name; }
-  /** Optional request fields, less any the API has refused once in this run. */
+  /** Optional fields each model has refused in this run (A1-5): one model's refusal does not silence another's settings. */
+  private dropped = new Map<string, Set<string>>();
+  constructor(private cfg: any, name?: string, private warn: (m: string) => void = (m) => console.warn(m)) { if (name) this.name = name; }
+  /** Optional request fields, less any the API has refused for this model in this run. */
   private extras(req: CallRequest): Record<string, unknown> {
-    const effort = (req.reasoning as any)?.effort;
+    const effort = (req.reasoning as any)?.effort, gone = this.dropped.get(req.model);
     return {
-      ...(req.temperature != null && !this.dropTemperature ? { temperature: req.temperature } : {}),
-      ...(effort && !this.dropEffort ? { output_config: { effort: String(effort) } } : {}),
+      ...(req.temperature != null && !gone?.has("temperature") ? { temperature: req.temperature } : {}),
+      ...(effort && !gone?.has("output_config") ? { output_config: { effort: String(effort) } } : {}),
     };
   }
-  /** On a 400 naming an optional field this request sent, stop sending it. True when the call should be retried
-   * without it. Judged by the request, not the flag: parallel calls all send the field before the first refusal lands. */
+  /** On a 400 naming an optional field this request sent, stop sending it for this model, and say so once. True when
+   * the call should be retried without it. Judged by the request: parallel calls all send the field before the first
+   * refusal lands. */
   private refused(e: any, body: any): boolean {
-    if (e?.status !== 400) return false;
-    const m = String(e.message);
-    if (/temperature/i.test(m) && "temperature" in body) return (this.dropTemperature = true);
-    if (/effort|output_config/i.test(m) && "output_config" in body) return (this.dropEffort = true);
-    return false;
+    const field = refusedField(e, body);
+    if (!field) return false;
+    const gone = this.dropped.get(body.model) ?? new Set<string>();
+    if (!gone.has(field)) this.warn(`${body.model} refused ${field}; its configured value has no effect in this run. Remove it from the config.`);
+    this.dropped.set(body.model, gone.add(field));
+    return true;
   }
   async call(req: CallRequest): Promise<CallResult> {
     const keyEnv = this.cfg.api_key_env ?? "ANTHROPIC_API_KEY";
@@ -164,7 +174,8 @@ export class AnthropicGateway implements Gateway {
     const caching = this.cfg.prompt_caching?.enabled !== false;
     const system = [{ type: "text", text: req.system, ...(caching ? { cache_control: { type: "ephemeral" } } : {}) }];
     const tools = req.tools?.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters }));
-    const messages: any[] = [{ role: "user", content: req.user }];
+    // The user message is resent on every tool turn; a second breakpoint caches it with the system prompt (A2-W9).
+    const messages: any[] = [{ role: "user", content: caching ? [{ type: "text", text: req.user, cache_control: { type: "ephemeral" } }] : req.user }];
     const out: CallResult = { text: "", model: req.model, provider: this.name, usage: { input: 0, output: 0, cache_read: 0, cache_write: 0 }, cost_usd: 0, tool_calls: 0, turns: 0 };
     const price = ANTHROPIC_PRICES[req.model];
     for (let turn = 0; turn < 12; turn++) {

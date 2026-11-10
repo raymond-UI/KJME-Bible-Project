@@ -6,7 +6,7 @@ import type { Disputed } from "./hold.js";
 /** Triggers the coordinator may give. */
 const COORDINATOR_TRIGGERS = ["no_eligible", "g1_dispute", "escalate_only_term", "uncertain_sense", "low_confidence"] as const;
 /** Every trigger an escalation record can carry: the coordinator's, and those the code raises. */
-const TRIGGERS = [...COORDINATOR_TRIGGERS, "merge_failed_checks", "merge_new_wording", "invalid_selection", "glossary_conflict", "public_feedback", "coordinator"] as const;
+const TRIGGERS = [...COORDINATOR_TRIGGERS, "merge_failed_checks", "merge_new_wording", "invalid_selection", "translator_doubt", "glossary_conflict", "public_feedback", "coordinator"] as const;
 type Trigger = (typeof TRIGGERS)[number];
 
 const ALIASES: [RegExp, Trigger][] = [
@@ -45,5 +45,28 @@ export function lowConfidence(confidence: unknown, threshold: number, doubts: un
 export function uncertainChanges(changes: Change[]): Asked {
   const disputed = changes.map((c) => ({ verse_id: c.verse_id, kjv: c.kjv.text }));
   const question = changes.map((c) => `${c.verse_id}: should "${c.kjv.text}" become "${c.update.text}"? (${c.reason || "marked uncertain"})`).join(" ");
+  return { question, disputed, focus_verses: focusOf(disputed) };
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * A translator's doubt about a word it kept (A2-W5): a kept word has no change to mark `uncertain`, so the doubt is
+ * listed instead. It escalates when the accepted text still has the doubted words. One question per word.
+ */
+export function translatorDoubts(doubts: unknown[], verses: { id: string; text: string }[]): Asked | null {
+  const text = new Map(verses.map((v) => [v.id, v.text]));
+  const seen = new Set<string>();
+  const kept = doubts.filter((d): d is Doubt => {
+    const x = d as Doubt;
+    if (!x?.verse_id || !x?.kjv?.trim()) return false;
+    const key = `${x.verse_id}|${x.kjv.toLowerCase()}`;
+    if (seen.has(key) || !new RegExp(`\\b${escapeRe(x.kjv.trim())}\\b`, "i").test(text.get(x.verse_id) ?? "")) return false;
+    seen.add(key);
+    return true;
+  });
+  if (!kept.length) return null;
+  const disputed = kept.map((d) => ({ verse_id: d.verse_id, kjv: d.kjv }));
+  const question = kept.map((d) => `${d.verse_id} "${d.kjv}" was kept, but a translator doubted it: ${d.question || "should it change?"}`).join(" ");
   return { question, disputed, focus_verses: focusOf(disputed) };
 }

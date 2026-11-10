@@ -85,3 +85,16 @@ Replaying the current Ruth 1 and Jude text flags exactly the judge's three be-pe
 - **Translator proposals reach the coordinator (A2-W6).** The translators' 119 dropped proposals are now in the coordinator's input, and both prompts ask for `applies_when` and `not_when`.
 - **Safe writes (A1-13).** JSON files are written to a temp file and renamed. The glossary holds a lock file for the life of the process, taking over a dead one. The viewer server queues saves, so two answers cannot export at once.
 - **Fixed on the way.** Seed entries counted as model-written, so on the shared glossary they would never have become `provisional`. Only entries made by a decision (`D-...`) count as a model's now.
+
+## 2026-11-11 · Audit step 3: review flow (AUDIT-FIXES.md)
+
+- **The scorer no longer vetoes on meaning (A2-C3).** Of 87 candidates, the Haiku scorer alone failed 7 that the Opus auditor passed, all on "a modern reader could misread a kept word". G1 and G5 now disqualify only from the meaning auditor. The scorer's failures open the debate, and the auditor no longer rests when the scorer failed a candidate it passed, so the auditor always answers them.
+- **Identical texts are reviewed once (A2-W1).** In 15 of 29 batches all three candidates were identical. Each distinct text now goes to review once, under the first candidate by id. The decision records the others in `same_text`, and the coordinator sees their authors and their glossary proposals. The personas are unchanged for now; temperature cannot help (below).
+- **Debate triggers (A2-W2).** Dropped: a split on the mechanical draft, and "top choices differ", which read the auditor's unordered list as a ranking. The auditor's list is no longer passed on as a ranking. Gate splits now cover G1, G2 and G5; close scores can only be between different texts.
+- **Temperature (A1-5).** One refusal dropped temperature for every model on the gateway. Refusals are now tracked per model and reported once. The run record shows `claude-haiku-5-5` refusing temperature as deprecated, so the six Haiku temperature settings in `main.config.json` never applied and are removed. Opus keeps its 0.0; the log says if it refuses.
+- **Unjudged candidates (A1-11).** A candidate a reviewer left out of its final review counted as passing. It is now not eligible, and the coordinator is told which.
+- **G5 enforced (A2-W3).** The check report now carries G5 (fails when C6 is hard). The auditor fails G5 when a C6 warning shows a sense that does not fit, and that disqualifies, as G1 does.
+- **Mechanical draft (A2-W4).** It joins the pool only when it passed the checks, and not when a translator wrote the same text.
+- **Doubts (A2-W5).** A translator unsure about a word it kept had only `notes`, which reviewers ignore. Translators now list such words in `doubts`. Reviewers see them, and if the accepted text keeps the word the batch escalates with the translator's question (`translator_doubt`). R4, R11 and the translator prompt say so.
+- **Auditor input cost (A2-W9).** The user message now carries a cache breakpoint, as the system prompt does, so the tool turns that resend it read it from cache. With de-duplication, the auditor also sees fewer copies of the same text. The saving is not measured yet; no paid calls were made.
+

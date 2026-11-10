@@ -21,6 +21,8 @@ export interface CandVerse { id: string; text: string; pronoun_marks: PronounMar
 export interface Candidate {
   id: string; batch_id: string; author: string; attempt: number; verses: CandVerse[];
   glossary_proposals: any[]; notes: string; eligible?: boolean;
+  /** Words the translator kept but was unsure of (A2-W5). */
+  doubts?: { verse_id: string; kjv: string; question?: string }[];
 }
 export interface CheckResult { check: string; severity: "hard" | "warning"; passed: boolean; verse_id: string | null; detail: string }
 export interface CheckReport {
@@ -86,7 +88,7 @@ export function glossaryVerdict(group: GlossaryTag[], verseId: string, text: str
 }
 
 export function materialize(
-  raw: { verses: RawVerse[]; glossary_proposals?: any[]; notes?: string },
+  raw: { verses: RawVerse[]; glossary_proposals?: any[]; notes?: string; doubts?: any[] },
   meta: { id: string; batch_id: string; author: string; attempt: number },
   verses: PretaggedVerse[], tables: Tables, glossary: Glossary,
 ): { candidate: Candidate; report: CheckReport } {
@@ -263,7 +265,7 @@ export function materialize(
   }
 
   const candidate: Candidate = {
-    ...meta, verses: out, glossary_proposals: raw.glossary_proposals ?? [], notes: raw.notes ?? "",
+    ...meta, verses: out, glossary_proposals: raw.glossary_proposals ?? [], notes: raw.notes ?? "", doubts: Array.isArray(raw.doubts) ? raw.doubts : [],
   };
   const report: CheckReport = {
     candidate_id: meta.id,

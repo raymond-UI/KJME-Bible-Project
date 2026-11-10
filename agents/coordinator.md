@@ -20,10 +20,12 @@ You have the `lookup` tool (`reference/REFERENCE.md`) for disputes over sense. Y
 
 ## Decision procedure
 
-1. **Eligibility.** A candidate is eligible only if:
+1. **Eligibility.** The harness gives you the `eligible` list; only those can win or be merged from. A candidate is eligible only if:
    - it passed the code checks,
-   - no reviewer's final round marks G1 or G2 as failed, and
-   - it passed G3 to G5.
+   - both reviewers judged it in their final round (any that were not are in `unjudged`),
+   - neither reviewer failed G2, and the meaning auditor did not fail G1 or G5. A scorer's G1 or G5 failure the auditor did not share is advice: weigh it, but it does not disqualify.
+   - Each different text appears once. `same_text_as` names the other translators who wrote the same text, and their glossary proposals are included.
+   - A candidate's `doubts` are words its translator kept but was unsure of. If the final text keeps such a word, the harness escalates with the translator's question.
 2. **Escalate** if any trigger in `PIPELINE.md` (Escalation) holds. When you escalate:
    - write one precise question
    - give 2 to 4 options, each tied to a candidate id or a set of change ids

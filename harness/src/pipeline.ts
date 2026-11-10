@@ -12,7 +12,7 @@ import type { Store } from "./store.js";
 import { existsSync } from "node:fs";
 import { provisional, type Disputed, type FinalReview } from "./hold.js";
 import { applyAnswers, type Answer } from "./answer.js";
-import { lowConfidence, normalizeTrigger, uncertainChanges, type Asked } from "./escalation.js";
+import { lowConfidence, normalizeTrigger, translatorDoubts, uncertainChanges, type Asked } from "./escalation.js";
 
 export const TRANSLATORS = ["translator-minimalist", "translator-clarity", "translator-cadence"];
 export const SCORER = "reviewer-scorer", AUDITOR = "reviewer-meaning-auditor";
@@ -66,9 +66,10 @@ export function candidateView(c: Candidate, report: CheckReport, label: string) 
     verses: c.verses.map((v) => ({ id: v.id, text: v.text })),
     changes: c.verses.flatMap((v) => v.changes.map((ch) => ({ id: ch.id, verse_id: v.id, kjv: ch.kjv.text, update: ch.update.text, category: ch.category, reason: ch.reason, glossary_id: ch.glossary_id, auto: ch.auto, uncertain: ch.uncertain, evidence: ch.evidence }))),
     notes: c.notes,
+    doubts: c.doubts ?? [],
     check_report: {
       passed: report.passed, metrics: report.metrics,
-      gates_from_code: { G2: report.results.some((r) => r.check === "C3" && r.severity === "hard") ? "fail" : "pass", G3: report.results.some((r) => r.check === "C5" && r.severity === "hard") ? "fail" : "pass", G4: report.results.some((r) => r.check === "C2" && r.severity === "hard") ? "fail" : "pass" },
+      gates_from_code: { G2: report.results.some((r) => r.check === "C3" && r.severity === "hard") ? "fail" : "pass", G3: report.results.some((r) => r.check === "C5" && r.severity === "hard") ? "fail" : "pass", G4: report.results.some((r) => r.check === "C2" && r.severity === "hard") ? "fail" : "pass", G5: report.results.some((r) => r.check === "C6" && r.severity === "hard") ? "fail" : "pass" },
       warnings: report.results.filter((r) => r.severity === "warning").map((r) => `${r.check} ${r.verse_id}: ${r.detail}`),
     },
   };
@@ -102,15 +103,74 @@ function scorerLeader(s: Review): string | undefined {
     .sort(([, x]: any, [, y]: any) => y.weighted - x.weighted)[0]?.[0];
 }
 
-/** The auditor has no objection to settle in a second round: it passed every gate on both its own top candidate and the scorer's. */
+const fails = (c: any, g: string) => c?.gates?.[g] === "fail";
+const MEANING = ["G1", "G5"];
+
+/**
+ * The auditor has nothing to settle in a second round: it passed every gate on the scorer's leader, and the scorer
+ * raised no meaning or glossary objection (G1, G5) to a candidate the auditor passed. The auditor's list is in no
+ * particular order, so its first entry is not read as its choice.
+ */
 export function auditorClear(s: Review, a: Review): boolean {
-  const A = reviewById(a), leaders = [scorerLeader(s), A.ranking[0]];
-  return leaders.every((id) => !!id && !!A.byId[id] && Object.values(A.byId[id].gates).every((g) => g === "pass"));
+  const S = reviewById(s), A = reviewById(a), lead = scorerLeader(s);
+  if (!lead || !A.byId[lead] || !Object.values(A.byId[lead].gates).every((g) => g === "pass")) return false;
+  return !Object.keys(A.byId).some((id) => MEANING.some((g) => fails(S.byId[id], g) && !fails(A.byId[id], g)));
 }
+
+/** The auditor lists the candidates it trusts in any order, so only the scorer's list is a ranking (A2-W2). */
+const rankingOf = (r: Review, ranking: string[]) => (r.reviewer === AUDITOR ? [] : ranking);
 
 function deanonymize(r: Review) {
   const { byId, ranking } = reviewById(r);
-  return { review_id: r.id, reviewer: r.reviewer, round: r.round, candidates: byId, ranking, summary: r.raw.summary, round2_changes: r.raw.round2_changes };
+  return { review_id: r.id, reviewer: r.reviewer, round: r.round, candidates: byId, ranking: rankingOf(r, ranking), summary: r.raw.summary, round2_changes: r.raw.round2_changes };
+}
+
+type Pooled = { c: Candidate; r: CheckReport };
+const textOf = (c: Candidate) => c.verses.map((v) => `${v.id}\t${v.text}`).join("\n");
+
+/**
+ * The review pool (A2-W1, A2-W4): each distinct text once, under the first candidate (by id) that wrote it, and the
+ * mechanical draft only when it passed the checks and no translator wrote the same text. `same` lists, per
+ * candidate kept, the candidates with identical text.
+ */
+export function dedupePool(checked: Pooled[], mech: Pooled): { pool: Pooled[]; same: Record<string, string[]> } {
+  const byText = new Map<string, Pooled>(), same: Record<string, string[]> = {};
+  const add = (x: Pooled) => {
+    const rep = byText.get(textOf(x.c));
+    if (rep) (same[rep.c.id] ??= []).push(x.c.id);
+    else byText.set(textOf(x.c), x);
+    return !rep;
+  };
+  checked.forEach(add);
+  const pool = [...byText.values()];
+  if (mech.r.passed && add(mech)) pool.push(mech);
+  return { pool, same };
+}
+
+/**
+ * Debate triggers (A2-W2): a gate split (G1, G2, G5) on a translator's candidate, or the scorer's two best different
+ * texts within the score gap. A split on the mechanical draft does not count: it is never the only choice.
+ */
+export function debateReasons(s: Review, a: Review, mechId: string, gap: number): string[] {
+  const S = reviewById(s), A = reviewById(a), out: string[] = [];
+  for (const id of Object.keys(S.byId)) if (id !== mechId && A.byId[id])
+    for (const g of ["G1", "G2", "G5"]) if (S.byId[id].gates?.[g] !== A.byId[id].gates?.[g]) out.push(`gate_${g}_${id}`);
+  const passed = Object.values(S.byId).filter((c: any) => Object.values(c.gates ?? {}).every((g) => g === "pass") && c.weighted != null)
+    .map((c: any) => c.weighted as number).sort((x, y) => y - x);
+  if (passed.length >= 2 && passed[0]! - passed[1]! < gap) out.push("close_scores");
+  return out;
+}
+
+/**
+ * Who may win (A2-C3, A1-11, A2-W3). Both reviewers must have judged the candidate in their final round. G2 from
+ * either reviewer disqualifies; G1 (meaning) and G5 (glossary sense) disqualify only from the meaning auditor. The
+ * scorer's G1 and G5 fails trigger the debate, where the auditor answers them, but do not veto on their own.
+ */
+export function eligibleIds(ids: string[], finals: { reviewer: string; candidates: Record<string, any> }[]): { eligible: string[]; unjudged: string[] } {
+  const unjudged = ids.filter((id) => finals.some((r) => !r.candidates[id]?.gates));
+  const vetoes = (r: { reviewer: string }, c: any) => fails(c, "G2") || (r.reviewer === AUDITOR && MEANING.some((g) => fails(c, g)));
+  const eligible = ids.filter((id) => !unjudged.includes(id) && !finals.some((r) => vetoes(r, r.candidates[id])));
+  return { eligible, unjudged };
 }
 
 /** Re-express another reviewer's review in this reviewer's labels. */
@@ -122,7 +182,7 @@ export function relabel(other: Review, idToLabel: Record<string, string>) {
   const { byId, ranking } = reviewById(other);
   return {
     candidates: Object.entries(byId).map(([id, c]) => ({ ...c, label: idToLabel[id] })).filter((c) => c.label),
-    ranking: ranking.map((id: string) => idToLabel[id]).filter(Boolean), summary: other.raw.summary,
+    ranking: rankingOf(other, ranking).map((id: string) => idToLabel[id]).filter(Boolean), summary: other.raw.summary,
   };
 }
 
@@ -161,13 +221,15 @@ export async function processBatch(ctx: PipelineCtx, plan: BatchPlan, prev: { ba
   store.add("candidates", mechM.candidate); store.add("check_reports", mechM.report);
   const mech = { c: mechM.candidate, r: mechM.report };
   const checked = cands.filter((x) => x.r.passed).sort((x, y) => x.c.id.localeCompare(y.c.id));
-  const pool_ = [...checked, mech];
+  const { pool: pool_, same } = dedupePool(checked, mech);
+  const shown = pool_.filter((x) => x !== mech).map((x) => x.c.id);
+  if (Object.keys(same).length) ctx.log(`  ${b} identical texts reviewed once: ${Object.entries(same).map(([k, v]) => `${k} = ${v.join(", ")}`).join("; ")}`);
 
   // Stage 5: review round 1 (anonymized per reviewer)
   store.setBatch(b, "reviewing");
   const labelsFor = (reviewer: string) => {
-    const shuffled = seededShuffle(checked.map((x) => x.c.id), `${b}:${reviewer}`);
-    const labelToId: Record<string, string> = { M: mech.c.id };
+    const shuffled = seededShuffle(shown, `${b}:${reviewer}`);
+    const labelToId: Record<string, string> = pool_.includes(mech) ? { M: mech.c.id } : {};
     shuffled.forEach((id, i) => { labelToId[String.fromCharCode(65 + i)] = id; });
     const idToLabel = Object.fromEntries(Object.entries(labelToId).map(([l, id]) => [id, l]));
     return { labelToId, idToLabel };
@@ -189,17 +251,7 @@ export async function processBatch(ctx: PipelineCtx, plan: BatchPlan, prev: { ba
   let [rs, ra] = await Promise.all([runReview(SCORER, 1), runReview(AUDITOR, 1)]);
 
   // Stage 6: debate, if triggered
-  const debateReasons = (s: Review, a: Review): string[] => {
-    const S = reviewById(s), A = reviewById(a), out: string[] = [];
-    const sPass = Object.entries(S.byId).filter(([, c]: any) => Object.values(c.gates).every((g) => g === "pass") && c.weighted != null).sort(([, x]: any, [, y]: any) => y.weighted - x.weighted);
-    const sTop = scorerLeader(s), aTop = A.ranking[0];
-    if (sTop && aTop && sTop !== aTop) out.push("top_differs");
-    for (const id of new Set([...Object.keys(S.byId), ...Object.keys(A.byId)]))
-      for (const g of ["G1", "G2"]) if (S.byId[id] && A.byId[id] && S.byId[id].gates[g] !== A.byId[id].gates[g]) { out.push(`gate_${g}_${id}`); }
-    if (sPass.length >= 2 && (sPass[0][1] as any).weighted - (sPass[1][1] as any).weighted < (config.escalation?.score_gap ?? 0.05)) out.push("close_scores");
-    return out;
-  };
-  const reasons = debateReasons(rs, ra);
+  const reasons = debateReasons(rs, ra, mech.c.id, config.escalation?.score_gap ?? 0.05);
   let debated = false;
   if (reasons.length && (config.debate_rounds ?? 1) > 0) {
     store.setBatch(b, "debating");
@@ -212,16 +264,19 @@ export async function processBatch(ctx: PipelineCtx, plan: BatchPlan, prev: { ba
   }
   const finalReviews = [rs, ra].map(deanonymize);
 
-  // Eligibility: checks passed and no reviewer fails G1 or G2 in its final round.
-  const eligible = pool_.filter((x) => finalReviews.every((r) => !r.candidates[x.c.id] || (r.candidates[x.c.id].gates.G1 !== "fail" && r.candidates[x.c.id].gates.G2 !== "fail"))).map((x) => x.c.id);
+  // Eligibility: checks passed, judged by both reviewers, and no veto in their final round.
+  const { eligible, unjudged } = eligibleIds(pool_.map((x) => x.c.id), finalReviews);
+  if (unjudged.length) ctx.log(`  ${b} not judged by both reviewers, so not eligible: ${unjudged.join(", ")}`);
+  const authorOf = new Map([...cands, mech].map((x) => [x.c.id, x.c.author]));
 
   // Stage 7: coordinate
   store.setBatch(b, "coordinating");
   const minConfidence = config.escalation?.min_confidence ?? 0.7;
   const coordIn = {
     ...batchInput(ctx, plan, prev, agents.hasReference("coordinator")),
-    candidates: pool_.map((x) => ({ id: x.c.id, author: x.c.author, ...candidateView(x.c, x.r, x.c.id), glossary_proposals: x.c.glossary_proposals ?? [] })),
-    reviews: finalReviews, eligible, debate: { ran: debated, triggers: reasons }, confidence_threshold: minConfidence,
+    candidates: pool_.map((x) => ({ id: x.c.id, author: x.c.author, same_text_as: (same[x.c.id] ?? []).map((id) => authorOf.get(id)), ...candidateView(x.c, x.r, x.c.id),
+      glossary_proposals: [x.c, ...(same[x.c.id] ?? []).map((id) => cands.find((y) => y.c.id === id)?.c)].flatMap((c) => c?.glossary_proposals ?? []) })),
+    reviews: finalReviews, eligible, ...(unjudged.length ? { unjudged } : {}), debate: { ran: debated, triggers: reasons }, confidence_threshold: minConfidence,
     ...(eligible.length === 0 ? { note: "No candidate is eligible. Escalate, with a precise question and your recommendation." } : {}),
   };
   const raw = await agents.run("coordinator", coordIn, { batch_id: b, purpose: "coordinate" });
@@ -234,6 +289,7 @@ export async function processBatch(ctx: PipelineCtx, plan: BatchPlan, prev: { ba
     escalation = { ...asked, trigger, question, options: escalation?.options ?? pool_.map((x) => ({ label: x.c.author, ref: x.c.id })), recommendation: escalation?.recommendation ?? raw.winner ?? null, coordinator_outcome: raw.outcome };
   };
   const byId = new Map(pool_.map((x) => [x.c.id, x]));
+  const doubtsFrom = (ids: string[]) => ids.flatMap((id) => cands.find((x) => x.c.id === id)?.c.doubts ?? []);
 
   if (outcome === "select") {
     const w = byId.get(raw.winner);
@@ -257,7 +313,9 @@ export async function processBatch(ctx: PipelineCtx, plan: BatchPlan, prev: { ba
     if ((raw.confidence ?? 0) < minConfidence) { const a = lowConfidence(raw.confidence, minConfidence, raw.doubts); escalate("low_confidence", a.question, a); }
     else {
       const unsure = finalVerses.flatMap((v) => v.changes).filter((c) => c.uncertain);
+      const doubted = translatorDoubts(doubtsFrom(outcome === "select" ? [raw.winner, ...(same[raw.winner] ?? [])] : eligible), finalVerses);
       if (unsure.length) { const a = uncertainChanges(unsure); escalate("uncertain_sense", a.question, a); }
+      else if (doubted) escalate("translator_doubt", doubted.question, doubted);
     }
   }
   if (outcome === "escalate") escalation = { ...(escalation ?? {}), trigger: normalizeTrigger(escalation?.trigger, eligible.length) };
@@ -266,7 +324,7 @@ export async function processBatch(ctx: PipelineCtx, plan: BatchPlan, prev: { ba
     id: decisionId, batch_id: b, decided_by: "coordinator", outcome, winner: outcome === "select" ? raw.winner : null,
     coordinator_raw_outcome: raw.outcome, final_verses: finalVerses, rationale: raw.rationale, cites: raw.cites ?? [],
     confidence: raw.confidence, glossary_version: ctx.glossary.version, glossary_proposals: raw.glossary_proposals ?? [],
-    escalation: outcome === "escalate" ? escalation : null, eligible, debate: { ran: debated, triggers: reasons }, at: now(),
+    escalation: outcome === "escalate" ? escalation : null, eligible, same_text: same, debate: { ran: debated, triggers: reasons }, at: now(),
   };
   store.add("decisions", decision);
 

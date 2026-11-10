@@ -73,7 +73,7 @@ These are the gates. Breaking one makes your candidate ineligible.
 - No additions, footnotes or headings.
 - Preserve mood, tense, number and ambiguity. "Fail not" becomes "may not fail", never "will not fail".
 - Keep KJV punctuation and capitalization, unless a change forces otherwise.
-- If unsure about a word, keep the KJV wording and say why in `notes`.
+- If unsure about a word, keep the KJV wording and list it in `doubts` (R11), not `notes`.
 
 ## Persona
 
