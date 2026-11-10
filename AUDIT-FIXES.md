@@ -46,13 +46,15 @@ When an item is done, set its status, add the commit, and note anything decided 
 
 ## Step 4. Rulings
 
+The sheet is `RULINGS.md`: counts, samples and a recommendation for each item, with a column for your ruling.
+
 | ID | Gate | Item | Owner | Status |
 |---|---|---|---|---|
-| A2-C5 | gate | "unto" → "to" (8,997 uses) was approved by the glossary itself, and the minimalist prompt says keep it. Rule on it; make prompt and glossary agree. | Raymond | todo |
-| A2-C6 | gate | Common words with no ruling: thereof 908, thus 737, mine 650, spake 587, yea 340, lest 240, save 233, smote 229, begat 225, slew 196, and ~35 more over 30 uses. Claude prepares a sheet with counts, samples and a recommendation; strong past forms (spake, bare, sware, brake, gat, drave, builded, digged) can go in the table. | Raymond (sheet: code) | todo |
-| A2-C7b | gate | Rule once on the escalate-only words: charity, Holy Ghost, hell, damnation. | Raymond | todo |
-| A1-2b | gate | Glossary pre-pass: review the 60 sense templates in `runs/glossary-survey/senses` and import them. | Raymond | todo |
-| — | | Disputed edits from the judge passes: "visited" → "cared for", "first estate" → "first state", "gainsaying" → "opposition", "swelling" → "boastful". | Raymond | todo |
+| A2-C5 | gate | "unto" → "to" (8,997 uses) was approved by the glossary itself, and the minimalist prompt says keep it. Rule on it; make prompt and glossary agree. | Raymond | sheet ready; Raymond rules |
+| A2-C6 | gate | Common words with no ruling: thereof 908, thus 737, mine 650, spake 587, yea 340, lest 240, save 233, smote 229, begat 225, slew 196, and ~35 more over 30 uses. Claude prepares a sheet with counts, samples and a recommendation; strong past forms (spake, bare, sware, brake, gat, drave, builded, digged) can go in the table. | Raymond (sheet: code) | sheet ready; Raymond rules |
+| A2-C7b | gate | Rule once on the escalate-only words: charity, Holy Ghost, hell, damnation. | Raymond | sheet ready; Raymond rules |
+| A1-2b | gate | Glossary pre-pass: review the 60 sense templates in `runs/glossary-survey/senses` and import them. | Raymond | sheet ready; Raymond rules |
+| — | | Disputed edits from the judge passes: "visited" → "cared for", "first estate" → "first state", "gainsaying" → "opposition", "swelling" → "boastful". | Raymond | sheet ready; Raymond rules |
 
 ## Step 5. Runs and the CLI
 
@@ -79,18 +81,18 @@ When an item is done, set its status, add the commit, and note anything decided 
 
 | ID | Item | Owner | Status | Commit |
 |---|---|---|---|---|
-| A2-W8 | Mark unbuilt features as "not built": 9 unread config keys (`batch_api`, `structured_output`, `cache_prefix`…), batch mode, 3 of 4 consistency group types and patches, book lock, sign-off, release, feedback triage, escalation rule 2. Or build batch mode first (largest cost effect). | code + Raymond | done (marked not built); batch mode is Raymond's call | step 7 |
+| A2-W8 | Mark unbuilt features as "not built": 9 unread config keys (`batch_api`, `structured_output`, `cache_prefix`…), batch mode, 3 of 4 consistency group types and patches, book lock, sign-off, release, feedback triage, escalation rule 2. Or build batch mode first (largest cost effect). | code + Raymond | done (marked not built); batch mode is Raymond's call | 7e81876 |
 | A2-W10 | Re-measure the escalation rate (7 per 100 verses now) after steps 1 to 3. | code | todo: needs the first paid run after the gate |  |
-| A2-S2 | Scorer prompt and rubric say to compute the weighted total; the harness says not to. | code | done | step 7 |
-| A2-S3 | Rule ranges cited as "R1 to R11" / "P1 to P8" though R12 and P9 exist; R12 sits before R11. | code | done | step 7 |
-| A2-S4 | R9 says "more than 2 words"; C7 uses `max(2, 2 × kjv_words)`. Make them agree. | code | done | step 7 |
-| A2-S5 | Prompts point to files agents cannot see (`PIPELINE.md`, `reference/REFERENCE.md`, `checks/CHECKS.md`); coordinator frontmatter names `label_map` and `merged_changes`, which do not exist. | code | done | step 7 |
-| A2-S6 | `SYSTEM.md` and the seed glossary still carry Philippians pilot scope. | code | done | step 7 |
-| A2-S7 | Root `schemas/*.json` are used by no code and differ from the records. Use them or remove them. | code + Raymond | measured (batches 7/7, candidates 17/35, decisions 6/7 fail); Raymond rules: use or remove | step 7 |
-| A2-S8 | MAT.6.9 gives "Our Father which are in heaven" before the glossary step; pin an example. | code | done | step 7 |
-| A1-S1 | `report.ts`: unused `decided` set; an HTML viewer built but never written. | code | done | step 7 |
-| A1-S2 | `cli.ts` help omits `--book`, `--answers`, `bakeoff`, `auditcheck`. | code | done | step 7 |
-| A1-S3 | `llm.ts` fetch has no timeout. | code | done | step 7 |
-| A1-S4 | `viewer/scripts/build.ts` runs `rmSync` on a user-supplied path. | code | done | step 7 |
-| A1-S5 | Viewer tests still import live `public/data/PHP.json` (Jude already moved to a fixture). | code | done | step 7 |
-| A1-S6 | The scorer omitted `summary` or `ranking` four times; retry recovered. Watch, or tighten the prompt. | code | done | step 7 |
+| A2-S2 | Scorer prompt and rubric say to compute the weighted total; the harness says not to. | code | done | 7e81876 |
+| A2-S3 | Rule ranges cited as "R1 to R11" / "P1 to P8" though R12 and P9 exist; R12 sits before R11. | code | done | 7e81876 |
+| A2-S4 | R9 says "more than 2 words"; C7 uses `max(2, 2 × kjv_words)`. Make them agree. | code | done | 7e81876 |
+| A2-S5 | Prompts point to files agents cannot see (`PIPELINE.md`, `reference/REFERENCE.md`, `checks/CHECKS.md`); coordinator frontmatter names `label_map` and `merged_changes`, which do not exist. | code | done | 7e81876 |
+| A2-S6 | `SYSTEM.md` and the seed glossary still carry Philippians pilot scope. | code | done | 7e81876 |
+| A2-S7 | Root `schemas/*.json` are used by no code and differ from the records. Use them or remove them. | code + Raymond | measured (batches 7/7, candidates 17/35, decisions 6/7 fail); Raymond rules: use or remove | 7e81876 |
+| A2-S8 | MAT.6.9 gives "Our Father which are in heaven" before the glossary step; pin an example. | code | done | 7e81876 |
+| A1-S1 | `report.ts`: unused `decided` set; an HTML viewer built but never written. | code | done | 7e81876 |
+| A1-S2 | `cli.ts` help omits `--book`, `--answers`, `bakeoff`, `auditcheck`. | code | done | 7e81876 |
+| A1-S3 | `llm.ts` fetch has no timeout. | code | done | 7e81876 |
+| A1-S4 | `viewer/scripts/build.ts` runs `rmSync` on a user-supplied path. | code | done | 7e81876 |
+| A1-S5 | Viewer tests still import live `public/data/PHP.json` (Jude already moved to a fixture). | code | done | 7e81876 |
+| A1-S6 | The scorer omitted `summary` or `ranking` four times; retry recovered. Watch, or tighten the prompt. | code | done | 7e81876 |
