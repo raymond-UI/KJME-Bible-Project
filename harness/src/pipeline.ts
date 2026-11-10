@@ -15,7 +15,7 @@ import { applyAnswers, type Answer } from "./answer.js";
 import { lowConfidence, normalizeTrigger, uncertainChanges, type Asked } from "./escalation.js";
 
 export const TRANSLATORS = ["translator-minimalist", "translator-clarity", "translator-cadence"];
-const SCORER = "reviewer-scorer", AUDITOR = "reviewer-meaning-auditor";
+export const SCORER = "reviewer-scorer", AUDITOR = "reviewer-meaning-auditor";
 const WEIGHTS = { S1: 0.4, S2: 0.3, S3: 0.2, S4: 0.1 };
 
 export interface PipelineCtx {
@@ -114,7 +114,11 @@ function deanonymize(r: Review) {
 }
 
 /** Re-express another reviewer's review in this reviewer's labels. */
-function relabel(other: Review, idToLabel: Record<string, string>) {
+/** Debate: each reviewer reconsiders against the other reviewer's first round, never its own. */
+export const otherReview = (reviewer: string, scorer: Review, auditor: Review): Review => (reviewer === SCORER ? auditor : scorer);
+
+/** A review in another reviewer's labels: the same candidates, as that reviewer knows them. */
+export function relabel(other: Review, idToLabel: Record<string, string>) {
   const { byId, ranking } = reviewById(other);
   return {
     candidates: Object.entries(byId).map(([id, c]) => ({ ...c, label: idToLabel[id] })).filter((c) => c.label),
@@ -203,7 +207,7 @@ export async function processBatch(ctx: PipelineCtx, plan: BatchPlan, prev: { ba
     // scorer reconsiders, against the auditor's first-round review; the auditor's first round stands as final.
     const rest = config.debate_skip_clear_auditor !== false && auditorClear(rs, ra);
     if (rest) ctx.log(`  ${b} auditor clear on the leaders; scorer alone reconsiders`);
-    const [rs2, ra2] = await Promise.all([runReview(SCORER, 2, rs), rest ? Promise.resolve(ra) : runReview(AUDITOR, 2, ra)]);
+    const [rs2, ra2] = await Promise.all([runReview(SCORER, 2, otherReview(SCORER, rs, ra)), rest ? Promise.resolve(ra) : runReview(AUDITOR, 2, otherReview(AUDITOR, rs, ra))]);
     rs = rs2; ra = ra2; debated = true;
   }
   const finalReviews = [rs, ra].map(deanonymize);

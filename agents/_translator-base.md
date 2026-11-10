@@ -38,10 +38,10 @@ One `candidate` (`schemas/candidate.schema.json`). JSON only. No prose outside i
 3. Resolve every pretag with `mandatory_update: null`:
    - `verb_form`: the modern form, using R2.
    - `word_order`: a subject pronoun after its verb ("call ye me", "remember ye the words"). Its `note` says whether it is a question or a command. Reorder it per R5. The draft's "call you me" fails C12.
-   - `perfect`: "be" with a verb of motion as a perfect ("is gone out", "were come", "there are certain men crept in"). Use "have" and keep the tense ("has gone out", "had come", "certain men have crept in"). Log it as `verb_form`. Leaving it fails C13.
      - Question: do-support, keeping the pronoun and the tense. "why do you call me".
      - Command: drop the pronoun, or put it first when set off. "remember the words". The number mark moves to the verb.
      - Log it as a `syntax` change covering the verb and the pronoun.
+   - `perfect`: "be" with a verb of motion as a perfect ("is gone out", "were come", "there are certain men crept in"). Use "have" and keep the tense ("has gone out", "had come", "certain men have crept in"). Log it as `verb_form`. Leaving it fails C13.
 4. For every remaining word, apply R3 to R6 in this order:
    - Is there a glossary entry in this sense? Follow it. `KEEP` means keep.
      - Entries that share a `kjv_form` are **different senses of one word** (`let` = allow, `let` = hinder). Pick the one whose `applies_when` fits this verse, and not its `not_when`. If a verse is in an entry's `examples`, that entry is the sense. If none fits, treat the word as having no entry and say so in `reason`.

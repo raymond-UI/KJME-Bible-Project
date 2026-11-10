@@ -45,6 +45,10 @@ function phraseHits(tokens: Token[], phrase: string): [number, number][] {
 }
 
 /** R10: the modern spelling of the same word, from the table, and "a" for "an" before a sounded h ("an husband"). */
+/** Words before "art" that make it the noun ("the art", "by art", "the apothecaries' art"), not "thou art". */
+const ART_NOUN_AFTER = new Set(["the", "an", "by", "of", "his", "her", "their", "thy", "my", "’", "'"]);
+export const isNounArt = (tokens: Token[], i: number) => tokens[i]!.norm === "art" && ART_NOUN_AFTER.has(tokens[i - 1]?.norm ?? "");
+
 export function spellingOf(tokens: Token[], i: number, tables: Pick<Tables, "spellings" | "articles">): string | null {
   const t = tokens[i]!, a = tables.articles, next = tokens[i + 1];
   const s = tables.spellings?.[t.norm];
@@ -84,8 +88,8 @@ export function pretagVerse(v: SourceVerse, tables: Tables, locked: Locked, glos
       repl.set(i, matchCase(t.text, sp));
       return;
     }
-    // Verb forms from tables
-    const vf = tables.verbs_second_singular[t.norm] ?? tables.verbs_third_singular[t.norm];
+    // Verb forms from tables. "the art of the apothecary", "graven by art": the noun stays.
+    const vf = isNounArt(tokens, i) ? undefined : tables.verbs_second_singular[t.norm] ?? tables.verbs_third_singular[t.norm];
     if (vf) {
       pretag.push({ i, start: t.start, end: t.end, text: t.text, tag: "verb_form", number: null, mandatory_update: vf });
       repl.set(i, matchCase(t.text, vf));
@@ -94,7 +98,8 @@ export function pretagVerse(v: SourceVerse, tables: Tables, locked: Locked, glos
     // Untabled -eth / -est forms: flag for the agents
     if (t.norm.length > 4 && !stop.has(t.norm) && !/^[A-Z]/.test(t.text.slice(1)) &&
         (t.norm.endsWith("eth") || (hasThou && (t.norm.endsWith("est") || t.norm.endsWith("edst"))))) {
-      if (!(i === 0 || /[.?!]/.test(tokens[i - 1]?.text ?? "")) || t.text[0] === t.text[0].toLowerCase())
+      // Lowercase anywhere, or capitalised at a sentence start; a capital mid-sentence is a name (Mephibosheth).
+      if (t.text[0] === t.text[0].toLowerCase() || i === 0 || /[.?!:;]/.test(tokens[i - 1]?.text ?? ""))
         pretag.push({ i, start: t.start, end: t.end, text: t.text, tag: "verb_form", number: null, mandatory_update: null });
     }
   });

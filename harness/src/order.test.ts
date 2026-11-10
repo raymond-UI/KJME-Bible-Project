@@ -109,3 +109,47 @@ test("C13 fails a 'be' perfect left in, and passes 'have'", () => {
   expect(fails(check("RUT.1.13", kjv, "the hand of the LORD has gone out against me.",
     [{ kjv: "is gone", update: "has gone", category: "verb_form", reason: "Perfect formed with 'be' (R5)." }]))).toEqual([]);
 });
+
+test("the noun 'art' stays, and C4 accepts it; the verb still becomes 'are'", () => {
+  const kjv = "Forasmuch then as we are the offspring of God, we ought not to think that the Godhead is like unto gold, or silver, or stone, graven by art and man’s device.";
+  const v = verse("ACT.17.29", kjv);
+  expect(v.mechanical.text).toContain("graven by art and");
+  expect(fails(check("ACT.17.29", kjv, v.mechanical.text))).toEqual([]);
+  expect(verse("EXO.30.25", "an ointment compound after the art of the apothecary").mechanical.text).toContain("the art of");
+  expect(verse("2CH.16.14", "spices prepared by the apothecaries’ art: and they").mechanical.text).toContain("apothecaries’ art");
+  expect(verse("PSA.3.3", "But thou, O LORD, art a shield for me").mechanical.text).toBe("But you, O LORD, are a shield for me");
+});
+
+test("a locked word keeps its stem but takes the modern ending (R2)", () => {
+  const locked = readJson(join(import.meta.dir, "..", "..", "data", "locked-terms.json"));
+  const kjv = "Who shall lay any thing to the charge of God’s elect? It is God that justifieth.";
+  const v = pretagVerse({ id: "ROM.8.33", book: "ROM", chapter: 8, verse: 33, text: kjv, italics: [], paragraph_start: false }, tables, locked, glossary);
+  expect(v.mechanical.text).toEndWith("It is God that justifies.");
+  const r = materialize({ verses: [{ id: "ROM.8.33", text: v.mechanical.text, changes: [] }] }, { id: "t", batch_id: "b", author: "t", attempt: 1 }, [v], tables, glossary);
+  expect(r.report.results.filter((x) => x.severity === "hard").map((x) => x.check)).toEqual([]);
+});
+
+test("a name ending in -eth keeps the name check (C9)", () => {
+  const kjv = "And David said unto Mephibosheth, Fear not.";
+  const v = verse("2SA.9.7", kjv);
+  expect(v.pretag.some((p) => p.text === "Mephibosheth")).toBe(false);
+  const r = materialize({ verses: [{ id: "2SA.9.7", text: "And David said to Mephiboshet, Do not fear.", changes: [] }] }, { id: "t", batch_id: "b", author: "t", attempt: 1 }, [v], tables, glossary);
+  expect(r.report.results.some((x) => x.check === "C9" && x.detail.includes("Mephibosheth"))).toBe(true);
+});
+
+test("ordinals are not verb forms", () => {
+  expect(verse("GEN.8.14", "on the seven and twentieth day of the month").pretag.some((p) => p.tag === "verb_form")).toBe(false);
+});
+
+test("-est verbs without thou nearby are updated from the table (R2)", () => {
+  const v = verse("PSA.44.24", "Wherefore hidest thy face, and forgettest our affliction?");
+  expect(v.mechanical.text).toContain("forget our affliction");
+  expect(v.mechanical.text).toContain("hide your face");
+});
+
+test("an untabled -eth form left unchanged is a warning (C4)", () => {
+  const v = verse("TST.1.1", "He that zzzeth shall live.");
+  expect(v.pretag.find((p) => p.text === "zzzeth")?.mandatory_update).toBeNull();
+  const r = materialize({ verses: [{ id: "TST.1.1", text: "He that zzzeth shall live.", changes: [] }] }, { id: "t", batch_id: "b", author: "t", attempt: 1 }, [v], tables, glossary);
+  expect(r.report.results.find((x) => x.check === "C4")?.severity).toBe("warning");
+});

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ViewerData } from "./types";
 import { buildModel } from "./model";
+import { questionKey } from "./answers";
 import { firstOpen, keyAction, messageText, nextOpen, seedRules, statusIn, withMark, type Review } from "./review";
 import php from "../public/data/PHP.json";
 import jud from "./fixtures/JUD.main-jud.json";
@@ -66,7 +67,7 @@ describe("messageText", () => {
 
   test("lists flagged edits with their places and notes, and answers to open passages", () => {
     const review: Review = { [flaggedGroup.key]: { s: "flag", note: "too loose" } };
-    const answers = { [d.batch]: { 0: { other: "first state" } } };
+    const answers = { [d.batch]: { [questionKey(d.questions[0]!)]: { other: "first state" } } };
     const t = messageText({ runId: "r1", book: data.book, review, flagged: [flaggedGroup], changed: [x], answers });
     const where = flaggedGroup.items.map((y) => y.v.ref.replace(data.book + " ", "")).join(", ");
     expect(t).toBe(

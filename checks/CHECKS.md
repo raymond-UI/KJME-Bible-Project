@@ -61,6 +61,8 @@ Every pretag with a non-null `mandatory_update` is replaced exactly by that text
 
 The one exception is a glossary `KEEP` entry for that token in this verse.
 
+A flagged `-eth` / `-est` form the tables do not cover (`mandatory_update: null`) that stands unchanged gets a **warning**: update it, or say in `notes` why it stays. The tables cover every verb form in the KJV, so these flags are rare (four in the whole text, three of them names at a sentence start).
+
 ## C5. Locked terms untouched (hard). Gate G3.
 
 Every `locked` term in the KJV verse appears unchanged at its aligned position, and its small-caps flag is kept.
@@ -94,7 +96,7 @@ Every KJV italic span is either:
 
 These must be unchanged at their aligned positions unless a `spelling` change covers them:
 
-- capitalized tokens that are not sentence-initial and not in the pretag table
+- capitalized tokens that are not sentence-initial, unless a table changes them (a pretag with a `mandatory_update`). A flagged form with no update, such as a name ending in -eth, keeps the check.
 - digits, and the number words one through twenty, hundred and thousand
 
 ## C11. Pronoun number against the source language (warning, pretag stage)

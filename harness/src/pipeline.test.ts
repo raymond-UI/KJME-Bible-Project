@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { auditorClear, type Review } from "./pipeline.js";
+import { AUDITOR, auditorClear, otherReview, relabel, SCORER, type Review } from "./pipeline.js";
 
 const pass = { G1: "pass", G2: "pass", G3: "pass", G4: "pass", G5: "pass" };
 const scores = (n: number) => ({ S1: n, S2: n, S3: n, S4: n });
@@ -21,4 +21,13 @@ test("the auditor reconsiders when it failed a gate on the scorer's leader", () 
 test("the auditor reconsiders when the scorer passed nothing", () => {
   const s = review("s", ["A"], [{ label: "A", gates: { ...pass, G2: "fail" } }]);
   expect(auditorClear(s, review("a", ["A"], [{ label: "A" }]))).toBe(false);
+});
+
+test("in debate each reviewer is shown the other's review, in its own labels", () => {
+  const s = review("s", ["A", "B"], [{ label: "A", s: 5 }, { label: "B", s: 3 }]);
+  const a: Review = { ...review("a", ["B", "A"], [{ label: "A" }, { label: "B" }]), labelToId: { A: "c2", B: "c1", M: "mech" } };
+  expect(otherReview(SCORER, s, a)).toBe(a);
+  expect(otherReview(AUDITOR, s, a)).toBe(s);
+  // The auditor's "B" is c1, which the scorer knows as "A".
+  expect(relabel(otherReview(SCORER, s, a), { c1: "A", c2: "B", mech: "M" }).ranking).toEqual(["A", "B"]);
 });

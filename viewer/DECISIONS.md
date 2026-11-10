@@ -62,3 +62,13 @@ Replaying the accepted Ruth 1 and Jude text through the new checks flags exactly
 - **Viewer tests.** They read public/data/JUD.json, so exporting a new Jude run broke three of them. They now read a fixed copy of run main-jud in src/fixtures.
 
 Replaying the current Ruth 1 and Jude text flags exactly the judge's three be-perfects (C13), and the new entries are found in each verse the judge named.
+
+## 2026-11-11 · Audit step 1: mechanical fixes (AUDIT-FIXES.md)
+
+- **Debate round 2 (A1-1).** Each reviewer was shown its own review as "the other reviewer's". It now gets the other one, in its own labels.
+- **"art" the noun (A2-C1).** "the art of the apothecary" and "graven by art" were turned into "are", and C4 forced it. "art" after "the", "an", "by", "of" or a possessive is now left alone by pretag and C4.
+- **Locked words keep their stem, not their ending (A2-C2).** "justifieth" and "sanctifieth" were locked, so "justifies" failed C5 in 8 verses. The lock now covers the word; the ending is updated from the verb table (R2).
+- **Verb table from the whole KJV (A1-7).** Pretag flagged 3,550 untabled -eth / -est forms for the agents, and missed -est forms with no "thou" in the verse ("forgettest", "dwellest"). The tables now hold 332 second-person and 611 third-person forms, generated against a word list and checked by hand (doubled consonants, -ies, strong pasts, adjectives such as "the meetest" kept out). Strong pasts that are themselves old ("sware", "brake", "builded", "digged") are left for the step 4 ruling. The ordinals ("twentieth") and adjectives ("eldest", "tempest") joined the stoplist. Four flags remain in the whole text. C9 now exempts only tokens a table changes, so names ending in -eth (Mephibosheth, Ashtoreth) keep the name check, and the flag condition no longer tags a capital mid-sentence. A flagged form left unchanged is a C4 warning.
+- **Track view (A1-3).** A run whose first change id was mechanical showed deleted KJV words as live text. It now opens the first change with a card, and a deleted run with no card is still struck through.
+- **Saved answers (A1-4).** Picks were saved by question and choice position, so a re-export could point them at other wording, and an out-of-range index crashed the card. They are now saved by verse, KJV words and chosen wording, and found again on load; a pick that no longer matches is dropped. Picks saved in the old format are ignored.
+- **Translator prompt (A2-S1).** The question and command sub-bullets are back under `word_order`.

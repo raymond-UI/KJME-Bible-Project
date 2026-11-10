@@ -24,7 +24,7 @@ export interface CardApi {
   flag: (key: string) => void;
   undo: (key: string) => void;
   setNote: (key: string, text: string) => void;
-  pickAnswer: (batch: string, qi: number, p: Pick) => void;
+  pickAnswer: (batch: string, q: Question, p: Pick) => void;
   save: (batch: string, answers: Answer[]) => void;
   copy: (text: string) => void;
   jump: (vid: string) => void;
@@ -176,7 +176,7 @@ function ChoiceRow({ q, c, name, on, pick }: { q: Question; c: Choice; name: str
 function QuestionBlock({ d, q, qi, api }: { d: PassageDecision; q: Question; qi: number; api: CardApi }) {
   const p = pickOf(api.answers, d, qi), name = `${d.batch}-${qi}`;
   const other = "other" in p ? p.other : "";
-  const set = (x: Pick) => api.pickAnswer(d.batch, qi, x);
+  const set = (x: Pick) => api.pickAnswer(d.batch, q, x);
   return (
     <fieldset className="qb" aria-label={`“${q.kjv}” in ${q.ref}`}>
       <VerseLine q={q} p={p} />

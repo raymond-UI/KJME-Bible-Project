@@ -1,8 +1,9 @@
 // Hooks behind the viewer: saved settings, review and choices, copying, scrolling, the keyboard and menus.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { Group } from "./model";
+import type { Question } from "./types";
 import { saveDecision, store } from "./data";
-import type { Answer, Answers, Pick } from "./answers";
+import { questionKey, savedPick, type Answer, type Answers, type Pick } from "./answers";
 import { seedRules, statusIn, withMark, type Mark, type Review } from "./review";
 import type { Overlay } from "./components/Chrome";
 
@@ -59,7 +60,7 @@ function useAnswers(runId: string) {
   const [answers, setAnswers] = useStored<Answers>("answers:" + runId, {});
   return {
     answers,
-    pick: (batch: string, qi: number, p: Pick) => setAnswers({ ...answers, [batch]: { ...answers[batch], [qi]: p } }),
+    pick: (batch: string, q: Question, p: Pick) => setAnswers({ ...answers, [batch]: { ...answers[batch], [questionKey(q)]: savedPick(q, p) } }),
     clear: (batch: string) => { const a = { ...answers }; delete a[batch]; setAnswers(a); },
   };
 }

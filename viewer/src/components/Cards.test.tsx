@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Batch, ViewerData } from "../types";
 import { buildModel } from "../model";
+import { questionKey } from "../answers";
 import type { Status } from "./Doc";
 import { DecisionCard, GroupCard, type CardApi } from "./Cards";
 import { HowDecided, PlainRuns, Snippet } from "./bits";
@@ -105,16 +106,16 @@ describe("DecisionCard", () => {
 
   test("a pick shows in the verse, with its objections; typed wording too", () => {
     const qi = 0, q = many.d.questions.find((y) => y.choices.some((c) => c.objections.length))!, i = q.choices.findIndex((c) => c.objections.length);
-    const answers = { [many.d.batch]: { [many.d.questions.indexOf(q)]: { i } } };
+    const answers = { [many.d.batch]: { [questionKey(q)]: { wording: q.choices[i]!.wording } } };
     const h = html(<DecisionCard x={many} api={japi({ active: many.key, answers })} />);
     expect(h).toContain(`<mark>${q.choices[i]!.wording}</mark>`);
     expect(h).toContain("objects:");
-    const typed = html(<DecisionCard x={x} api={japi({ active: x.key, answers: { [d.batch]: { [qi]: { other: "original rank" } } } })} />);
+    const typed = html(<DecisionCard x={x} api={japi({ active: x.key, answers: { [d.batch]: { [questionKey(d.questions[qi]!)]: { other: "original rank" } } } })} />);
     expect(typed).toContain("<mark>original rank</mark>");
   });
 
   test("empty typed wording cannot be saved; the static viewer copies instead; errors show", () => {
-    const h = html(<DecisionCard x={x} api={japi({ active: x.key, answers: { [d.batch]: { 0: { other: " " } } } })} />);
+    const h = html(<DecisionCard x={x} api={japi({ active: x.key, answers: { [d.batch]: { [questionKey(d.questions[0]!)]: { other: " " } } } })} />);
     expect(h).toMatch(/<button class="act sv" disabled="">Save decision/);
     expect(html(<DecisionCard x={x} api={japi({ active: x.key, live: false })} />)).toContain(">Copy decision</button>");
     expect(html(<DecisionCard x={x} api={japi({ active: x.key, saving: d.batch })} />)).toContain("Saving…");

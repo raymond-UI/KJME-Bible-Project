@@ -1,7 +1,8 @@
 // Materialize agent output into a full candidate (offsets, pronoun marks, italics, mechanical change log)
 // and run the deterministic checks (checks/CHECKS.md). Agents give text + changes; code computes the rest.
 import { align, hunks, locate, spanOf, tokenize, words, type Token } from "./text.js";
-import type { PretaggedVerse, PronounMark, Tables } from "./pretag.js";
+import type { PretaggedVerse, PretagItem, PronounMark, Tables } from "./pretag.js";
+import { isNounArt } from "./pretag.js";
 import type { Glossary, GlossaryEntry } from "./glossary.js";
 import type { Span } from "./source.js";
 import { bePerfectLeft, bePerfects, invertedLeft, pairPronouns } from "./order.js";
@@ -30,6 +31,10 @@ export interface CheckReport {
 const YOU = new Set(["you", "your", "yours"]);
 /** Pretags the code applies and logs itself, with the rule each follows. */
 const MECHANICAL: Record<string, string> = { pronoun: "R1", verb_form: "R2", spelling: "R10" };
+
+/** Flagged -eth/-est forms with no table entry that still stand, unchanged, in the update. */
+const untabledLeft = (pretag: PretagItem[], aToB: number[], U: Token[]): string[] =>
+  pretag.filter((p) => p.tag === "verb_form" && p.mandatory_update === null && U[aToB[p.i] ?? -1]?.norm === p.text.toLowerCase()).map((p) => p.text);
 const NUMBER_WORDS = new Set("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty hundred thousand".split(" "));
 
 function levenshtein(a: string, b: string): number {
@@ -155,8 +160,10 @@ export function materialize(
     changes.sort((x, y) => x.kjv.start - y.kjv.start);
 
     // C4: no archaic table forms left in the text
-    for (const t of U) if (archaic.has(t.norm) && !(t.norm === "you" || t.norm === "your" || t.norm === "yours"))
+    for (const [j, t] of U.entries()) if (archaic.has(t.norm) && !(t.norm === "you" || t.norm === "your" || t.norm === "yours") && !isNounArt(U, j))
       fail("C4", v.id, `archaic form "${t.text}" remains (R1/R2/R10)`);
+    for (const s of untabledLeft(v.pretag, al.aToB, U))
+      warn("C4", v.id, `"${s}" is an old verb ending the tables do not cover; update it (R2), or say in notes why it stays`);
 
     // C3: pronoun marks from pretag number, through the alignment
     const marks: PronounMark[] = [];
@@ -232,7 +239,7 @@ export function materialize(
       if (!t.word) return;
       const sentenceStart = i === 0 || /[.?!:;]/.test(K[i - 1].text) || K[i - 1].text === "(";
       const isName = /^[A-Z]/.test(t.text) && !sentenceStart && !["I", "O"].includes(t.text) &&
-        !v.pretag.some((p) => p.i === i && MECHANICAL[p.tag]);
+        !v.pretag.some((p) => p.i === i && MECHANICAL[p.tag] && p.mandatory_update);
       const isNum = /^\d+$/.test(t.text) || NUMBER_WORDS.has(t.norm);
       if (!isName && !isNum) return;
       const j = al.aToB[i];

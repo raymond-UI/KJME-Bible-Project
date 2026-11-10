@@ -244,7 +244,7 @@ describe("answering a passage", () => {
       await mountJud(true, async () => { reloaded++; });
       await click(radio("first state"));
       expect(card().querySelector(".qv mark")!.textContent).toBe("first state");
-      expect(JSON.parse(localStorage.getItem("kjme:answers:" + jdata.run.id)!)).toEqual({ [x.d.batch]: { 0: { i: x.d.questions[0]!.choices.findIndex((c) => c.wording === "first state") } } });
+      expect(JSON.parse(localStorage.getItem("kjme:answers:" + jdata.run.id)!)).toEqual({ [x.d.batch]: { "JUD.1.6|first estate": { wording: "first state" } } });
       expect($("#cpmsg")!.hidden).toBe(false);
       await act(async () => { card().querySelector<HTMLButtonElement>(".act.sv")!.click(); });
       expect(sent).toEqual([{ run: jdata.run.id, batch: x.d.batch, answers: [{ verse_id: "JUD.1.6", kjv: "first estate", wording: "first state", category: "shifted_meaning" }] }]);

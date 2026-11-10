@@ -37,6 +37,24 @@ describe("Doc", () => {
     expect(html).toMatch(/<ins class="u /);
   });
 
+  test("a deleted run whose first change is routine still opens its check, struck through (track)", () => {
+    const v = data.verses.find((x) => x.runs.inline.some((r) => r.c?.includes("del") && r.k && model.itemBy.has(x.id + "|" + r.k)))!;
+    const runs = v.runs.inline.map((r) => (r.c?.includes("del") && r.k ? { ...r, k: "m-routine," + r.k } : r));
+    const d2 = { ...data, verses: [{ ...v, runs: { ...v.runs, inline: runs } }] } as ViewerData;
+    const html = renderToStaticMarkup(<Doc data={d2} model={model} view="track" mech={false} focus active={null} status={() => null} onPick={() => {}} />);
+    const del = runs.find((r) => r.k?.startsWith("m-routine,"))!;
+    expect(html).toContain(`data-key="${model.itemBy.get(v.id + "|" + del.k!.split(",")[1])!.key}"`);
+    expect(count(html, /<del class="u /g)).toBe(runs.filter((r) => r.c?.includes("del") && r.k).length);
+  });
+
+  test("a deleted run with no card is still struck through (track)", () => {
+    const v = data.verses.find((x) => x.runs.inline.some((r) => r.c?.includes("del") && r.k))!;
+    const runs = v.runs.inline.map((r) => (r.c?.includes("del") && r.k ? { ...r, k: "m-routine" } : r));
+    const d2 = { ...data, verses: data.verses.map((x) => (x === v ? { ...x, runs: { ...x.runs, inline: runs } } : x)) } as ViewerData;
+    const html = renderToStaticMarkup(<Doc data={d2} model={model} view="track" mech={false} focus active={null} status={() => null} onPick={() => {}} />);
+    expect(html).toContain(`<del>${runs.find((r) => r.k === "m-routine")!.t}</del>`);
+  });
+
   test("side by side puts KJV and KJME in rows", () => {
     const html = render("split");
     expect(html).toContain("KJV 1769");

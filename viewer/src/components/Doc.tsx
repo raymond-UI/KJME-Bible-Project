@@ -36,14 +36,15 @@ function mechRun(r: Run, i: number, as: View, mech: boolean): ReactNode {
 
 /** A reviewable change: an underline that opens its check. */
 function changeRun(x: Ctx, v: Verse, r: Run, i: number, as: View): { node: ReactNode; on: boolean } {
-  const it = x.model.itemBy.get(v.id + "|" + String(r.k ?? "").split(",").find(Boolean));
-  if (!it) return { node: r.t, on: false };
+  // A run can hold several changes; the first may be mechanical and have no card, so take the first that does.
+  const it = String(r.k ?? "").split(",").map((k) => x.model.itemBy.get(v.id + "|" + k)).find(Boolean);
+  const Tag = as !== "track" ? "span" : DEL.test(r.c ?? "") ? "del" : "ins";
+  if (!it) return { node: as === "track" ? <Tag key={i}>{r.t}</Tag> : r.t, on: false };
   const gr = x.model.groupBy.get(it.group)!, on = x.active === gr.key;
   const a = {
     className: `u u-${gr.color}${stateCls(x.status(gr.key))}${as === "kjv" ? " k" : ""}${on ? " on" : ""}`,
     "data-g": gr.key, "data-key": it.key, onClick: () => x.onPick(gr.key, "doc"),
   };
-  const Tag = as !== "track" ? "span" : DEL.test(r.c ?? "") ? "del" : "ins";
   return { node: <Tag key={i} {...a}>{r.t}</Tag>, on };
 }
 
