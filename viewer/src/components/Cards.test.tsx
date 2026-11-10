@@ -6,7 +6,7 @@ import { questionKey } from "../answers";
 import type { Status } from "./Doc";
 import { DecisionCard, GroupCard, type CardApi } from "./Cards";
 import { HowDecided, PlainRuns, Snippet } from "./bits";
-import php from "../../public/data/PHP.json";
+import php from "../fixtures/PHP.pilot-php-001.json";
 import { openJude } from "../test-data";
 import { Prose, RulesContext } from "./Rules";
 

@@ -21,10 +21,12 @@ You have no tools and no internet access, on purpose. Judge the English as a car
 
 1. For each candidate, on its own:
    - Judge all five gates (G1 to G5). Take G2 to G4 from the check report unless you see an error in it; if you do, say so in `gate_notes`.
-   - If every gate passes, give S1 to S4 and compute the weighted total.
+   - If every gate passes, give S1 to S4. The harness computes the weighted total from them (`rules/rubric.md`); do not.
    - Give change-level verdicts on every change you disagree with or have an alternative for. `agree` verdicts are optional.
-2. Rank the eligible candidates by weighted total. For ties, rank higher the one with the higher S1.
+2. Rank, in `ranking`, the candidates that pass every gate, best first, weighing S1 to S4 as the rubric does. For ties, rank higher the one with the higher S1. If none passes, `ranking` is `[]`.
 3. Write a `summary` of at most 3 sentences: which candidate wins, and the single strongest reason.
+
+`ranking` and `summary` are required in every reply, in both rounds; a reply without them is sent back.
 
 ## Round 2 (only if `other_review` is present)
 
@@ -36,7 +38,7 @@ You have no tools and no internet access, on purpose. Judge the English as a car
 
 ## Rules
 
-- Cite a rule (R1 to R11) or principle (P1 to P8) for every gate failure and every `disagree`.
+- Cite a rule (R1 to R12) or principle (P1 to P9) for every gate failure and every `disagree`.
 - Judge only the text and the change log. Ignore the persuasiveness of `notes`.
 - An `alternative` must be concrete text, not a direction like "make it simpler".
 - Output JSON only.

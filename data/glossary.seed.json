@@ -1,5 +1,5 @@
 {
-  "description": "Seed entries. All start as 'proposed': the first coordinator decision that uses one makes it 'provisional', and normal ratification applies after that. Senses are KJV senses.",
+  "description": "Seed entries for every book; their example verses come from the Philippians pilot, where they were first tested. All start as 'proposed': the first coordinator decision that uses one makes it 'provisional'. In a run's own glossary repeated use can ratify it; in the shared glossary only a person does. Senses are KJV senses.",
   "glossary_version": 0,
   "entries": [
     { "id": "g-behold-keep", "kjv_form": "behold", "sense": "interjection calling attention", "update": "KEEP", "category": "archaic_word", "status": "proposed", "created_in": "seed", "notes": "understood; changing it breaks cadence" },

@@ -1,6 +1,6 @@
 # Update Rules
 
-These rules apply to every agent that writes or judges text. Principle numbers (P1 to P8) refer to `SYSTEM.md`.
+These rules apply to every agent that writes or judges text. Principle numbers (P1 to P9) refer to `SYSTEM.md`.
 
 ## Change categories
 
@@ -119,23 +119,23 @@ See `data/locked-terms.json`.
 - No section headings.
 - No harmonizing between parallel passages.
 
-If a word count grows by more than 2 words at one change site, the change needs a reason that explains why fewer words could not carry the meaning.
+If a change's wording has more words than twice the KJV words it replaces, and more than 2 (C7 warns at `max(2, 2 × kjv_words)`), the change needs a reason that explains why fewer words could not carry the meaning.
 
 ## R10. Spelling
 
 Modernize old spellings of the same word. Code applies them from the spelling table in `data/archaic-forms.json`, like the verb table: shew → show, stablish → establish, intreat → entreat, stedfastly → steadfastly. It also turns "an" into "a" before a sounded h ("an husband" → "a husband") but not a silent one ("an hour"). Two- and three-word spellings ("to night" → "tonight", "daughter in law" → "daughter-in-law") are glossary entries. A spelling is never kept for cadence. Proper names keep KJV spelling.
-
-## R12. Reference lookups
-
-Agents have no network access. The only outside source is the offline `lookup` tool (`reference/REFERENCE.md`).
-
-- Use it to settle what a KJV English word meant in 1611, for example whether "converted" means *turned around* or religious conversion.
-- A lookup can support keeping or restoring the KJV sense. It never justifies moving away from it.
-- Dataset glosses are evidence of sense, never wording to copy.
-- Cite every lookup a change relied on in its `evidence`.
 
 ## R11. When in doubt
 
 Keep the KJV wording, and list the word in the candidate's `doubts` with a question a person can answer.
 
 The reviewers see the doubt. If the accepted text keeps the word, the batch escalates with that question (`translator_doubt`).
+
+## R12. Reference lookups
+
+Agents have no network access. The only outside source is the offline `lookup` tool.
+
+- Use it to settle what a KJV English word meant in 1611, for example whether "converted" means *turned around* or religious conversion.
+- A lookup can support keeping or restoring the KJV sense. It never justifies moving away from it.
+- Dataset glosses are evidence of sense, never wording to copy.
+- Cite every lookup a change relied on in its `evidence`.

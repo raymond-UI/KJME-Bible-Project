@@ -12,6 +12,17 @@ after release: public feedback → triage → reopen → re-run affected verses 
 
 Code runs the stages in **bold** below. Agents run the rest.
 
+### Not built yet
+
+This document describes the whole system. These parts of it are not built, and nothing in the harness does them yet:
+
+- **Waves (batch mode).** Every call goes out one at a time; `inference.anthropic.batch_api` is not read. This is the largest cost saving left.
+- **Consistency pass, in part.** Only `divergent_rendering` groups are built; `stale_glossary`, `pronoun_mark` and `boundary_seam` are not. Patches are checked and recorded as `patch_pending_review`, but not sent to the coordinator or applied.
+- **Book states.** No book is marked `locked`, `signed_off` or `released`.
+- **Release (stage 11)** and **feedback (stage 12)**, including the `feedback-triage` agent and the `public_feedback` trigger.
+- **Escalation rule 2.** A G1 disagreement that survives the debate escalates only if the coordinator says so; code does not force it.
+- **Config keys no code reads:** `batch.split_on`, `inference.anthropic.structured_output`, `prompt_caching.cache_prefix` and `ttl` (caching is on or off, with a 5-minute cache), `batch_api`, `model_rules` (checked only by `tools/preflight.py`), `reference.agent_network`, `skip_agents_when_mechanical_complete`, `budget.currency`, and the `release` block apart from `editors`. `needs_tools` and `max_prompt_tokens` are read only by `tools/preflight.py`.
+
 ## Stages
 
 ### Setup (once)
@@ -161,7 +172,7 @@ Steps:
 - Store `decision.final_verses` as the accepted text for the batch.
 - Mark the batch `accepted`.
 
-### 10. Consistency pass (code, then agent, per book)
+### 10. Consistency pass (code, then agent, per book; partly built, see Not built yet)
 
 - **Runs when:** every batch in the book is `accepted`.
 
@@ -183,7 +194,7 @@ Each group carries only the verses involved, their KJV text, their accepted text
 
 Each patch goes through stage 4 (checks), then stage 7 (the coordinator), with the original decision as context. When no patches remain, the book is `locked`.
 
-### 11. **Release** (code, plus human sign-off)
+### 11. **Release** (code, plus human sign-off; not built)
 
 - **Runs when:** the release gates in `PUBLISHING.md` hold for every book in the release.
 - **Out:** the release folder described in `PUBLISHING.md`.
@@ -196,7 +207,7 @@ Steps:
 - Write the changelog against the previous release.
 - Mark the books `released`.
 
-### 12. Feedback (agent, scheduled)
+### 12. Feedback (agent, scheduled; not built)
 
 - **Agent:** `feedback-triage`.
 - **In:** new `feedback` records per verse, with that verse's published text, margin, decisions and open items.
@@ -219,7 +230,7 @@ queued → pretagged → translating → checking → reviewing → debating? �
        → failed (an agent call failed 3 times; retried manually)
 ```
 
-## Book states
+## Book states (not built)
 
 ```
 open → all batches accepted → consistency pass → locked → signed_off → released
@@ -231,7 +242,7 @@ released → (feedback reopens verses) → revising → locked → signed_off �
 The coordinator escalates when:
 
 1. No candidate is eligible after repair.
-2. Reviewers still disagree on a G1 gate after debate and the coordinator cannot settle it (`g1_dispute`). The auditor's G1 failure already makes a candidate ineligible; the scorer's is advice the coordinator weighs.
+2. Reviewers still disagree on a G1 gate after debate and the coordinator cannot settle it (`g1_dispute`). The coordinator raises this one; code does not check for it. The auditor's G1 failure already makes a candidate ineligible; the scorer's is advice the coordinator weighs.
 3. The coordinator's `confidence` is below `config.escalation.min_confidence`.
 4. A change touches an `escalate_only` term, or a translator marked a sense as `uncertain`.
 5. The accepted text keeps a word a translator listed in `doubts` (`translator_doubt`).
@@ -268,7 +279,7 @@ The escalation record lists the `held` changes and the reason for each, with `pr
 
 The human answers in a `decision` with `outcome: select | merge`. Each answer on a word is written to the glossary as `ratified` (`glossary_ruled` in the log): a matching entry is ratified and the verse added to its examples, or a new entry is made. The same question is not asked again, and C5 accepts a change to an escalate-only term that follows a person's ruling.
 
-## Waves (optional: Anthropic batch mode)
+## Waves (optional: Anthropic batch mode; not built)
 
 With `config.inference.anthropic.batch_api.enabled: true`, the Anthropic-hosted stages run in **waves** rather than per batch, at half price:
 

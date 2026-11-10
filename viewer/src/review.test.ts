@@ -3,7 +3,7 @@ import type { ViewerData } from "./types";
 import { buildModel } from "./model";
 import { questionKey } from "./answers";
 import { firstOpen, keyAction, messageText, nextOpen, seedRules, statusIn, withMark, type Review } from "./review";
-import php from "../public/data/PHP.json";
+import php from "./fixtures/PHP.pilot-php-001.json";
 import jud from "./fixtures/JUD.main-jud.json";
 
 const data = php as unknown as ViewerData;

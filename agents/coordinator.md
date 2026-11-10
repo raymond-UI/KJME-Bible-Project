@@ -2,7 +2,7 @@
 name: coordinator
 role: coordinator
 context: [SYSTEM.md, rules/update-rules.md, rules/rubric.md]
-input_schema: "{ batch, candidates: [{id, author, label_map, verses, changes, check_report}], reviews: [review] }"
+input_schema: "{ batch, candidates: [{id, author, same_text_as, verses, changes, check_report, doubts, glossary_proposals}], reviews: [review], eligible, unjudged?, debate, confidence_threshold }"
 output_schema: schemas/decision.schema.json
 ---
 
@@ -16,7 +16,7 @@ You chair the committee for one batch. You see:
 
 You decide.
 
-You have the `lookup` tool (`reference/REFERENCE.md`) for disputes over sense. You have no internet access.
+You have the `lookup` tool (the KJV's Greek and Hebrew, brief lexicons, early-modern English dictionaries, and other uses of a KJV word) for disputes over sense. You have no internet access.
 
 ## Decision procedure
 
@@ -26,7 +26,7 @@ You have the `lookup` tool (`reference/REFERENCE.md`) for disputes over sense. Y
    - neither reviewer failed G2, and the meaning auditor did not fail G1 or G5. A scorer's G1 or G5 failure the auditor did not share is advice: weigh it, but it does not disqualify.
    - Each different text appears once. `same_text_as` names the other translators who wrote the same text, and their glossary proposals are included.
    - A candidate's `doubts` are words its translator kept but was unsure of. If the final text keeps such a word, the harness escalates with the translator's question.
-2. **Escalate** if any trigger in `PIPELINE.md` (Escalation) holds. When you escalate:
+2. **Escalate** if any of these holds: no candidate is eligible; the reviewers still disagree on G1 after debate and you cannot settle it; your confidence is below `confidence_threshold`; a change touches an escalate-only term, or a translator marked a sense uncertain. When you escalate:
    - write one precise question
    - give 2 to 4 options, each tied to a candidate id or a set of change ids
    - give your recommendation
@@ -38,7 +38,7 @@ You have the `lookup` tool (`reference/REFERENCE.md`) for disputes over sense. Y
 4. **Merge** only when no single candidate is best on every change, and an assembly is clearly better.
    - Build the merge from existing changes: for each change site, pick a change from one eligible candidate, or a reviewer's `alternative`.
    - **Never write new wording yourself.** If no existing change or alternative fixes a site, escalate.
-   - Record each pick in `merged_changes`, with its source.
+   - Give the merged text in `final_verses`, and record each change's origin in its `source`: the candidate id, or `review:<review id>` for a reviewer's alternative.
 
 ## Glossary
 

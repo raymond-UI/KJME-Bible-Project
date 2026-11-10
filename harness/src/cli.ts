@@ -331,7 +331,7 @@ async function main() {
       return;
     }
     default:
-      console.log(`KJME pilot harness
+      console.log(`KJME harness
 
   setup                       fetch the KJV source and the reference library
   preflight [--credit 200]    check models, keys and estimated cost
@@ -340,9 +340,11 @@ async function main() {
                               later chapters resume it. A new --run needs --config.
   status                      batch states, spend, open escalations
   resolve --batch <id> --select <candidate id|recommended|provisional> [--by <name>] [--note <text>]
+  resolve --batch <id> --answers '<json>' [--by <name>]
+                              answer an escalation's questions: [{verse_id, kjv, wording}], wording null keeps the KJV
   conflicts [--id <escalation id> --pick existing|proposed [--by <name>]]   list or settle glossary conflicts
   hold                        rebuild open escalations' provisional text: undisputed edits kept, disputed words held
-  consistency                 re-run the consistency pass
+  consistency [--book RUT]    re-run the consistency pass
   report                      rebuild report.md and viewer-data.json
   glossary-survey [--top 50 | --words let,prevent] [--min 1] [--out runs/glossary-survey]
                               no model calls: per word, uses grouped by context, dictionary entries, sense templates
@@ -351,6 +353,9 @@ async function main() {
   export-viewer [--run <id> | --dir <path>] [--out <dir>] [--replace]
                               copy a run's viewer data into the web app (../viewer/public/data); --replace
                               lets a different run take over a book already there
+  bakeoff [--batches a,b] [--from <run id>]   compare translator models on chosen passages (bakeoff.config.json)
+  auditcheck --model <id> [--gateway <name>] [--ref <run id>] [--batches a,b] [--label <name>]
+                              replay the reference auditor's reviews through another model and compare
 
   Common: --config <path> (default pilot.config.json), --run <id>`);
   }

@@ -35,7 +35,7 @@ When principles conflict:
 ## Scope
 
 - **In scope:** the 66 books of the KJV (1769 text), processed book by book, chapter by chapter, in batches.
-- **First run:** one pilot book (see `PIPELINE.md`, Pilot).
+- **Order:** the pilot (Philippians) is done and kept in `pilot/philippians-001`. The main work runs one book at a time, each book in its own run.
 - **Out of scope:**
   - the Apocrypha
   - the 1611 translators' preface and marginal notes

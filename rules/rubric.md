@@ -14,7 +14,7 @@ A candidate that fails any gate is **ineligible**. It cannot win, and none of it
 | **G4** Change log | The diff between the KJV text and the update is fully covered by logged changes, and nothing is added beyond them. | P8, R9 |
 | **G5** Glossary | Every token that matches a `ratified` or `provisional` entry in the same sense follows it, or the candidate proposes an amendment with a reason. | P7 |
 
-Code checks G2, G3 and G4 (`checks/CHECKS.md`). It checks G5 only partly, because sense needs judgment.
+Code checks G2, G3 and G4; the results are in each candidate's check report. It checks G5 only partly, because sense needs judgment.
 
 G1 is judged only by agents, and by humans on escalation.
 
@@ -54,5 +54,5 @@ Change-level verdicts are what make change-level merges possible.
 ## Reporting rules for reviewers
 
 - Judge each candidate on its own before comparing.
-- Cite the rule (R1 to R11) or principle (P1 to P8) behind every gate failure and every `disagree`.
+- Cite the rule (R1 to R12) or principle (P1 to P9) behind every gate failure and every `disagree`.
 - Do not reward length, explanation or eloquence in `notes`. Only the text and the change log count.

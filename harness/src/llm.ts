@@ -57,14 +57,35 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type Attempt = { ok: true; json: any } | { ok: false; err: any; retryAfterMs: number };
 
-/** One POST. Throws what must not be retried; returns a retryable failure (rate limit, server or network error). */
-async function attemptPost(url: string, headers: Record<string, string>, body: unknown): Promise<Attempt> {
-  let res: Response, text: string;
+/**
+ * How long one call may take before it is given up and retried (A1-S3). A hung connection would otherwise stall the
+ * run for good. Ten minutes covers the longest auditor calls on record with room to spare.
+ */
+const CALL_TIMEOUT_MS = 10 * 60_000;
+
+/** The POST and its body text, or the network error (a timeout named as one). */
+async function send(url: string, headers: Record<string, string>, body: unknown, timeoutMs: number): Promise<{ res: Response; text: string } | { err: any }> {
   try {
-    res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
-    text = await res.text();
-  } catch (err) { return { ok: false, err, retryAfterMs: 0 }; }
+    const signal = AbortSignal.timeout(timeoutMs);
+    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body), signal });
+    return { res, text: await res.text() };
+  } catch (err: any) {
+    const timedOut = err?.name === "TimeoutError" || err?.name === "AbortError";
+    return { err: timedOut ? new Error(`no reply within ${Math.round(timeoutMs / 1000)}s from ${url}`) : err };
+  }
+}
+
+/** One POST. Throws what must not be retried; returns a retryable failure (rate limit, server or network error, timeout). */
+async function attemptPost(url: string, headers: Record<string, string>, body: unknown, timeoutMs: number): Promise<Attempt> {
+  const sent = await send(url, headers, body, timeoutMs);
+  if ("err" in sent) return { ok: false, err: sent.err, retryAfterMs: 0 };
+  const { res, text } = sent;
   if (res.ok) return { ok: true, json: JSON.parse(text) };
+  return httpFailure(res, text);
+}
+
+/** A non-OK reply: thrown when retrying cannot help, else a retryable failure. */
+function httpFailure(res: Response, text: string): Attempt {
   const err: any = Object.assign(new Error(`HTTP ${res.status}: ${text.slice(0, 500)}`), { status: res.status });
   if (NO_CREDIT.test(text) && [400, 402, 403, 429].includes(res.status)) throw new UsageLimit(err.message);
   // A rejected key fails every call the same way: stop the run at once rather than failing batch after batch.
@@ -74,10 +95,10 @@ async function attemptPost(url: string, headers: Record<string, string>, body: u
 }
 
 /** POST JSON, retrying rate limits and server errors. Throws UsageLimit when the provider stops serving calls. */
-export async function postJson(url: string, headers: Record<string, string>, body: unknown, tries = 6, wait = sleep): Promise<any> {
+export async function postJson(url: string, headers: Record<string, string>, body: unknown, tries = 6, wait = sleep, timeoutMs = CALL_TIMEOUT_MS): Promise<any> {
   let last: any;
   for (let attempt = 0; attempt < tries; attempt++) {
-    const r = await attemptPost(url, headers, body);
+    const r = await attemptPost(url, headers, body, timeoutMs);
     if (r.ok) return r.json;
     last = r.err;
     await wait(Math.max(2000 * 2 ** Math.min(attempt, 4) + Math.random() * 1000, r.retryAfterMs));

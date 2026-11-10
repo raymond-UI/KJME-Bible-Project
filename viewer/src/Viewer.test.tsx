@@ -5,8 +5,8 @@ import type { Manifest, ViewerData } from "./types";
 import { buildModel } from "./model";
 import { App } from "./App";
 import { Viewer } from "./Viewer";
-import php from "../public/data/PHP.json";
-import index from "../public/data/index.json";
+import php from "./fixtures/PHP.pilot-php-001.json";
+import index from "./fixtures/index.json";
 import { openJude } from "./test-data";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

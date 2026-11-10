@@ -1,15 +1,14 @@
-// Pilot report: the metrics PIPELINE.md asks for, plus the viewer data for the web app in ../viewer.
+// Run report: the metrics PIPELINE.md asks for, plus the viewer data for the web app in ../viewer.
 import { existsSync, writeFileSync } from "node:fs";
 import { readJson } from "./util.js";
-import { reference as ref } from "./books.js";
 import type { Store } from "./store.js";
 import type { SourceVerse } from "./source.js";
 import { writeViewer } from "./viewer.js";
 
 const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(0)}%` : "n/a");
-const esc = (s: string) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-export function buildReport(store: Store, source: Map<string, SourceVerse>): { md: string; html: string } {
+/** The run's report. The pages to read the text in are the web viewer's (writeViewer, ../viewer). */
+export function buildReport(store: Store): { md: string } {
   const events = store.all("events").filter((e) => e.type === "agent_call");
   const decisions = store.all("decisions");
   const reviews = store.all("reviews");
@@ -19,8 +18,6 @@ export function buildReport(store: Store, source: Map<string, SourceVerse>): { m
   const batches = latest(store.all("batches"), (b) => b.id);
   const reports = latest(store.all("check_reports"), (r) => `${r.candidate_id}`);
   const candidates = latest(store.all("candidates"), (c) => `${c.id}#${c.attempt}`);
-  const decided = new Set(store.all("decisions").map((d) => d.batch_id));
-  void decided;
   const lookups = store.all("lookups");
   const consistency = store.all("consistency");
   const accepted: Record<string, any> = existsSync(store.path("accepted.json")) ? readJson(store.path("accepted.json")) : {};
@@ -127,51 +124,11 @@ export function buildReport(store: Store, source: Map<string, SourceVerse>): { m
     ``,
   ].join("\n");
 
-  // Viewer
-  const rows = verses.sort((a: any, b: any) => {
-    const [, ca, va] = a.id.split("."), [, cb, vb] = b.id.split(".");
-    return +ca - +cb || +va - +vb;
-  }).map((v: any) => {
-    const marks = [...(v.changes ?? []).filter((c: any) => !c.auto).map((c: any) => ({ s: c.update.start, e: c.update.end, k: "chg" })),
-      ...(v.pronoun_marks ?? []).filter((m: any) => m.number === "pl").map((m: any) => ({ s: m.end, e: m.end, k: "pl" }))].sort((a, b) => a.s - b.s || (a.k === "pl" ? 1 : -1));
-    let html = "", pos = 0;
-    for (const m of marks) {
-      if (m.s < pos) continue;
-      html += esc(v.text.slice(pos, m.s));
-      if (m.k === "chg") { html += `<mark>${esc(v.text.slice(m.s, m.e))}</mark>`; pos = m.e; }
-      else { html += `<sup class="pl">pl</sup>`; pos = m.s; }
-    }
-    html += esc(v.text.slice(pos));
-    const notes = (v.changes ?? []).filter((c: any) => !c.auto).map((c: any) => `<li><span class="cat">${esc(c.category.replace("_", " "))}</span> <s>${esc(c.kjv.text)}</s> → ${esc(c.update.text)}<br><span class="why">${esc(c.reason)}</span></li>`).join("");
-    const mech = (v.changes ?? []).filter((c: any) => c.auto).length;
-    return `<article class="${v.status}"><div class="ref">${esc(ref(v.id))}${v.status === "pending_human" ? ' <span class="badge">pending human</span>' : ""}</div>
-<p class="kjv">${esc(source.get(v.id)?.text ?? "")}</p><p class="kjme">${html}</p>
-<ul class="margin">${notes}${mech ? `<li class="mech">${mech} pronoun and verb-form updates (mechanical)</li>` : ""}</ul></article>`;
-  }).join("\n");
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KJME Pilot Viewer</title><style>
-:root{--bg:#fbfaf7;--fg:#1c1b19;--muted:#6b6862;--line:#e6e3dc;--mark:#fdecc8;--accent:#8a4b16;--badge:#b3261e}
-@media (prefers-color-scheme:dark){:root{--bg:#161513;--fg:#ece9e2;--muted:#a19d95;--line:#2c2a27;--mark:#4a3a17;--accent:#e0a36b;--badge:#f2a7a1}}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 Georgia,serif}
-main{max-width:980px;margin:0 auto;padding:32px 16px}
-h1{font-weight:500;font-size:32px;margin:0 0 4px}.sub{color:var(--muted);font:14px system-ui,sans-serif;margin:0 0 24px}
-article{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:4px 24px;padding:16px 0;border-top:1px solid var(--line)}
-@media (max-width:700px){article{grid-template-columns:minmax(0,1fr)}}
-.ref{grid-column:1/-1;font:600 13px system-ui,sans-serif;color:var(--muted)}
-.kjv{margin:0;color:var(--muted);font-size:15px}.kjme{margin:0;font-size:18px}
-.kjv,.kjme{grid-column:1}.margin{grid-column:2;grid-row:2/4;margin:0;padding:0;list-style:none;font:13px/1.45 system-ui,sans-serif}
-@media (max-width:700px){.margin{grid-column:1;grid-row:auto}}
-.margin li{margin:0 0 8px}.cat{font-weight:600;color:var(--accent);text-transform:capitalize}.why{color:var(--muted)}.mech{color:var(--muted)}
-mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 2px}sup.pl{font:600 10px system-ui,sans-serif;color:var(--accent);margin-left:1px}
-.badge{color:var(--badge);font-weight:600}
-</style></head><body><main><h1>King James Margin Edition: pilot</h1>
-<p class="sub">Run ${esc(store.state.run_id)}. Grey: KJV 1769. Below it: the accepted update, with changes highlighted and plural "you" marked. Margin: every change and its reason. Not a release.</p>
-${rows}</main></body></html>`;
-  return { md, html };
+  return { md };
 }
 
 export function writeReport(store: Store, source: Map<string, SourceVerse>): void {
-  const { md } = buildReport(store, source);
+  const { md } = buildReport(store);
   writeFileSync(store.path("report.md"), md);
   const v = writeViewer(store, source);
   if (v.issues) console.log(`Viewer: ${v.issues} display issues found; see viewer-verification.json`);

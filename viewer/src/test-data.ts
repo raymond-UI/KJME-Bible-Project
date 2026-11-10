@@ -1,5 +1,5 @@
 // Jude as the tests need it: every escalated passage still open, whatever has been decided in the run since export.
-// A fixed copy of run main-jud, so exporting a new run to public/data does not change what the tests see.
+// Fixed copies of runs main-jud and pilot-php-001 (fixtures/), so exporting a new run to public/data does not change what the tests see.
 import jud from "./fixtures/JUD.main-jud.json";
 import type { ViewerData } from "./types";
 

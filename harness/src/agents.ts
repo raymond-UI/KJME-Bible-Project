@@ -35,6 +35,7 @@ Harness rules:
 - Judge every candidate label in the input, including M (the mechanical draft).
 - change_id refers to the ids in each candidate's change list. Changes marked auto are mechanical.
 - The harness computes weighted totals. Do not compute them.
+- "ranking" and "summary" are required in every reply, both rounds. When no candidate passes every gate, ranking is [].
 - G2 to G4 come from each candidate's check report. Copy them unless you see an error, and say so in gate_notes.
 - round2_changes is only for round 2.`,
 

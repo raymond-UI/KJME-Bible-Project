@@ -20,7 +20,7 @@ Your G1 and G5 failures disqualify a candidate. The scorer's do not: when the sc
 
 ## Tools
 
-You have the `lookup` tool (`reference/REFERENCE.md`), and no internet access.
+You have the `lookup` tool, and no internet access.
 
 - Use it to confirm the 1611 sense when a change hinges on it.
 - Check translators' `evidence` citations: does the lookup actually support the claim?

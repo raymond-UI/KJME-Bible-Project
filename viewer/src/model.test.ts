@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ViewerData } from "./types";
 import { TIERS, bookName, buildModel, cleanReason, groupLabel, ruleParts } from "./model";
-import php from "../public/data/PHP.json";
+import php from "./fixtures/PHP.pilot-php-001.json";
 
 const data = php as unknown as ViewerData;
 const model = buildModel(data);

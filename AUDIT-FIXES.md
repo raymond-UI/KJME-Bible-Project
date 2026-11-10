@@ -69,28 +69,28 @@ When an item is done, set its status, add the commit, and note anything decided 
 
 | ID | Gate | Item | Owner | Status | Commit |
 |---|---|---|---|---|---|
-| A1-16a | | Server listens on all interfaces, no Origin check, accepts `..` and `--mock` as ids. Bind to 127.0.0.1; validate ids and origin. | code | done | step 6 |
-| A1-16b | | Save is live before any pick, so one click records the model's recommendation as yours. Require a pick per question. | code | done | step 6 |
-| A1-16c | | A failed export after a good resolve leaves the card stuck; show "saved, export failed". | code | done | step 6 |
-| A1-16d | | An open escalation with no questions reads "Decided by the run". | code | done | step 6 |
-| A1-16e | | Italics are dropped inside changed spans. | code | done | step 6 |
+| A1-16a | | Server listens on all interfaces, no Origin check, accepts `..` and `--mock` as ids. Bind to 127.0.0.1; validate ids and origin. | code | done | 8b33cd3 |
+| A1-16b | | Save is live before any pick, so one click records the model's recommendation as yours. Require a pick per question. | code | done | 8b33cd3 |
+| A1-16c | | A failed export after a good resolve leaves the card stuck; show "saved, export failed". | code | done | 8b33cd3 |
+| A1-16d | | An open escalation with no questions reads "Decided by the run". | code | done | 8b33cd3 |
+| A1-16e | | Italics are dropped inside changed spans. | code | done | 8b33cd3 |
 
 ## Step 7. Documents and tidying
 
 | ID | Item | Owner | Status | Commit |
 |---|---|---|---|---|
-| A2-W8 | Mark unbuilt features as "not built": 9 unread config keys (`batch_api`, `structured_output`, `cache_prefix`…), batch mode, 3 of 4 consistency group types and patches, book lock, sign-off, release, feedback triage, escalation rule 2. Or build batch mode first (largest cost effect). | code + Raymond | todo | |
-| A2-W10 | Re-measure the escalation rate (7 per 100 verses now) after steps 1 to 3. | code | todo | |
-| A2-S2 | Scorer prompt and rubric say to compute the weighted total; the harness says not to. | code | todo | |
-| A2-S3 | Rule ranges cited as "R1 to R11" / "P1 to P8" though R12 and P9 exist; R12 sits before R11. | code | todo | |
-| A2-S4 | R9 says "more than 2 words"; C7 uses `max(2, 2 × kjv_words)`. Make them agree. | code | todo | |
-| A2-S5 | Prompts point to files agents cannot see (`PIPELINE.md`, `reference/REFERENCE.md`, `checks/CHECKS.md`); coordinator frontmatter names `label_map` and `merged_changes`, which do not exist. | code | todo | |
-| A2-S6 | `SYSTEM.md` and the seed glossary still carry Philippians pilot scope. | code | todo | |
-| A2-S7 | Root `schemas/*.json` are used by no code and differ from the records. Use them or remove them. | code + Raymond | todo | |
-| A2-S8 | MAT.6.9 gives "Our Father which are in heaven" before the glossary step; pin an example. | code | todo | |
-| A1-S1 | `report.ts`: unused `decided` set; an HTML viewer built but never written. | code | todo | |
-| A1-S2 | `cli.ts` help omits `--book`, `--answers`, `bakeoff`, `auditcheck`. | code | todo | |
-| A1-S3 | `llm.ts` fetch has no timeout. | code | todo | |
-| A1-S4 | `viewer/scripts/build.ts` runs `rmSync` on a user-supplied path. | code | todo | |
-| A1-S5 | Viewer tests still import live `public/data/PHP.json` (Jude already moved to a fixture). | code | todo | |
-| A1-S6 | The scorer omitted `summary` or `ranking` four times; retry recovered. Watch, or tighten the prompt. | code | todo | |
+| A2-W8 | Mark unbuilt features as "not built": 9 unread config keys (`batch_api`, `structured_output`, `cache_prefix`…), batch mode, 3 of 4 consistency group types and patches, book lock, sign-off, release, feedback triage, escalation rule 2. Or build batch mode first (largest cost effect). | code + Raymond | done (marked not built); batch mode is Raymond's call | step 7 |
+| A2-W10 | Re-measure the escalation rate (7 per 100 verses now) after steps 1 to 3. | code | todo: needs the first paid run after the gate |  |
+| A2-S2 | Scorer prompt and rubric say to compute the weighted total; the harness says not to. | code | done | step 7 |
+| A2-S3 | Rule ranges cited as "R1 to R11" / "P1 to P8" though R12 and P9 exist; R12 sits before R11. | code | done | step 7 |
+| A2-S4 | R9 says "more than 2 words"; C7 uses `max(2, 2 × kjv_words)`. Make them agree. | code | done | step 7 |
+| A2-S5 | Prompts point to files agents cannot see (`PIPELINE.md`, `reference/REFERENCE.md`, `checks/CHECKS.md`); coordinator frontmatter names `label_map` and `merged_changes`, which do not exist. | code | done | step 7 |
+| A2-S6 | `SYSTEM.md` and the seed glossary still carry Philippians pilot scope. | code | done | step 7 |
+| A2-S7 | Root `schemas/*.json` are used by no code and differ from the records. Use them or remove them. | code + Raymond | measured (batches 7/7, candidates 17/35, decisions 6/7 fail); Raymond rules: use or remove | step 7 |
+| A2-S8 | MAT.6.9 gives "Our Father which are in heaven" before the glossary step; pin an example. | code | done | step 7 |
+| A1-S1 | `report.ts`: unused `decided` set; an HTML viewer built but never written. | code | done | step 7 |
+| A1-S2 | `cli.ts` help omits `--book`, `--answers`, `bakeoff`, `auditcheck`. | code | done | step 7 |
+| A1-S3 | `llm.ts` fetch has no timeout. | code | done | step 7 |
+| A1-S4 | `viewer/scripts/build.ts` runs `rmSync` on a user-supplied path. | code | done | step 7 |
+| A1-S5 | Viewer tests still import live `public/data/PHP.json` (Jude already moved to a fixture). | code | done | step 7 |
+| A1-S6 | The scorer omitted `summary` or `ranking` four times; retry recovered. Watch, or tighten the prompt. | code | done | step 7 |

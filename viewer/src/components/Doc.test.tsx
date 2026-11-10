@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { ViewerData } from "../types";
 import { buildModel, type View } from "../model";
 import { Doc, verseDomId, type Status } from "./Doc";
-import php from "../../public/data/PHP.json";
+import php from "../fixtures/PHP.pilot-php-001.json";
 
 const data = php as unknown as ViewerData;
 const model = buildModel(data);

@@ -28,6 +28,18 @@ describe("postJson", () => {
     expect(waits[0]).toBe(90_000);
     expect(waits[1]).toBe(120_000);
   });
+  test("a call with no reply times out and is retried (A1-S3)", async () => {
+    let n = 0;
+    globalThis.fetch = (async (_u: string, init: RequestInit) => {
+      if (n++ === 0) return new Promise((_, no) => init.signal!.addEventListener("abort", () => no(init.signal!.reason)));
+      return new Response('{"ok":2}', { status: 200 });
+    }) as unknown as typeof fetch;
+    expect(await postJson("u", {}, {}, 3, noWait, 20)).toEqual({ ok: 2 });
+    expect(n).toBe(2);
+    globalThis.fetch = (async (_u: string, init: RequestInit) => new Promise((_, no) => init.signal!.addEventListener("abort", () => no(init.signal!.reason)))) as unknown as typeof fetch;
+    const e = await postJson("u", {}, {}, 2, noWait, 10).catch((x) => x);
+    expect(String(e.message)).toContain("no reply within");
+  });
   test("stops the run when rate limits outlast the retries", async () => {
     serve([429, "rate_limit_error"]);
     const e = await postJson("u", {}, {}, 3, noWait).catch((x) => x);

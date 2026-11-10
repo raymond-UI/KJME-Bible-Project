@@ -186,3 +186,10 @@ test("C2 places a change on the occurrence the text altered, not the first (A1-6
   expect(r.report.results.filter((x) => x.check === "C2")).toEqual([]);
   expect(r.candidate.verses[0].changes[0].kjv.start).toBe(kjv.lastIndexOf("was"));
 });
+
+test("MAT.6.9 is pinned: the draft says 'which are', and only the glossary's which/who sense makes it 'who are' (A2-S8)", () => {
+  const kjv = "After this manner therefore pray ye: Our Father which art in heaven, Hallowed be thy name.";
+  const v = verse("MAT.6.9", kjv);
+  expect(v.mechanical.text).toContain("Our Father which are in heaven");
+  expect(v.mechanical.text).toContain("Hallowed be your name.");
+});
