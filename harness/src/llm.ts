@@ -41,6 +41,13 @@ export function isUsageLimit(r: { api_error_status?: number | null; result?: unk
 }
 /** A provider will not serve more calls for now: a subscription usage limit, a rate limit that outlasted the retries, or no credit. */
 export class UsageLimit extends StopRun {}
+/** A model with no price would count as $0 and the budget cap could never trip (A1-12): stop before the call. */
+export class Unpriced extends StopRun {}
+
+/** At the lookup limit the tools stay defined (earlier turns hold tool blocks the API checks against them), calls are
+ * switched off, and any call the model still makes gets this answer instead of a lookup. */
+const LIMIT_REACHED = { error: "lookup limit reached for this batch; answer from what you have" };
+const atLimit = (req: CallRequest, used: number) => used >= (req.maxToolCalls ?? 8);
 
 const NO_CREDIT = /credit balance|billing|quota|insufficient[_ ]funds/i;
 /** Seconds to wait before retrying, from a retry-after header, capped so one call cannot stall a run for long. */
@@ -88,6 +95,8 @@ export class OpenRouterGateway implements Gateway {
     const key = process.env[keyEnv];
     if (!key) throw new Error(`${keyEnv} is not set`);
     const orExtras = this.cfg.openrouter_extras !== false;
+    // OpenRouter reports each call's cost; other OpenAI-style endpoints need a configured price or `subscription`.
+    if (!orExtras && !this.cfg.prices?.[req.model] && !this.cfg.subscription) throw new Unpriced(`no price for ${req.model} on ${this.name}: add inference prices for it, or mark the gateway subscription`);
     const messages: any[] = [{ role: "system", content: req.system }, { role: "user", content: req.user }];
     const tools = req.tools?.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
     const out: CallResult = { text: "", model: req.model, provider: "", usage: { input: 0, output: 0, cache_read: 0, cache_write: 0 }, cost_usd: 0, tool_calls: 0, turns: 0 };
@@ -96,8 +105,7 @@ export class OpenRouterGateway implements Gateway {
       if (orExtras) { body.usage = { include: true }; body.provider = this.cfg.routing ?? { allow_fallbacks: false, data_collection: "deny", require_parameters: true }; }
       if (req.temperature != null) body.temperature = req.temperature;
       if (req.reasoning && orExtras) body.reasoning = req.reasoning;
-      const withTools = !!tools?.length && out.tool_calls < (req.maxToolCalls ?? 8);
-      if (withTools) body.tools = tools;
+      if (tools?.length) { body.tools = tools; if (atLimit(req, out.tool_calls)) body.tool_choice = "none"; }
       else if (req.jsonMode) body.response_format = { type: "json_object" };
       const r = await postJson(`${this.cfg.base_url ?? "https://openrouter.ai/api/v1"}/chat/completions`,
         { authorization: `Bearer ${key}`, ...(orExtras ? { "x-title": "KJME pilot" } : {}), ...(this.cfg.headers ?? {}), ...(req.session && this.cfg.session_header ? { [this.cfg.session_header]: req.session } : {}) }, body);
@@ -115,10 +123,10 @@ export class OpenRouterGateway implements Gateway {
       if (calls.length && req.onTool) {
         messages.push({ role: "assistant", content: msg.content ?? "", tool_calls: calls });
         for (const c of calls) {
-          out.tool_calls++;
           let args: any = {};
           try { args = JSON.parse(c.function?.arguments || "{}"); } catch { /* keep empty */ }
-          const result = await req.onTool(c.function?.name, args);
+          const result = atLimit(req, out.tool_calls) ? LIMIT_REACHED : await req.onTool(c.function?.name, args);
+          out.tool_calls++;
           messages.push({ role: "tool", tool_call_id: c.id, content: JSON.stringify(result) });
         }
         continue;
@@ -177,10 +185,11 @@ export class AnthropicGateway implements Gateway {
     // The user message is resent on every tool turn; a second breakpoint caches it with the system prompt (A2-W9).
     const messages: any[] = [{ role: "user", content: caching ? [{ type: "text", text: req.user, cache_control: { type: "ephemeral" } }] : req.user }];
     const out: CallResult = { text: "", model: req.model, provider: this.name, usage: { input: 0, output: 0, cache_read: 0, cache_write: 0 }, cost_usd: 0, tool_calls: 0, turns: 0 };
-    const price = ANTHROPIC_PRICES[req.model];
+    const price = this.cfg.prices?.[req.model] ?? ANTHROPIC_PRICES[req.model];
+    if (!price && !this.cfg.subscription) throw new Unpriced(`no price for ${req.model} on ${this.name}: add it to the price table or the gateway's prices, or mark the gateway subscription`);
     for (let turn = 0; turn < 12; turn++) {
       const body: any = { model: req.model, max_tokens: req.maxTokens, system, messages, ...this.extras(req) };
-      if (tools?.length && out.tool_calls < (req.maxToolCalls ?? 8)) body.tools = tools;
+      if (tools?.length) { body.tools = tools; if (atLimit(req, out.tool_calls)) body.tool_choice = { type: "none" }; }
       let r: any;
       try {
         r = await postJson(`${this.cfg.base_url ?? "https://api.anthropic.com/v1"}/messages`,
@@ -204,8 +213,8 @@ export class AnthropicGateway implements Gateway {
         messages.push({ role: "assistant", content });
         const results = [];
         for (const b of uses) {
+          const result = atLimit(req, out.tool_calls) ? LIMIT_REACHED : await req.onTool(b.name, b.input ?? {});
           out.tool_calls++;
-          const result = await req.onTool(b.name, b.input ?? {});
           results.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(result) });
         }
         messages.push({ role: "user", content: results });

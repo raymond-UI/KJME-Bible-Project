@@ -10,6 +10,7 @@ import type { SourceVerse } from "./source.js";
 import { choicesFor, chosenIndex, type Comment, type Drafted } from "./answer.js";
 import { touches, type Disputed } from "./hold.js";
 import { ruleBook } from "./rules.js";
+import { bookOfRun, manifestClash } from "./runscope.js";
 
 interface Layer { start: number; end: number; cls: string; ch?: string }
 interface Marker { at: number; m: "pl" | "sg"; before?: string; cls?: string; k?: string }
@@ -351,16 +352,27 @@ export function writeViewer(store: Store, source: Map<string, SourceVerse>): { p
 
 interface ManifestBook { code: string; book: string; run: string; file: string; verses: number; edits: number; generated: string }
 
-/** Copy a run's viewer data into the web app's data folder, one file per book, and update its manifest. */
-export function exportViewer(store: Store, source: Map<string, SourceVerse>, outDir: string): { file: string; issues: number } {
-  const { data, issues } = writeViewer(store, source);
-  const code = data.verses[0]?.id.split(".")[0];
+/** The book a run covers; a run with no batches has nothing to export. */
+function runCode(store: Store): string {
+  const code = bookOfRun(store.state);
   if (!code) throw new Error("run has no accepted verses to export");
+  return code;
+}
+
+/**
+ * Write a run's book into the viewer's data and manifest. A book already there from another run is not replaced
+ * unless `replace` is set (A1-8): a stale page or command would otherwise put an older run over a newer one.
+ */
+export function exportViewer(store: Store, source: Map<string, SourceVerse>, outDir: string, replace = false): { file: string; issues: number } {
+  const manifestPath = join(outDir, "index.json");
+  const manifest: { books: ManifestBook[] } = existsSync(manifestPath) ? readJson(manifestPath) : { books: [] };
+  const code = runCode(store);
+  const clash = replace ? null : manifestClash(manifest.books, code, store.state.run_id);
+  if (clash) throw new Error(clash);
+  const { data, issues } = writeViewer(store, source);
   mkdirSync(outDir, { recursive: true });
   const file = `${code}.json`;
   writeFileSync(join(outDir, file), JSON.stringify(data) + "\n");
-  const manifestPath = join(outDir, "index.json");
-  const manifest: { books: ManifestBook[] } = existsSync(manifestPath) ? readJson(manifestPath) : { books: [] };
   const entry: ManifestBook = {
     code, book: data.book, run: data.run.id, file, verses: data.verses.length,
     edits: data.verses.reduce((n: number, v: any) => n + v.changes.filter((c: any) => !c.auto).length, 0), generated: data.run.generated,

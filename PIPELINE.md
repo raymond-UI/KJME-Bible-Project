@@ -56,6 +56,7 @@ Rules:
 
 - Start a new batch at each `paragraph_start`.
 - Split paragraphs longer than `config.batch.max_verses`. Split only at a verse whose text ends with `.` `?` or `!`, and never inside a sentence.
+  - So `max_verses` is a target, not a cap: a batch runs on to the sentence's end, up to twice `max_verses` (12 at 6). Only a sentence longer than that is cut, at the twelfth verse. In the whole Bible, 310 of 6,737 batches have 7 to 12 verses.
 - Merge a batch shorter than `config.batch.min_verses` into its neighbor, unless that would exceed the maximum.
 - Context attached to each batch:
   - full KJV chapter text

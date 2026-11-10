@@ -81,8 +81,11 @@ The main work runs in small pieces, each checked before the next:
 
 ```bash
 bun src/cli.ts run --config main.config.json --book JUD --run main-jud
-bun src/cli.ts run --config main.config.json --book ROM --chapters 1 --run main-rom-1
+bun src/cli.ts run --config main.config.json --book ROM --chapters 1 --run main-rom
+bun src/cli.ts run --book ROM --chapters 2-3 --run main-rom     # the same run, later chapters
 ```
+
+One run id per book. The accepted text, the consistency pass, lookups across the book and the viewer file all belong to a run, so a book split over several runs loses them. `run` refuses a second book on a run, a new `--run` without `--config`, an unknown book or chapter, and mixing `--mock` with real models on one run. A run stopped by the budget or a usage limit skips the consistency pass until it completes.
 
 `main.config.json` uses the Anthropic API (key in `.env`): Haiku 5.5 for the translators, scorer, coordinator and consistency editor, Opus 5.5 for the auditor, a $25 budget per run. When the auditor finds every candidate clear and agrees with the scorer, its second debate round is skipped (`debate_skip_clear_auditor`).
 
@@ -134,7 +137,7 @@ bun src/cli.ts export-viewer --run pilot-php-001          # a run under runs/
 bun src/cli.ts export-viewer --dir ../pilot/philippians-001  # or any run folder
 ```
 
-This writes `../viewer/public/data/<BOOK>.json` and adds the book to `index.json`. Exporting the same book again replaces it. Use `--out <dir>` to write somewhere else.
+This writes `../viewer/public/data/<BOOK>.json` and adds the book to `index.json`. Exporting the same run again replaces it. A book already there from a different run is refused unless you add `--replace`, and the viewer refuses a save from a page built on another run. Use `--out <dir>` to write somewhere else.
 
 ## Outputs (`runs/<run id>/`)
 

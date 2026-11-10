@@ -34,15 +34,15 @@ When an item is done, set its status, add the commit, and note anything decided 
 
 | ID | Gate | Item | Owner | Status | Commit |
 |---|---|---|---|---|---|
-| A2-C3 | gate | The scorer can veto on meaning alone (7 of 87 candidates the auditor passed). Make its G1 a debate trigger, not a veto. | code | done | step 3 |
-| A2-W1 | gate | Three translators often produce one text (15 of 29 batches identical). De-duplicate before review. | code | done | step 3 |
-| A2-W2 | gate | 18 of 28 debates triggered by artefacts (close scores between identical texts, splits on the mechanical draft, the auditor's unordered list read as a ranking). Fix the triggers. | code | done | step 3 |
-| A1-5 | gate | `temperature` is dropped for every model after one refusal; config values have no effect. Track refusals per model, log once, remove dead settings. | code | done | step 3 |
-| A1-11 | gate | A candidate a reviewer did not judge counts as passing (`pipeline.ts:212`). Require both verdicts, or escalate. | code | done | step 3 |
-| A2-W3 | | Gate G5 is in the rubric but not enforced. Enforce it or drop it as a gate. | code | done | step 3 |
-| A2-W4 | | The mechanical draft joins the pool even when it failed hard checks. Filter it. | code | done | step 3 |
-| A2-W5 | | A translator's doubt about a kept word goes to `notes`, which reviewers ignore. Add a `doubts` list that can escalate. | code | done | step 3 |
-| A2-W9 | | The auditor is ~94% of spend, mostly resent input. De-duplicate and add a cache breakpoint on the user message. | code | done | step 3 |
+| A2-C3 | gate | The scorer can veto on meaning alone (7 of 87 candidates the auditor passed). Make its G1 a debate trigger, not a veto. | code | done | 0e43cd8 |
+| A2-W1 | gate | Three translators often produce one text (15 of 29 batches identical). De-duplicate before review. | code | done | 0e43cd8 |
+| A2-W2 | gate | 18 of 28 debates triggered by artefacts (close scores between identical texts, splits on the mechanical draft, the auditor's unordered list read as a ranking). Fix the triggers. | code | done | 0e43cd8 |
+| A1-5 | gate | `temperature` is dropped for every model after one refusal; config values have no effect. Track refusals per model, log once, remove dead settings. | code | done | 0e43cd8 |
+| A1-11 | gate | A candidate a reviewer did not judge counts as passing (`pipeline.ts:212`). Require both verdicts, or escalate. | code | done | 0e43cd8 |
+| A2-W3 | | Gate G5 is in the rubric but not enforced. Enforce it or drop it as a gate. | code | done | 0e43cd8 |
+| A2-W4 | | The mechanical draft joins the pool even when it failed hard checks. Filter it. | code | done | 0e43cd8 |
+| A2-W5 | | A translator's doubt about a kept word goes to `notes`, which reviewers ignore. Add a `doubts` list that can escalate. | code | done | 0e43cd8 |
+| A2-W9 | | The auditor is ~94% of spend, mostly resent input. De-duplicate and add a cache breakpoint on the user message. | code | done | 0e43cd8 |
 
 ## Step 4. Rulings
 
@@ -58,12 +58,12 @@ When an item is done, set its status, add the commit, and note anything decided 
 
 | ID | Gate | Item | Owner | Status | Commit |
 |---|---|---|---|---|---|
-| A1-8 | gate | One run id per chapter breaks book-level work (accepted text, consistency pass, occurrences lookup; each export replaces the book's viewer file). One run id per book; reject an export or save whose run differs from the manifest's. | code | todo | |
-| A1-9 | | A stopped run still launches the consistency pass, which never caches (fresh id in its input) and cuts groups to 12 verses. | code | todo | |
-| A1-10 | | Bad `--chapters`, `--book`, `--run` fail silently; a new run without `--config` uses the pilot config; `--mock` can mark a real run's batches accepted. | code | todo | |
-| A1-12 | | Budget guard: an unpriced model costs $0; at the lookup limit `tools` is dropped while tool blocks remain (likely a 400). | code | todo | |
-| A1-6 | | C2 always places a change on the first occurrence of its KJV word ("was" in John 1:1). Prefer the occurrence inside an uncovered hunk. | code | todo | |
-| A1-15 | | Batches can reach twice `max_verses` (310 of 6,737 have 7 to 12). Decide whether 12 is fine and document it, or split. | code + Raymond | todo | |
+| A1-8 | gate | One run id per chapter breaks book-level work (accepted text, consistency pass, occurrences lookup; each export replaces the book's viewer file). One run id per book; reject an export or save whose run differs from the manifest's. | code | done | step 5 |
+| A1-9 | | A stopped run still launches the consistency pass, which never caches (fresh id in its input) and cuts groups to 12 verses. | code | done | step 5 |
+| A1-10 | | Bad `--chapters`, `--book`, `--run` fail silently; a new run without `--config` uses the pilot config; `--mock` can mark a real run's batches accepted. | code | done | step 5 |
+| A1-12 | | Budget guard: an unpriced model costs $0; at the lookup limit `tools` is dropped while tool blocks remain (likely a 400). | code | done | step 5 |
+| A1-6 | | C2 always places a change on the first occurrence of its KJV word ("was" in John 1:1). Prefer the occurrence inside an uncovered hunk. | code | done | step 5 |
+| A1-15 | | Batches can reach twice `max_verses` (310 of 6,737 have 7 to 12). Decide whether 12 is fine and document it, or split. | code + Raymond | done (kept, documented); Raymond may choose a strict cap | step 5 |
 
 ## Step 6. Viewer server and save flow
 

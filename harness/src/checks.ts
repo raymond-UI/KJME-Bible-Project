@@ -1,6 +1,6 @@
 // Materialize agent output into a full candidate (offsets, pronoun marks, italics, mechanical change log)
 // and run the deterministic checks (checks/CHECKS.md). Agents give text + changes; code computes the rest.
-import { align, hunks, locate, spanOf, tokenize, words, type Token } from "./text.js";
+import { align, hunks, locate, locateAll, spanOf, tokenize, words, type Token } from "./text.js";
 import type { PretaggedVerse, PretagItem, PronounMark, Tables } from "./pretag.js";
 import { isNounArt } from "./pretag.js";
 import type { Glossary, GlossaryEntry } from "./glossary.js";
@@ -87,6 +87,23 @@ export function glossaryVerdict(group: GlossaryTag[], verseId: string, text: str
   return { hard: false, detail: `"${group[0]!.text}" not rendered per ${senses}; reviewers judge the sense` };
 }
 
+/** True when the range lies in, or (for an insertion) touches, a hunk with a token no change has covered yet. */
+const inOpenHunk = (r: [number, number], hs: { a: [number, number] }[], cover: Set<number>) => hs.some((h) => {
+  if (h.a[0] === h.a[1]) return r[0] <= h.a[0] && r[1] >= h.a[0];
+  const lo = Math.max(r[0], h.a[0]), hi = Math.min(r[1], h.a[1]);
+  for (let i = lo; i < hi; i++) if (!cover.has(i)) return true;
+  return false;
+});
+
+/**
+ * Where a change's KJV words are: the first occurrence inside an edit no change has claimed, else the first
+ * occurrence (A1-6). "was" in John 1:1 occurs three times; the change belongs to the one the text altered.
+ */
+function placeKjv(tokens: Token[], phrase: string, hs: { a: [number, number] }[], cover: Set<number>): [number, number] | null {
+  const all = locateAll(tokens, phrase, cover);
+  return all.find((r) => inOpenHunk(r, hs, cover)) ?? all[0] ?? null;
+}
+
 export function materialize(
   raw: { verses: RawVerse[]; glossary_proposals?: any[]; notes?: string; doubts?: any[] },
   meta: { id: string; batch_id: string; author: string; attempt: number },
@@ -119,8 +136,7 @@ export function materialize(
 
     // Agent changes: locate KJV side in KJV tokens (or mechanical), update side in the update text.
     for (const rc of rv.changes ?? []) {
-      const nearA = 0;
-      let a = locate(K, rc.kjv, nearA, coverA) ?? locate(M, rc.kjv, nearA, coverA);
+      let a = placeKjv(K, rc.kjv, hs, coverA) ?? placeKjv(M, rc.kjv, hs, coverA);
       const estB = a ? (al.aToB.slice(0, a[0]).filter((x) => x >= 0).pop() ?? -1) + 1 : 0;
       let b = rc.update.trim() === "" ? ([estB, estB] as [number, number]) : locate(U, rc.update, estB, coverB);
       if (!a) { fail("C2", v.id, `change kjv text "${rc.kjv}" not found in the KJV verse`); continue; }

@@ -1,10 +1,10 @@
 // Dev server: the app with hot reload, the exported book data from public/, and saving decisions through the harness.
 // Saving runs the harness on this machine, so it is only offered to this machine (KJME_ALLOW_LAN=1 opens it to the LAN).
 import index from "./index.html";
+import { staleRun, validSave, type ResolveBody } from "./src/save";
 
 const port = Number(process.env.PORT ?? 3000);
 const HARNESS = `${import.meta.dir}/../harness`;
-const ID = /^[\w.-]+$/;
 
 const loopback = (ip: string | undefined) => !!ip && (ip === "::1" || ip.startsWith("127.") || ip === "::ffff:127.0.0.1");
 const allowed = (req: Request): boolean => process.env.KJME_ALLOW_LAN === "1" || loopback(server.requestIP(req)?.address);
@@ -19,8 +19,18 @@ async function harness(args: string[]): Promise<string | null> {
   return msg ?? (lines.slice(-3).join("\n") || `bun src/cli.ts ${args[0]} exited with ${code}`);
 }
 
-interface ResolveBody { run: string; batch: string; answers: unknown[] }
-const valid = (b: any): b is ResolveBody => !!b && ID.test(String(b.run)) && ID.test(String(b.batch)) && Array.isArray(b.answers);
+/** The books the viewer holds, and the run each came from. */
+async function manifestBooks(): Promise<{ code: string; run: string }[]> {
+  const f = Bun.file(`${import.meta.dir}/public/data/index.json`);
+  return (await f.exists()) ? (await f.json()).books ?? [] : [];
+}
+
+/** A bad request, or one from a page on a run the viewer no longer holds: the response that refuses it. */
+async function refusal(body: unknown): Promise<Response | null> {
+  if (!validSave(body)) return new Response("Send {run, batch, answers}.", { status: 400 });
+  const stale = staleRun(await manifestBooks(), body);
+  return stale ? new Response(stale, { status: 409 }) : null;
+}
 
 /** Write the answers into the run, then re-export its book for the viewer. */
 async function resolveAndExport({ run, batch, answers }: ResolveBody): Promise<string | null> {
@@ -36,8 +46,9 @@ const serial = <T>(f: () => Promise<T>): Promise<T> => { const p = queue.then(f,
 async function resolveDecision(req: Request): Promise<Response> {
   if (!allowed(req)) return new Response("Saving is only open to this machine.", { status: 403 });
   const body = await req.json().catch(() => null);
-  if (!valid(body)) return new Response("Send {run, batch, answers}.", { status: 400 });
-  const err = await serial(() => resolveAndExport(body));
+  const refused = await refusal(body);
+  if (refused) return refused;
+  const err = await serial(() => resolveAndExport(body as ResolveBody));
   return err ? new Response(err, { status: 500 }) : Response.json({ ok: true });
 }
 

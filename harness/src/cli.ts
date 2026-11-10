@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // KJME pilot harness CLI. Run: bun src/cli.ts <command> [options]
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -10,6 +10,8 @@ import { Glossary, glossaryFile } from "./glossary.js";
 import { Reference } from "./reference.js";
 import { Store } from "./store.js";
 import { Agents, BudgetExceeded, StopRun } from "./agents.js";
+import { Unpriced } from "./llm.js";
+import { bindRun, missingRun, runTarget } from "./runscope.js";
 import { AnthropicGateway, ClaudeCodeGateway, MockGateway, OpenRouterGateway } from "./llm.js";
 import { mockRespond } from "./mock.js";
 import { runBook, acceptedMap, holdOpenEscalations, openEscalation, answeredCandidate, acceptResolution, openConflicts, settleConflict, type PipelineCtx } from "./pipeline.js";
@@ -51,17 +53,31 @@ function configFor(opts: Record<string, string | boolean>): string {
   const saved = opts.run ? savedConfig(String(opts.run)) : undefined;
   return saved ? resolve(HARNESS, saved) : join(HARNESS, "pilot.config.json");
 }
+
+/** A --run that does not exist yet needs --config, so it never falls back to the pilot's without a word. */
+function needsConfig(opts: Record<string, string | boolean>, create: boolean): void {
+  if (!opts.config && opts.run && !existsSync(join(HARNESS, "runs", String(opts.run), "state.json"))) throw new Error(missingRun(String(opts.run), create));
+}
+
+/** The run's record. Only commands that start work may create one, so a mistyped --run is an error, not an empty run. */
+function openStore(runId: string, create: boolean): { store: Store; fresh: boolean } {
+  const dir = join(HARNESS, "runs", runId);
+  const fresh = !existsSync(join(dir, "state.json"));
+  if (fresh && !create) throw new Error(missingRun(runId, false));
+  return { store: new Store(dir, runId), fresh };
+}
 const savedConfig = (run: string): string | undefined => {
   const st = join(HARNESS, "runs", run, "state.json");
   return existsSync(st) ? readJson(st).config : undefined;
 };
 
-function context(opts: Record<string, string | boolean>) {
+function context(opts: Record<string, string | boolean>, create = false) {
   loadEnv(join(HARNESS, ".env"));
+  needsConfig(opts, create);
   const configPath = configFor(opts);
   const config = readJson(configPath);
   const runId = String(opts.run ?? config.run_id ?? "pilot");
-  const store = new Store(join(HARNESS, "runs", runId), runId);
+  const { store, fresh } = openStore(runId, create);
   const srcPath = join(HARNESS, "data", "source", "eng-kjv.osis.xml");
   if (!existsSync(srcPath)) throw new Error("Source text missing. Run: bun src/cli.ts setup");
   const source = loadOsis(srcPath);
@@ -76,9 +92,9 @@ function context(opts: Record<string, string | boolean>) {
   const gateways = {
     openrouter: new OpenRouterGateway(config.inference?.openrouter ?? {}),
     anthropic: new AnthropicGateway(config.inference?.anthropic ?? {}),
-    // OpenCode Go: one key, two wire formats depending on the model.
-    "opencode-anthropic": new AnthropicGateway({ ...(config.inference?.opencode ?? {}), base_url: `${config.inference?.opencode?.base_url ?? "https://opencode.ai/inference/go"}/anthropic/v1`, api_key_env: config.inference?.opencode?.api_key_env ?? "OPENCODE_GO_API_KEY", bearer: true }, "opencode-anthropic"),
-    "opencode-openai": new OpenRouterGateway({ ...(config.inference?.opencode ?? {}), base_url: `${config.inference?.opencode?.base_url ?? "https://opencode.ai/inference/go"}/openai/v1`, api_key_env: config.inference?.opencode?.api_key_env ?? "OPENCODE_GO_API_KEY", openrouter_extras: false }, "opencode-openai"),
+    // OpenCode Go: one key, two wire formats depending on the model. A flat subscription, so no per-call price.
+    "opencode-anthropic": new AnthropicGateway({ subscription: true, ...(config.inference?.opencode ?? {}), base_url: `${config.inference?.opencode?.base_url ?? "https://opencode.ai/inference/go"}/anthropic/v1`, api_key_env: config.inference?.opencode?.api_key_env ?? "OPENCODE_GO_API_KEY", bearer: true }, "opencode-anthropic"),
+    "opencode-openai": new OpenRouterGateway({ subscription: true, ...(config.inference?.opencode ?? {}), base_url: `${config.inference?.opencode?.base_url ?? "https://opencode.ai/inference/go"}/openai/v1`, api_key_env: config.inference?.opencode?.api_key_env ?? "OPENCODE_GO_API_KEY", openrouter_extras: false }, "opencode-openai"),
     // Claude Code: pipes each call into a headless `claude -p` on the local login.
     "claude-code": new ClaudeCodeGateway(config.inference?.["claude-code"] ?? {}),
     mock: new MockGateway(mockRespond),
@@ -90,12 +106,12 @@ function context(opts: Record<string, string | boolean>) {
     locked: readJson(join(SYSTEM, "data", "locked-terms.json")),
     log: (s) => console.log(s),
   };
-  return { ctx, config, store, source, reference, configPath, mock };
+  return { ctx, config, store, source, reference, configPath, mock, fresh };
 }
 
 /** glossary-survey: per-word survey and sense templates in runs/glossary-survey/. No model calls. */
 function glossarySurvey(opts: Record<string, string | boolean>): void {
-  const { ctx, source } = context(opts);
+  const { ctx, source } = context(opts, true);
   const a = surveyArgs(opts, ctx.config);
   const inp: SurveyInput = { source, vocab: vocabulary(source), ...loadEnglish(resolve(SYSTEM, a.english)), glossary: ctx.glossary.entries, nt: NT_BOOKS };
   const all = candidates(inp, a.min);
@@ -106,7 +122,7 @@ function glossarySurvey(opts: Record<string, string | boolean>): void {
 
 /** glossary-import: load reviewed sense files into the glossary this config uses. */
 function glossaryImport(opts: Record<string, string | boolean>): void {
-  const { ctx, source } = context(opts);
+  const { ctx, source } = context(opts, true);
   const a = importArgs(opts);
   const r = importSenses(ctx.glossary, readSenseFiles(resolve(HARNESS, a.dir)), source, a.reviewer);
   console.log(`Imported ${r.imported.length} senses; superseded ${r.rejected.length}; ${r.skipped.length} files not yet reviewed.`);
@@ -166,6 +182,52 @@ function conflictPick(pick: unknown): "existing" | "proposed" {
   throw new Error("--pick must be existing or proposed");
 }
 
+/** Bind the run to its book and to real or mock models. */
+function bindStore(store: Store, book: string, mock: boolean) {
+  // Runs made before the flag was recorded: a mock run's calls went through the mock gateway.
+  if (Object.keys(store.state.batches).length && store.state.mock === undefined) store.state.mock = store.all("events").some((e) => e.gateway === "mock");
+  bindRun(store.state, book, mock);
+  store.save();
+}
+
+const STOP_FIX = (e: StopRun) => e instanceof BudgetExceeded ? "after raising the budget" : e instanceof Unpriced ? "after adding the model's price" : "once the provider serves calls again";
+
+/** Run `f`; a run this command just made and `f` refused is removed again, so a typo leaves nothing behind. */
+function orForget<T>(store: Store, fresh: boolean, f: () => T): T {
+  try { return f(); }
+  catch (e) { if (fresh) rmSync(store.dir, { recursive: true, force: true }); throw e; }
+}
+
+/** The pipeline over the chapters. False when a StopRun ended it: the book is unfinished, so no consistency pass (A1-9). */
+async function completed(ctx: PipelineCtx, book: string, chapters: number[]): Promise<boolean> {
+  try { await runBook(ctx, book, chapters); return true; }
+  catch (e) {
+    if (!(e instanceof StopRun)) throw e;
+    console.log(`Stopped: ${e.message}. Resume with the same command ${STOP_FIX(e)}; finished batches are kept.`);
+    return false;
+  }
+}
+
+function announce(store: Store, book: string, chapters: number[], mock: boolean, reference: Reference, config: any) {
+  console.log(`KJME run ${store.state.run_id}: ${book} chapters ${chapters.join(",")}${mock ? " (MOCK MODEL)" : ""}`);
+  console.log(`Reference: greek=${reference.available.greek} hebrew=${reference.available.hebrew} lexicon=${reference.available.lexicon} english=${reference.available.english}. Budget $${config.budget?.max_usd ?? "none"}.`);
+}
+
+/** run: the pipeline over a book's chapters, then the book's consistency pass. Resumable: re-run the same command. */
+async function runCmd(opts: Record<string, string | boolean>) {
+  const { ctx, config, store, source, reference, mock, fresh } = context(opts, true);
+  const { book, chapters } = orForget(store, fresh, () => {
+    const t = runTarget(opts, config.scope, (b) => bookChapters(source, b));
+    bindStore(store, t.book, mock);
+    return t;
+  });
+  announce(store, book, chapters, mock, reference, config);
+  const done = await completed(ctx, book, chapters);
+  if (done && !opts["skip-consistency"]) console.log(`Consistency pass: ${await consistencyPass(ctx, book)} drift groups judged.`);
+  writeReport(store, source);
+  console.log(`Spend: $${store.state.spend_usd.toFixed(3)}. Report: ${store.path("report.md")}  Viewer data: ${store.path("viewer-data.json")}`);
+}
+
 async function main() {
   const { cmd, opts } = args();
   switch (cmd) {
@@ -188,28 +250,7 @@ async function main() {
         console.log(`${name} key: ${process.env[env] ? "set" : "MISSING"} (${env})`);
       return;
     }
-    case "run": {
-      const { ctx, config, store, source, reference, mock } = context(opts);
-      if (!opts.book && Array.isArray(config.scope?.books) && config.scope.books.length === 0) throw new Error("Give --book (and --chapters): this config sets no default scope.");
-      const book = String(opts.book ?? config.scope?.books?.[0] ?? "PHP");
-      const chapters = opts.chapters ? String(opts.chapters).split(",").map(Number) : (config.scope?.chapters ?? bookChapters(source, book));
-      console.log(`KJME run ${store.state.run_id}: ${book} chapters ${chapters.join(",")}${mock ? " (MOCK MODEL)" : ""}`);
-      console.log(`Reference: greek=${reference.available.greek} hebrew=${reference.available.hebrew} lexicon=${reference.available.lexicon} english=${reference.available.english}. Budget $${config.budget?.max_usd ?? "none"}.`);
-      try { await runBook(ctx, book, chapters); }
-      catch (e) {
-        if (!(e instanceof StopRun)) throw e;
-        const fix = e instanceof BudgetExceeded ? "after raising the budget" : "once the provider serves calls again";
-        console.log(`Stopped: ${e.message}. Resume with the same command ${fix}; finished batches are kept.`);
-        writeReport(store, source);
-      }
-      if (!opts["skip-consistency"]) {
-        const n = await consistencyPass(ctx, book);
-        console.log(`Consistency pass: ${n} drift groups judged.`);
-      }
-      writeReport(store, source);
-      console.log(`Spend: $${store.state.spend_usd.toFixed(3)}. Report: ${store.path("report.md")}  Viewer data: ${store.path("viewer-data.json")}`);
-      return;
-    }
+    case "run": return runCmd(opts);
     case "status": {
       const { store } = context(opts);
       const counts: Record<string, number> = {};
@@ -244,7 +285,7 @@ async function main() {
       const dir = opts.dir ? resolve(String(opts.dir)) : join(HARNESS, "runs", runId);
       if (!existsSync(join(dir, "accepted.json"))) throw new Error(`no accepted.json in ${dir}`);
       const out = resolve(String(opts.out ?? join(SYSTEM, "viewer", "public", "data")));
-      const r = exportViewer(new Store(dir, runId), loadOsis(srcPath), out);
+      const r = exportViewer(new Store(dir, runId), loadOsis(srcPath), out, !!opts.replace);
       console.log(`Viewer data: ${r.file}${r.issues ? ` (${r.issues} display issues; see viewer-verification.json)` : ""}`);
       return;
     }
@@ -264,7 +305,7 @@ async function main() {
       const runDir = join(HARNESS, "runs", runId);
       mkdirSync(runDir, { recursive: true });
       if (!existsSync(join(runDir, "glossary.json"))) copyFileSync(join(HARNESS, "runs", refRun, "glossary.json"), join(runDir, "glossary.json"));
-      const { ctx, store } = context({ ...opts, config: cfgPath, run: runId });
+      const { ctx, store } = context({ ...opts, config: cfgPath, run: runId }, true);
       const model = String(opts.model ?? "claude-haiku-5-5"), gateway = String(opts.gateway ?? "opencode-anthropic");
       const md = await auditCheck(ctx, join(HARNESS, "runs", refRun), loadPilotAccepted(join(HARNESS, "runs", bcfg.from_run ?? "pilot-php-001", "accepted.json")),
         { gateway, model, label: String(opts.label ?? model) }, opts.batches ? String(opts.batches).split(",") : undefined);
@@ -282,7 +323,7 @@ async function main() {
       mkdirSync(runDir, { recursive: true });
       // Start from the pilot's glossary, so every model sees the same knowledge.
       if (!existsSync(join(runDir, "glossary.json"))) copyFileSync(join(HARNESS, "runs", from, "glossary.json"), join(runDir, "glossary.json"));
-      const { ctx, store } = context({ ...opts, config: resolve(String(opts.config ?? join(HARNESS, "bakeoff.config.json"))), run: String(opts.run ?? bcfg.run_id) });
+      const { ctx, store } = context({ ...opts, config: resolve(String(opts.config ?? join(HARNESS, "bakeoff.config.json"))), run: String(opts.run ?? bcfg.run_id) }, true);
       const batches = String(opts.batches ?? bcfg.batches.join(",")).split(",");
       const md = await bakeoff(ctx, loadPilotAccepted(join(HARNESS, "runs", from, "accepted.json")), batches, bcfg.variants as Variant[], bcfg.focus ?? {});
       console.log(md.split("\n## Contested")[0]);
@@ -294,8 +335,9 @@ async function main() {
 
   setup                       fetch the KJV source and the reference library
   preflight [--credit 200]    check models, keys and estimated cost
-  run [--chapters 1] [--mock] [--run <id>] [--skip-consistency]
-                              run the pipeline (resumable: re-run the same command)
+  run [--book RUT] [--chapters 1,2 | 1-3] [--mock] [--run <id>] [--skip-consistency]
+                              run the pipeline (resumable: re-run the same command). One run id per book:
+                              later chapters resume it. A new --run needs --config.
   status                      batch states, spend, open escalations
   resolve --batch <id> --select <candidate id|recommended|provisional> [--by <name>] [--note <text>]
   conflicts [--id <escalation id> --pick existing|proposed [--by <name>]]   list or settle glossary conflicts
@@ -306,8 +348,9 @@ async function main() {
                               no model calls: per word, uses grouped by context, dictionary entries, sense templates
   glossary-import [--dir runs/glossary-survey/senses] [--by <name>]
                               check reviewed sense files and load them into the glossary as ratified
-  export-viewer [--run <id> | --dir <path>] [--out <dir>]
-                              copy a run's viewer data into the web app (../viewer/public/data)
+  export-viewer [--run <id> | --dir <path>] [--out <dir>] [--replace]
+                              copy a run's viewer data into the web app (../viewer/public/data); --replace
+                              lets a different run take over a book already there
 
   Common: --config <path> (default pilot.config.json), --run <id>`);
   }

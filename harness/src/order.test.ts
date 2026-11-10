@@ -178,3 +178,11 @@ test("an escalate-only term changed per a human's ruling needs no new flag (C5)"
   g.rule([{ verse_id: "JUD.1.12", kjv: "charity", wording: "love" }], "Raymond", "D-1");
   expect(run("g-charity-love")).toHaveLength(0);
 });
+
+test("C2 places a change on the occurrence the text altered, not the first (A1-6)", () => {
+  const kjv = "In the beginning was the Word, and the Word was with God, and the Word was God.";
+  const r = check("JHN.1.1", kjv, "In the beginning was the Word, and the Word was with God, and the Word is God.",
+    [{ kjv: "was", update: "is", category: "verb_form", reason: "test", glossary_id: null, uncertain: false, evidence: [] } as RawChange]);
+  expect(r.report.results.filter((x) => x.check === "C2")).toEqual([]);
+  expect(r.candidate.verses[0].changes[0].kjv.start).toBe(kjv.lastIndexOf("was"));
+});

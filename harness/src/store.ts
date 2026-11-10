@@ -8,7 +8,9 @@ export type BatchState = "queued" | "translating" | "checking" | "reviewing" | "
 export class Store {
   state: { run_id: string; created_at: string; batches: Record<string, { state: BatchState; updated_at: string; error?: string }>; spend_usd: number;
     /** The config the run was made with (relative to the harness) and its glossary file (relative to the run). */
-    config?: string; glossary?: string };
+    config?: string; glossary?: string;
+    /** The one book this run covers, and whether it ran on the mock model (runscope.ts). */
+    book?: string; mock?: boolean };
   constructor(public dir: string, runId: string) {
     mkdirSync(dir, { recursive: true });
     const p = join(dir, "state.json");

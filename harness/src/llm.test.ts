@@ -125,3 +125,36 @@ describe("AnthropicGateway", () => {
     expect(body.messages[0].content).toEqual([{ type: "text", text: "the batch", cache_control: { type: "ephemeral" } }]);
   });
 });
+
+describe("budget guard (A1-12)", () => {
+  test("a model with no price stops the run before any call", async () => {
+    const { AnthropicGateway, OpenRouterGateway, Unpriced } = await import("./llm.js");
+    process.env.TEST_ANTHROPIC_KEY = "k";
+    let calls = 0;
+    globalThis.fetch = (async () => { calls++; return new Response("{}", { status: 200 }); }) as unknown as typeof fetch;
+    const req = { system: "s", user: "u", model: "claude-unknown-1", maxTokens: 10 } as any;
+    await expect(new AnthropicGateway({ api_key_env: "TEST_ANTHROPIC_KEY" }).call(req)).rejects.toBeInstanceOf(Unpriced);
+    await expect(new OpenRouterGateway({ api_key_env: "TEST_ANTHROPIC_KEY", openrouter_extras: false }).call(req)).rejects.toBeInstanceOf(Unpriced);
+    expect(calls).toBe(0);
+    expect(new Unpriced("x")).toBeInstanceOf(StopRun);
+  });
+  test("at the lookup limit the tools stay defined, calls are switched off, and a late call gets an error result", async () => {
+    const { AnthropicGateway } = await import("./llm.js");
+    process.env.TEST_ANTHROPIC_KEY = "k";
+    const bodies: any[] = [];
+    globalThis.fetch = (async (_u: string, init: any) => {
+      const b = JSON.parse(init.body); bodies.push(b);
+      const tool = { model: "m", stop_reason: "tool_use", content: [{ type: "tool_use", id: `t${bodies.length}`, name: "lookup", input: {} }], usage: {} };
+      return new Response(JSON.stringify(bodies.length <= 2 ? tool : { model: "m", stop_reason: "end_turn", content: [{ type: "text", text: "ok" }], usage: {} }), { status: 200 });
+    }) as unknown as typeof fetch;
+    let looked = 0;
+    const r = await new AnthropicGateway({ api_key_env: "TEST_ANTHROPIC_KEY" }).call({
+      system: "s", user: "u", model: "claude-haiku-5-5", maxTokens: 10, maxToolCalls: 1,
+      tools: [{ name: "lookup", description: "d", parameters: {} }], onTool: async () => { looked++; return { ok: 1 }; },
+    } as any);
+    expect(r.text).toBe("ok");
+    expect(looked).toBe(1);
+    expect(bodies.map((b) => [!!b.tools, b.tool_choice?.type])).toEqual([[true, undefined], [true, "none"], [true, "none"]]);
+    expect(JSON.parse(bodies[2].messages.at(-1).content[0].content).error).toContain("lookup limit");
+  });
+});

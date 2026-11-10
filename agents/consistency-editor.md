@@ -2,7 +2,7 @@
 name: consistency-editor
 role: consistency-editor
 context: [SYSTEM.md, rules/update-rules.md, rules/rubric.md]
-input_schema: "{ book, group: { id, type, kjv_form?, verses: [{verse_id, batch_id, kjv_text, accepted_text, changes, glossary_version}] }, glossary: [glossary_entry], reference? }"
+input_schema: "{ book, group: { id, type, kjv_form?, verses_total?, renderings?, verses: [{verse_id, batch_id, kjv_text, accepted_text, changes, glossary_version}] }, glossary: [glossary_entry], reference? }"
 output_schema: "{ group_id, verdict: patch|no_change, reason, patches: [candidate], glossary_proposals: [glossary_entry] }"
 ---
 
@@ -24,6 +24,7 @@ The same KJV word or phrase was rendered differently in different verses.
 2. If the senses differ, the divergence is correct.
    - Verdict: `no_change`.
    - Propose glossary entries that split the senses, if they are not already split.
+   - A large group is sampled: `verses_total` says how many verses use the form, and `verses` holds up to 12, with every rendering included. Count renderings from `renderings`, not from the sample.
 3. If the sense is the same, it is drift.
    - Verdict: `patch`.
    - Align every verse to the glossary entry for that sense.
