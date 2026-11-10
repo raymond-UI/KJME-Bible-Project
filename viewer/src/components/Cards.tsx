@@ -1,9 +1,11 @@
 // Rail cards: one per group of identical edits, and one per passage decision.
 import { useEffect, useRef } from "react";
-import type { PassageDecision, ViewerData } from "../types";
-import { groupLabel, letter, who, type DecisionItem, type Group, type Item, type Model } from "../model";
+import type { Choice, PassageDecision, Question, ViewerData } from "../types";
+import { answersFor, decisionLine, partsFor, pickOf, type Answer, type Answers, type Pick } from "../answers";
+import { groupLabel, who, type DecisionItem, type Group, type Item, type Model } from "../model";
 import type { Status } from "./Doc";
 import { Diff, HowDecided, PlainRuns, Reason, Snippet } from "./bits";
+import { Prose } from "./Rules";
 
 export interface CardApi {
   data: ViewerData;
@@ -11,14 +13,20 @@ export interface CardApi {
   active: string | null;
   status: (key: string) => Status;
   note: (key: string) => string;
-  choices: Record<string, string>;
+  answers: Answers;
+  /** Whether Save can resolve passages (the dev server, on this machine); otherwise the card copies the answers. */
+  live: boolean;
+  saving: string | null;
+  saveErrors: Record<string, string>;
   focusNote: number;
   open: (key: string) => void;
   approve: (key: string) => void;
   flag: (key: string) => void;
   undo: (key: string) => void;
   setNote: (key: string, text: string) => void;
-  pick: (batch: string, id: string) => void;
+  pickAnswer: (batch: string, qi: number, p: Pick) => void;
+  save: (batch: string, answers: Answer[]) => void;
+  copy: (text: string) => void;
   jump: (vid: string) => void;
   gloss: (id: string) => void;
 }
@@ -27,7 +35,7 @@ function SingleExtras({ it, api }: { it: Item; api: CardApi }) {
   const { v, c } = it, b = api.data.batches[v.batch];
   const ev = (c.evidence ?? []).map((e, i) => {
     const l = api.data.lookups[e.lookup_id];
-    return <p key={i} className="ev">{e.note ?? ""}{l ? "\n\n" + l.summary : ""}</p>;
+    return <p key={i} className="ev"><Prose text={e.note ?? ""} />{l ? "\n\n" + l.summary : ""}</p>;
   });
   const cands = (b?.candidates ?? []).filter((x) => x.verses[v.id]);
   const win = b?.decision?.winner;
@@ -57,7 +65,7 @@ function SingleExtras({ it, api }: { it: Item; api: CardApi }) {
           </div>
         </details>
       )}
-      {rat && <details className="dd" name="more"><summary>Why this passage reads this way</summary><div className="dd-b"><p className="ev">{rat}</p></div></details>}
+      {rat && <details className="dd" name="more"><summary>Why this passage reads this way</summary><div className="dd-b"><p className="ev"><Prose text={rat} /></p></div></details>}
     </>
   );
 }
@@ -73,8 +81,8 @@ function Actions({ gr, api }: { gr: Group; api: CardApi }) {
   return (
     <>
       <div className="acts">
-        <button className="act ok" onClick={() => api.approve(gr.key)}>{n > 1 ? `Approve all ${n}` : "Looks right"} <kbd>A</kbd></button>
-        <button className={`act fl${flagged ? " on" : ""}`} onClick={() => api.flag(gr.key)}>{flagged ? "Flagged" : "Flag"} <kbd>F</kbd></button>
+        <button className="act ok" aria-keyshortcuts="A" onClick={() => api.approve(gr.key)}>{n > 1 ? `Approve all ${n}` : "Looks right"} <kbd>A</kbd></button>
+        <button className={`act fl${flagged ? " on" : ""}`} aria-keyshortcuts="F" onClick={() => api.flag(gr.key)}>{flagged ? "Flagged" : "Flag"} <kbd>F</kbd></button>
       </div>
       {flagged && (
         <textarea ref={ref} className="noteb" id="note" rows={2} placeholder="What's wrong? (optional)"
@@ -141,77 +149,110 @@ export function GroupCard({ gr, api }: { gr: Group; api: CardApi }) {
   );
 }
 
-const short = (model: Model, vid: string) => { const v = model.byId.get(vid); return v ? `${v.ch}:${v.v}` : vid; };
+const quoted = (d: PassageDecision) => [...new Set(d.questions.map((q) => q.kjv))].map((w) => `“${w}”`).join(", ");
 
-type Option = PassageDecision["options"][number];
-const reviewerName = (r: string) => (r === "auditor" ? "auditor" : "scorer");
-
-/** What the reviewers made of an option. */
-function Verdict({ o }: { o: Option }) {
-  if (o.review_fails.length) return <span className="tag bad">Flagged by {o.review_fails.map(reviewerName).join(" and ")}</span>;
-  return o.failed_checks ? <span className="tag bad">Breaks a rule</span> : <span className="tag ok">Passed both reviewers</span>;
+/** The verse as the pick would have it, the answered words marked. */
+function VerseLine({ q, p }: { q: Question; p: Pick }) {
+  const [a, w, b] = partsFor(q, p);
+  return <p className="qv"><span className="r">{q.ref}</span>{a}<mark>{w}</mark>{b}</p>;
 }
 
-/** One option for a passage, shown as the text it would produce. */
-function OptionCard({ d, o, i, sel, api }: { d: PassageDecision; o: Option; i: number; sel: boolean; api: CardApi }) {
+/** One way to answer: the wording, who backs it, and the reviewers' objections once it is picked. */
+function ChoiceRow({ q, c, name, on, pick }: { q: Question; c: Choice; name: string; on: boolean; pick: () => void }) {
   return (
-    <div className={`opt${sel ? " sel" : ""}`}>
-      <div className="oh">
-        <span className="letter">{letter(i)}</span>
-        <span className="ot">
-          {o.keeps_kjv ? "Keep the KJV wording" : o.focus_changes.map((c, j) => <span key={j}>{j > 0 && "; "}<s>{c.from || "∅"}</s> → {c.to || "∅"}</span>)}
-        </span>
-        {o.recommended && <span className="tag">Recommended</span>}
-      </div>
-      <div className="ov">
-        {d.focus_verses.map((vid, j) => (
-          <span key={vid}>{j > 0 && <br />}<span className="r">{short(api.model, vid)}</span><PlainRuns runs={o.verses[vid].runs} /></span>
-        ))}
-      </div>
-      {o.other_changes.length > 0 && <p className="also">Also changes {o.other_changes.map((c) => `${short(api.model, c.verse)} ${c.from} → ${c.to}`).join(", ")}</p>}
-      <div className="of">
-        <Verdict o={o} />
-        <button className="pick" onClick={() => api.pick(d.batch, o.choose)}>{sel ? "Chosen" : "Choose " + letter(i)}</button>
-      </div>
-      {o.fail_notes.length > 0 && (
-        <details className="dd" name="more">
-          <summary>Why it was flagged</summary>
-          <div className="dd-b">{o.fail_notes.map((f, j) => <p key={j} className="ev"><b>{f.reviewer === "auditor" ? "Auditor" : "Scorer"}:</b> {f.note}</p>)}</div>
-        </details>
-      )}
-    </div>
+    <>
+      <label className={`row${on ? " on" : ""}`}>
+        <input type="radio" name={name} checked={on} onChange={pick} />
+        <span className="w">{c.wording === null ? <>Keep “{q.kjv}”</> : c.wording}</span>
+        {c.recommended && <span className="rec">Recommended</span>}
+        <span className="by">{c.from.join(", ")}</span>
+      </label>
+      {on && c.objections.map((o) => <p key={o.reviewer} className="obj"><b>{o.reviewer}</b> objects: <Prose text={o.note} /></p>)}
+    </>
   );
 }
 
-/** Who decided, or that it is still waiting. */
-function DecisionState({ d, changed, ci }: { d: PassageDecision; changed: boolean; ci: number }) {
-  if (d.status !== "resolved") return <span className="tag call">Waiting for your call</span>;
-  return <span className={`tag ${changed ? "call" : "ok"}`}>{changed ? `Changed to option ${letter(ci)}, not sent yet` : `Decided by ${d.resolved_by} · option ${letter(ci)}`}</span>;
+/** One disputed span: the verse with the pick in it, every choice, and a field for other wording. */
+function QuestionBlock({ d, q, qi, api }: { d: PassageDecision; q: Question; qi: number; api: CardApi }) {
+  const p = pickOf(api.answers, d, qi), name = `${d.batch}-${qi}`;
+  const other = "other" in p ? p.other : "";
+  const set = (x: Pick) => api.pickAnswer(d.batch, qi, x);
+  return (
+    <fieldset className="qb" aria-label={`“${q.kjv}” in ${q.ref}`}>
+      <VerseLine q={q} p={p} />
+      <div className="rows">
+        {q.choices.map((c, i) => <ChoiceRow key={i} q={q} c={c} name={name} on={"i" in p && p.i === i} pick={() => set({ i })} />)}
+        <label className={`row${"other" in p ? " on" : ""}`}>
+          <input type="radio" name={name} checked={"other" in p} onChange={() => set({ other })} />
+          <input className="otherw" type="text" placeholder="Other wording" aria-label={`Other wording for “${q.kjv}”`}
+            value={other} onFocus={() => { if (!("other" in p)) set({ other }); }} onChange={(e) => set({ other: e.currentTarget.value })} />
+        </label>
+      </div>
+    </fieldset>
+  );
+}
+
+/** A decided passage: the verse as it now reads, and who decided. */
+function Decided({ d }: { d: PassageDecision }) {
+  return (
+    <>
+      {d.questions.map((q, qi) => <VerseLine key={qi} q={q} p={{ i: Math.max(0, q.chosen) }} />)}
+      {!d.questions.length && <p className="ctx2">{d.question}</p>}
+      <p className="done-l">Decided by {d.resolved_by ?? "the run"}</p>
+    </>
+  );
+}
+
+/** Edits in the passage that no question is about. */
+function Settled({ d, api }: { d: PassageDecision; api: CardApi }) {
+  if (!d.settled.length) return null;
+  const ref = (vid: string) => { const v = api.model.byId.get(vid); return v ? `${v.ch}:${v.v}` : vid; };
+  return (
+    <details className="dd" name="more">
+      <summary>{d.settled.length} settled {d.settled.length === 1 ? "edit" : "edits"}</summary>
+      <div className="dd-b">{d.settled.map((c, i) => <span key={i} className="setl"><span className="r">{ref(c.verse)}</span><Diff a={c.from} b={c.to} /></span>)}</div>
+    </details>
+  );
+}
+
+/** Save through the dev server, or copy the answers when the viewer cannot save. */
+function SaveBar({ d, api }: { d: PassageDecision; api: CardApi }) {
+  const list = answersFor(d, api.answers), busy = api.saving === d.batch, err = api.saveErrors[d.batch];
+  const go = () => {
+    if (!list) return;
+    if (api.live) api.save(d.batch, list);
+    else api.copy(decisionLine(d, api.answers));
+  };
+  return (
+    <>
+      {err && <p className="err" role="alert">{err}</p>}
+      <div className="acts">
+        <button className="act sv" disabled={!list || busy} onClick={go}>{busy ? "Saving…" : api.live ? "Save decision" : "Copy decision"}</button>
+      </div>
+    </>
+  );
 }
 
 function DecisionBody({ x, api }: { x: DecisionItem; api: CardApi }) {
-  const d = x.d, picked = api.choices[d.batch], ch = picked || d.resolution || null;
-  const changed = !!picked && picked !== d.resolution;
+  const d = x.d, open = d.status !== "resolved" && d.questions.length > 0;
   return (
     <div className="cb">
-      <div className="meta"><DecisionState d={d} changed={changed} ci={d.options.findIndex((o) => o.choose === ch)} /></div>
-      <p className="ctx2">{d.context}</p>
-      <div className="opts">{d.options.map((o, i) => <OptionCard key={o.choose} d={d} o={o} i={i} sel={o.choose === ch} api={api} />)}</div>
-      {d.why && <p className="why"><b>Why it's recommended.</b> {d.why}</p>}
-      {d.rerun && <p className="note">{d.rerun}</p>}
-      {changed && <p className="why" style={{ color: "var(--muted)" }}>The text keeps the earlier choice until the change is sent and the passage is re-run.</p>}
+      {d.context && <p className="ctx2">{d.context}</p>}
+      {open ? d.questions.map((q, qi) => <QuestionBlock key={qi} d={d} q={q} qi={qi} api={api} />) : <Decided d={d} />}
+      <Settled d={d} api={api} />
+      {open && <SaveBar d={d} api={api} />}
     </div>
   );
 }
 
 export function DecisionCard({ x, api }: { x: DecisionItem; api: CardApi }) {
-  const on = api.active === x.key;
+  const on = api.active === x.key, d = x.d, done = d.status === "resolved";
   return (
-    <div className={`card${on ? " on" : ""}`} data-card={x.key}>
+    <div className={`card${on ? " on" : ""}${done ? " ok" : ""}`} data-card={x.key}>
       <button className="card-h" aria-expanded={on} onClick={() => api.open(x.key)}>
-        <span className="dot c-call"></span>
-        <span className="sum">{on ? <span className="q">{x.d.question}</span> : x.d.question}</span>
-        <span className="ref">{x.d.focus}</span>
+        {done ? <span className="chk">✓</span> : <span className="dot c-call"></span>}
+        <span className="sum">{d.questions.length ? <b>{quoted(d)}</b> : d.question}</span>
+        <span className="ref">{d.focus}</span>
       </button>
       {on && <DecisionBody x={x} api={api} />}
     </div>

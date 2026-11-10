@@ -53,6 +53,8 @@ for each pretag p with tag == "pronoun" and p.number:
   require no pronoun_mark exists without a matching pretag
 ```
 
+One exception to the count: a command whose subject follows the verb (a `word_order` pretag, R5) may drop that pronoun. "remember ye the words" → "remember the words" passes, and the mark moves to the verb, so number is kept (P4). If the verb went too, the check fails.
+
 ## C4. Mandatory updates applied (hard)
 
 Every pretag with a non-null `mandatory_update` is replaced exactly by that text at its aligned position. Capitalization follows the source token.
@@ -103,6 +105,24 @@ For NT verses, compare each pretagged KJV pronoun's number with the second-perso
 - Pronouns and second-person verbs both count, since the KJV often renders a Greek verb's person as a pronoun.
 
 Warn when the counts per number do not reconcile. This catches tagging bugs, not KJV choices: the KJV wording still governs (P5). Run it once at pretag time, not per candidate.
+
+## C12. Inverted subject left (hard)
+
+The pronoun swap keeps the KJV word order, so "call ye me" becomes "call you me". Pretag tags each subject pronoun ("ye", "thou") that follows a full verb as `word_order`, as a question or a command. Auxiliaries ("will ye go"), conjunctions ("But ye") and names ("O LORD thou") are not tagged.
+
+```
+for each pretag p with tag == "word_order":
+  if the verb and its "you" both survive, side by side and in that order: fail (R5)
+```
+
+## C13. Perfect formed with "be" left (hard)
+
+The KJV forms the perfect of verbs of motion with "be": "the hand of the LORD is gone out", "when they were come", "there are certain men crept in". Pretag tags each as `perfect`: a form of "be" (is, are, was, were, art, wast) followed by come, gone, crept, risen, fallen, departed, entered, arrived, become, waxed, ascended, descended or fled, with only words like "not", "now", "all" or a pronoun between. After "there" the subject may come between ("there are certain men crept in"). "gone" counts only before a direction ("is gone out", "is gone back"), since "my strength is gone" is still modern. "returned", "passed" and "grown" are left out because they are often passives or adjectives.
+
+```
+for each "be" perfect in the KJV:
+  if "be" survives unchanged and the participle survives: fail (R5)
+```
 
 ## C10. Metrics (always)
 

@@ -7,6 +7,7 @@ import { App } from "./App";
 import { Viewer } from "./Viewer";
 import php from "../public/data/PHP.json";
 import index from "../public/data/index.json";
+import { openJude } from "./test-data";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -28,7 +29,7 @@ beforeEach(() => {
 });
 afterEach(() => act(() => root.unmount()));
 
-const mount = async () => { await act(async () => root.render(<Viewer data={data} manifest={manifest} code="PHP" switchBook={() => {}} />)); };
+const mount = async () => { await act(async () => root.render(<Viewer data={data} manifest={manifest} code="PHP" switchBook={() => {}} live={false} reload={async () => {}} />)); };
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s);
 const $$ = (s: string) => [...document.querySelectorAll<HTMLElement>(s)];
 const key = (k: string) => act(() => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })); });
@@ -44,7 +45,7 @@ describe("Viewer", () => {
     for (const g of ruleGroups) expect(saved()[g.key]?.s).toBe("ok");
     expect(localStorage.getItem("kjme:ruleSeeded:" + RUN)).toBe("true");
     const ruleEdits = ruleGroups.reduce((n, g) => n + g.items.length, 0);
-    expect($("#prog .pt")!.textContent).toBe(`${ruleEdits} of ${model.items.length} edits`);
+    expect($("#prog .pbar")!.getAttribute("aria-label")).toBe(`${ruleEdits} of ${model.items.length} edits checked`);
   });
 
   test("an un-approved rule check stays un-approved", async () => {
@@ -152,20 +153,13 @@ describe("Viewer", () => {
     expect($("#prog .pn")!.textContent).toBe("All checked");
   });
 
-  test("decisions: open one, change the choice, copy the change", async () => {
+  test("decisions: decided passages read back, and the list goes back to review", async () => {
     await mount();
     await click($$("#foot .lnk")[0]!);
     expect($$("#list [data-card]").length).toBe(model.decs.length);
     const x = model.decs[0]!;
     await click($(`[data-card="${CSS.escape(x.key)}"] .card-h`));
-    const other = x.d.options.findIndex((o) => o.choose !== x.d.resolution);
-    await click($$(`[data-card="${CSS.escape(x.key)}"] .pick`)[other]!);
-    expect(JSON.parse(localStorage.getItem("kjme:choices:" + RUN)!)).toEqual({ [x.d.batch]: x.d.options[other]!.choose });
-    expect($("#cpmsg")!.textContent).toBe("Copy changes");
-    await act(async () => { $("#cpmsg")!.click(); });
-    expect(copied[0]).toContain(`Decision changes:\n- ${x.d.passage}`);
-    await click($$(`[data-card="${CSS.escape(x.key)}"] .pick`).find((b) => b.textContent === "Choose " + "ABCDEFG"[x.d.options.findIndex((o) => o.choose === x.d.resolution)])!);
-    expect(localStorage.getItem("kjme:choices:" + RUN)).toBe("{}");
+    expect($(`[data-card="${CSS.escape(x.key)}"]`)!.textContent).toContain(`Decided by ${x.d.resolved_by}`);
     await click($("#prog .lnk"));
     expect(open()).toBe(firstPending.key);
   });
@@ -173,7 +167,7 @@ describe("Viewer", () => {
   test("a decision mark in the text opens that decision", async () => {
     await mount();
     await click($(".callmark"));
-    expect($("#prog .pt")!.textContent).toBe(`Your ${model.decs.length} decisions`);
+    expect($("#prog .pt")!.textContent).toMatch(/open$|All decided/);
   });
 
   test("menus open, switch the view, and close on Escape or a click outside", async () => {
@@ -227,5 +221,46 @@ describe("App", () => {
     window.__KJME_INLINE__ = { manifest: { books: [] } as unknown as Manifest, books: {} };
     await act(async () => root.render(<App />));
     expect(host.textContent).toContain("No books have been exported yet.");
+  });
+});
+
+describe("answering a passage", () => {
+  const jdata = openJude(), jmodel = buildModel(jdata);
+  const x = jmodel.decs.find((y) => y.d.questions.some((q) => q.kjv === "first estate"))!;
+  const card = () => $(`[data-card="${CSS.escape(x.key)}"]`)!;
+  const radio = (label: string) => [...card().querySelectorAll("label.row")].find((l) => l.textContent!.startsWith(label))!.querySelector("input")!;
+  const mountJud = async (live: boolean, reload = async () => {}) => {
+    await act(async () => root.render(<Viewer data={jdata} manifest={manifest} code="JUD" switchBook={() => {}} live={live} reload={reload} />));
+    await click($$("#foot .lnk")[0]!);
+    await click(card().querySelector(".card-h"));
+  };
+
+  test("a pick is kept in the browser and shows in the verse; Save sends the answers and reloads", async () => {
+    const sent: unknown[] = [];
+    let reloaded = 0;
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (_u: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body))); return new Response('{"ok":true}'); }) as unknown as typeof fetch;
+    try {
+      await mountJud(true, async () => { reloaded++; });
+      await click(radio("first state"));
+      expect(card().querySelector(".qv mark")!.textContent).toBe("first state");
+      expect(JSON.parse(localStorage.getItem("kjme:answers:" + jdata.run.id)!)).toEqual({ [x.d.batch]: { 0: { i: x.d.questions[0]!.choices.findIndex((c) => c.wording === "first state") } } });
+      expect($("#cpmsg")!.hidden).toBe(false);
+      await act(async () => { card().querySelector<HTMLButtonElement>(".act.sv")!.click(); });
+      expect(sent).toEqual([{ run: jdata.run.id, batch: x.d.batch, answers: [{ verse_id: "JUD.1.6", kjv: "first estate", wording: "first state", category: "shifted_meaning" }] }]);
+      expect(reloaded).toBe(1);
+      expect(localStorage.getItem("kjme:answers:" + jdata.run.id)).toBe("{}");
+    } finally { globalThis.fetch = realFetch; }
+  });
+
+  test("other wording is typed in; the static viewer copies the answer", async () => {
+    await mountJud(false);
+    const field = card().querySelector<HTMLInputElement>(".otherw")!;
+    await act(async () => { field.focus(); });
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => { setValue.call(field, "original rank"); field.dispatchEvent(new Event("input", { bubbles: true })); });
+    expect(card().querySelector(".qv mark")!.textContent).toBe("original rank");
+    await act(async () => { card().querySelector<HTMLButtonElement>(".act.sv")!.click(); });
+    expect(copied[0]).toBe(`- ${x.d.passage}: 1:6 "first estate" → "original rank"`);
   });
 });

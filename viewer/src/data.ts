@@ -1,5 +1,6 @@
 // Where the data comes from: a standalone build inlines it; the web app fetches data/index.json and one file per book.
 import type { Manifest, ViewerData } from "./types";
+import type { Answer } from "./answers";
 
 interface Inline { manifest: Manifest; books: Record<string, ViewerData> }
 declare global { interface Window { __KJME_INLINE__?: Inline } }
@@ -31,6 +32,26 @@ export function loadBook(manifest: Manifest, code: string): Promise<ViewerData> 
     cache.set(code, p);
   }
   return p;
+}
+
+/** Drop a book from the cache, so the next load fetches it again. */
+export const forget = (code: string) => { cache.delete(code); };
+
+/** Whether this server can save decisions: only the dev server, and only for this machine. A standalone file cannot. */
+export async function canSave(): Promise<boolean> {
+  if (inline()) return false;
+  try {
+    const r = await fetch("api/live", { cache: "no-store" });
+    return r.ok && (await r.json()).send === true;
+  } catch { return false; }
+}
+
+/** Resolve an escalated passage with these answers, then re-export the book. Returns the error text, or null. */
+export async function saveDecision(run: string, batch: string, answers: Answer[]): Promise<string | null> {
+  try {
+    const r = await fetch("api/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ run, batch, answers }) });
+    return r.ok ? null : (await r.text()) || `The server said ${r.status}.`;
+  } catch (e) { return `Could not reach the server: ${(e as Error).message}`; }
 }
 
 /** localStorage under the "kjme:" prefix, the same keys the single-file viewer used. */

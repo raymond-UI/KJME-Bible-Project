@@ -42,6 +42,8 @@ How marks are displayed is a rendering choice, set by `config.plural_you_style`:
 - **`you_all`**: the text itself says "you all" for plural forms. Use this only when the output must be plain text. It is a visible edit, so log it as a `pronoun_pl` change.
 - **`none`**: not allowed. It violates P4. Use it only to generate comparison views.
 
+When a command drops its subject (R5: "remember ye the words" → "remember the words"), the mark moves to the verb, so the number is still there. Plain text in `you_all` style has no marks, so there the pronoun stays, put first ("you all remember").
+
 ## R2. Verb forms
 
 Archaic person endings go to modern forms. Code applies table entries from `data/archaic-forms.json`. Agents handle forms the table does not cover.
@@ -71,12 +73,24 @@ A word whose modern meaning differs from its KJV meaning **must** change. Keepin
 
 ## R5. Syntax
 
-Change archaic word order or negation only where it blocks understanding.
+Updating a word can break the grammar around it. The pronoun swap is the plain case: "call ye me" becomes "call you me", which is no English at all. Fix the grammar the update broke, and the grammar a modern reader misreads. Leave old grammar that still reads correctly.
 
-- **Default:** verb-plus-not becomes do-support when the meaning is otherwise unclear or awkward. "I know not" → "I do not know".
-- **Mood must survive.** "That thy faith fail not" is a subjunctive purpose clause. "May not fail" keeps it. "Will not fail" does not.
-- **Fixed phrases** recorded in the glossary as `KEEP` stay. "Fear not" is the obvious one.
-- Never restructure a sentence to make it read more smoothly.
+**Always fix** (code tags the first two as `word_order` pretags, and C12 fails any left):
+
+- **Inverted question.** A full verb before its subject becomes do-support. Keep the pronoun and the tense. "why call ye me Naomi" → "why do you call me Naomi". "Knowest thou" → "Do you know". An inverted auxiliary is already modern: "will ye go" → "will you go".
+- **Command with its subject after the verb.** Drop the pronoun, or put it first when it is set off. "remember ye the words" → "remember the words". "return thou after" → "return after". "But, beloved, remember ye" may also become "But you, beloved, remember". A dropped pronoun keeps its number: code moves the mark to the verb (R1).
+- **Old grammar with a modern meaning.** These read as something else today, so they follow their glossary senses: agentive "of" ("spoken of the apostles" → "by"), neuter "his" ("his leaf" → "its"), "should" for a future seen from the past (→ "would"), "which" for a person (→ "who"), indicative "be" ("These be they" → "These are they"), and "be" with a verb of motion as a perfect ("were come" → "had come", "is gone out" → "has gone out", "there are certain men crept in" → "certain men have crept in"; code tags these and C13 fails any left).
+
+**Fix when the persona's threshold says so:**
+
+- Verb-plus-not becomes do-support when the meaning is otherwise unclear or awkward. "I know not" → "I do not know". "having not" → "not having".
+- Old idioms a reader can still parse ("took them wives", "how that").
+
+**Never:**
+
+- **Lose the mood.** "That thy faith fail not" is a subjunctive purpose clause. "May not fail" keeps it. "Will not fail" does not.
+- Change a fixed phrase recorded in the glossary as `KEEP`. "Fear not" is the obvious one.
+- Restructure a sentence to make it read more smoothly.
 
 ## R6. Supplied words (italics)
 
@@ -108,7 +122,7 @@ If a word count grows by more than 2 words at one change site, the change needs 
 
 ## R10. Spelling
 
-Modernize old spellings of the same word (shew → show, stablish → establish) through glossary entries. Proper names keep KJV spelling.
+Modernize old spellings of the same word. Code applies them from the spelling table in `data/archaic-forms.json`, like the verb table: shew → show, stablish → establish, intreat → entreat, stedfastly → steadfastly. It also turns "an" into "a" before a sounded h ("an husband" → "a husband") but not a silent one ("an hour"). Two- and three-word spellings ("to night" → "tonight", "daughter in law" → "daughter-in-law") are glossary entries. A spelling is never kept for cadence. Proper names keep KJV spelling.
 
 ## R12. Reference lookups
 

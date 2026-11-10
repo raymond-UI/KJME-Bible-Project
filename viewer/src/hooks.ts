@@ -1,7 +1,8 @@
 // Hooks behind the viewer: saved settings, review and choices, copying, scrolling, the keyboard and menus.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import type { DecisionItem, Group } from "./model";
-import { store } from "./data";
+import type { Group } from "./model";
+import { saveDecision, store } from "./data";
+import type { Answer, Answers, Pick } from "./answers";
 import { seedRules, statusIn, withMark, type Mark, type Review } from "./review";
 import type { Overlay } from "./components/Chrome";
 
@@ -53,15 +54,35 @@ export function useReview(runId: string, ordered: Group[]) {
   };
 }
 
-/** Changed decisions; choosing the run's own option again clears the change. */
-export function useChoices(runId: string, decs: DecisionItem[]) {
-  const [choices, setChoices] = useStored<Record<string, string>>("choices:" + runId, {});
-  const pick = (batch: string, id: string) => {
-    const d = decs.find((x) => x.d.batch === batch)!.d, c = { ...choices };
-    if (id === d.resolution) delete c[batch]; else c[batch] = id;
-    setChoices(c);
+/** What the reader has picked for each open passage, saved per run. */
+function useAnswers(runId: string) {
+  const [answers, setAnswers] = useStored<Answers>("answers:" + runId, {});
+  return {
+    answers,
+    pick: (batch: string, qi: number, p: Pick) => setAnswers({ ...answers, [batch]: { ...answers[batch], [qi]: p } }),
+    clear: (batch: string) => { const a = { ...answers }; delete a[batch]; setAnswers(a); },
   };
-  return { choices, pick };
+}
+
+/** Saving a passage's answers through the dev server: which one is saving, and the last error for each. */
+function useSave(runId: string, clear: (batch: string) => void, reload: () => Promise<void>) {
+  const [saving, setSaving] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const save = async (batch: string, list: Answer[]) => {
+    setSaving(batch);
+    const err = await saveDecision(runId, batch, list);
+    setErrors((e) => { const o = { ...e }; if (err) o[batch] = err; else delete o[batch]; return o; });
+    if (!err) { clear(batch); await reload(); }
+    setSaving(null);
+  };
+  return { saving, errors, save };
+}
+
+/** Answering escalated passages: the reader's picks and saving them, as the decision cards take them. */
+export function useDecisions(runId: string, reload: () => Promise<void>) {
+  const ans = useAnswers(runId);
+  const sv = useSave(runId, ans.clear, reload);
+  return { answers: ans.answers, pickAnswer: ans.pick, saving: sv.saving, saveErrors: sv.errors, save: sv.save };
 }
 
 /** Copy to the clipboard, or show the text to copy by hand when the clipboard is blocked. */

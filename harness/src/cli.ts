@@ -1,10 +1,10 @@
 #!/usr/bin/env bun
 // KJME pilot harness CLI. Run: bun src/cli.ts <command> [options]
 import { existsSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { loadEnv, readJson, newId, now } from "./util.js";
+import { loadEnv, readJson } from "./util.js";
 import { loadOsis, bookChapters } from "./source.js";
 import { Glossary, glossaryFile } from "./glossary.js";
 import { Reference } from "./reference.js";
@@ -12,7 +12,7 @@ import { Store } from "./store.js";
 import { Agents, BudgetExceeded, StopRun } from "./agents.js";
 import { AnthropicGateway, ClaudeCodeGateway, MockGateway, OpenRouterGateway } from "./llm.js";
 import { mockRespond } from "./mock.js";
-import { runBook, acceptedMap, applyAccepted, holdOpenEscalations, type PipelineCtx } from "./pipeline.js";
+import { runBook, acceptedMap, holdOpenEscalations, openEscalation, answeredCandidate, acceptResolution, type PipelineCtx } from "./pipeline.js";
 import { consistencyPass } from "./consistency.js";
 import { writeReport } from "./report.js";
 import { exportViewer } from "./viewer.js";
@@ -38,16 +38,36 @@ function args(): { cmd: string; opts: Record<string, string | boolean> } {
   return { cmd, opts };
 }
 
+/** Keep the run's config and glossary in its state, so later commands and the viewer export use the same ones. */
+function remember(store: Store, configPath: string, glossaryPath: string) {
+  store.state.config = relative(HARNESS, configPath);
+  store.state.glossary = relative(store.dir, glossaryPath);
+  store.save();
+}
+
+/** --config, else the config the run was made with, else the pilot config. */
+function configFor(opts: Record<string, string | boolean>): string {
+  if (opts.config) return resolve(String(opts.config));
+  const saved = opts.run ? savedConfig(String(opts.run)) : undefined;
+  return saved ? resolve(HARNESS, saved) : join(HARNESS, "pilot.config.json");
+}
+const savedConfig = (run: string): string | undefined => {
+  const st = join(HARNESS, "runs", run, "state.json");
+  return existsSync(st) ? readJson(st).config : undefined;
+};
+
 function context(opts: Record<string, string | boolean>) {
   loadEnv(join(HARNESS, ".env"));
-  const configPath = resolve(String(opts.config ?? join(HARNESS, "pilot.config.json")));
+  const configPath = configFor(opts);
   const config = readJson(configPath);
   const runId = String(opts.run ?? config.run_id ?? "pilot");
   const store = new Store(join(HARNESS, "runs", runId), runId);
   const srcPath = join(HARNESS, "data", "source", "eng-kjv.osis.xml");
   if (!existsSync(srcPath)) throw new Error("Source text missing. Run: bun src/cli.ts setup");
   const source = loadOsis(srcPath);
-  const glossary = Glossary.open(glossaryFile(config.glossary?.path, HARNESS, store.path("glossary.json")), join(SYSTEM, config.glossary?.seed ?? "data/glossary.seed.json"), config.glossary?.ratify_after_uses ?? 3);
+  const glossaryPath = glossaryFile(config.glossary?.path, HARNESS, store.path("glossary.json"), !!opts.mock);
+  remember(store, configPath, glossaryPath);
+  const glossary = Glossary.open(glossaryPath, join(SYSTEM, config.glossary?.seed ?? "data/glossary.seed.json"), config.glossary?.ratify_after_uses ?? 3);
   const refDir = resolve(SYSTEM, config.reference?.path ?? "reference/data");
   const reference = new Reference(refDir, source, () => acceptedMap(store));
   const mock = !!opts.mock;
@@ -90,6 +110,35 @@ function glossaryImport(opts: Record<string, string | boolean>): void {
   console.log(`Imported ${r.imported.length} senses; superseded ${r.rejected.length}; ${r.skipped.length} files not yet reviewed.`);
   r.errors.forEach((e) => console.log(`  ! ${e}`));
   process.exitCode = Math.min(1, r.errors.length);
+}
+
+/** A recorded candidate by id, or the escalation's recommended or provisional one. */
+function pickedCandidate(store: Store, esc: any, pick: string) {
+  const id = pick === "recommended" ? esc.recommended_candidate : pick === "provisional" ? esc.provisional_candidate : pick;
+  const cand = store.all("candidates").filter((c) => c.id === id).pop();
+  if (!cand) throw new Error(`candidate ${id} not found`);
+  return cand;
+}
+
+/** The release's first editor, who answers escalations unless --by names someone else. */
+const editorOf = (config: any): string => config.release?.editors?.[0] ?? "human-editor";
+
+/** The candidate a resolution accepts: the passage rewritten with --answers, else the --select'ed one. */
+function resolution(ctx: any, store: Store, esc: any, opts: Record<string, string | boolean>, by: string) {
+  const answers = opts.answers ? JSON.parse(String(opts.answers)) : undefined;
+  const cand = answers ? answeredCandidate(ctx, esc, answers, by) : pickedCandidate(store, esc, String(opts.select ?? "recommended"));
+  return { answers, cand };
+}
+
+/** Human decision on an escalated batch: --select <candidate id|recommended|provisional>, or --answers '<json>'. */
+function resolveCmd(opts: Record<string, string | boolean>) {
+  const { ctx, store, source } = context(opts);
+  const esc = openEscalation(store, String(opts.batch));
+  const by = String(opts.by ?? editorOf(ctx.config));
+  const { answers, cand } = resolution(ctx, store, esc, opts, by);
+  acceptResolution(ctx, esc, cand, by, (opts.note || undefined) as string | undefined, answers);
+  writeReport(store, source);
+  console.log(`Resolved ${esc.batch_id} with ${cand.id} (by ${by}).`);
 }
 
 async function main() {
@@ -146,24 +195,7 @@ async function main() {
         console.log(`open escalation ${e.batch_id} [${e.trigger}]: ${e.question} (recommended ${e.recommended_candidate ?? "n/a"})`);
       return;
     }
-    case "resolve": {
-      // Human decision on an escalated batch: --batch <id> --select <candidate id> [--by <name>] [--note <text>]
-      const { ctx, store, source } = context(opts);
-      const batch = String(opts.batch), pick = String(opts.select ?? "recommended");
-      const esc = [...new Map(store.all("escalations").map((e) => [e.id, e])).values()].filter((e) => e.batch_id === batch && e.status === "open" && e.trigger !== "glossary_conflict").pop();
-      if (!esc) throw new Error(`no open escalation for ${batch}`);
-      const id = pick === "recommended" ? esc.recommended_candidate : pick === "provisional" ? esc.provisional_candidate : pick;
-      const cand = store.all("candidates").filter((c) => c.id === id).pop();
-      if (!cand) throw new Error(`candidate ${id} not found`);
-      const by = String(opts.by ?? ctx.config.release?.editors?.[0] ?? "human-editor");
-      const decisionId = newId("D");
-      store.add("decisions", { id: decisionId, batch_id: batch, decided_by: by, outcome: "select", winner: id, final_verses: cand.verses, rationale: String(opts.note ?? `Human resolution of escalation ${esc.id}.`), confidence: 1, supersedes: esc.decision_id, at: now() });
-      store.add("escalations", { ...esc, status: "resolved", resolved_by: by, resolution: id, resolved_at: now() });
-      applyAccepted(ctx, batch, decisionId, cand.verses, []);
-      writeReport(store, source);
-      console.log(`Resolved ${batch} with ${id} (by ${by}).`);
-      return;
-    }
+    case "resolve": return resolveCmd(opts);
     case "hold": {
       // Rebuild the provisional text of open escalations from the record: undisputed edits kept, disputed words held.
       const { ctx, store, source } = context(opts);

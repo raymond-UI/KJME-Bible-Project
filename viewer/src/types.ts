@@ -45,19 +45,23 @@ export interface Batch {
 
 export interface ChangePair { from: string; to: string; verse: string }
 
-export interface DecisionOption {
-  ids: string[]; choose: string; authors: string[]; recommended: boolean; eligible: boolean; failed_checks: boolean;
-  review_fails: string[]; fail_notes: { reviewer: string; note: string }[];
-  focus_changes: ChangePair[]; other_changes: ChangePair[]; keeps_kjv: boolean;
-  verses: Record<string, { text: string; runs: Run[]; changes: { from: string; to: string }[] }>;
+/** One way to answer a disputed span. `wording` null keeps the KJV words. `parts` is the verse split around the span. */
+export interface Choice {
+  kjv: string; wording: string | null; category?: string; from: string[]; recommended: boolean;
+  objections: { reviewer: string; note: string }[];
+  parts: [string, string, string];
 }
 
-/** An escalated passage: the human call, and the real choices grouped by the wording they produce. */
+/** One disputed KJV span in one verse, and every distinct answer to it. `chosen` is the answer a decided passage took, or -1. */
+export interface Question { verse: string; ref: string; kjv: string; choices: Choice[]; chosen: number }
+
+/** An escalated passage: the disputed words as questions, and the edits that stand whatever the answers. */
 export interface PassageDecision {
   batch: string; status: string; resolved_by: string | null; resolution: string | null;
   passage: string; focus: string; verses: string[]; focus_verses: string[];
   question: string; context: string; why: string; rerun: string; technical: string; trigger: string;
-  options: DecisionOption[];
+  questions: Question[];
+  settled: ChangePair[];
 }
 
 export interface GlossaryEntry {
@@ -82,7 +86,10 @@ export interface ViewerData {
   batches: Record<string, Batch>;
   glossary: GlossaryEntry[];
   lookups: Record<string, { agent: string; query: unknown; summary: string }>;
+  /** Rule codes (R4, P1, G1, S2) with a short definition, from the rule documents. Older exports have none. */
+  rules?: Record<string, Rule>;
 }
+export interface Rule { title: string; text: string }
 
 /** data/index.json: every book exported into the app. Written by `bun src/cli.ts export-viewer`. */
 export interface ManifestBook { code: string; book: string; run: string; file: string; verses: number; edits: number; generated: string }

@@ -6,7 +6,9 @@ import { appendJsonl, readJson, readJsonl, writeJson, now } from "./util.js";
 export type BatchState = "queued" | "translating" | "checking" | "reviewing" | "debating" | "coordinating" | "accepted" | "escalated" | "failed";
 
 export class Store {
-  state: { run_id: string; created_at: string; batches: Record<string, { state: BatchState; updated_at: string; error?: string }>; spend_usd: number };
+  state: { run_id: string; created_at: string; batches: Record<string, { state: BatchState; updated_at: string; error?: string }>; spend_usd: number;
+    /** The config the run was made with (relative to the harness) and its glossary file (relative to the run). */
+    config?: string; glossary?: string };
   constructor(public dir: string, runId: string) {
     mkdirSync(dir, { recursive: true });
     const p = join(dir, "state.json");

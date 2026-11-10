@@ -1,6 +1,6 @@
 // Provisional text for an escalated batch (PIPELINE.md, Escalation): keep the edits nobody disputes and
 // hold only the disputed words at the mechanical draft, so one open question does not undo a whole batch.
-import { materialize, type Candidate, type CandVerse, type Change, type CheckReport, type RawVerse } from "./checks.js";
+import { materialize, type Candidate, type CandVerse, type Change, type CheckReport, type RawChange, type RawVerse } from "./checks.js";
 import { tokenize } from "./text.js";
 import type { PretaggedVerse, Tables } from "./pretag.js";
 import type { Glossary } from "./glossary.js";
@@ -30,12 +30,14 @@ export interface HoldInput {
   glossary: Glossary;
 }
 
-const norm = (s: string) => tokenize(s).filter((t) => t.word).map((t) => t.norm).join(" ");
+/** Words only, lower-cased, so wordings compare regardless of case and punctuation. */
+export const norm = (s: string) => tokenize(s).filter((t) => t.word).map((t) => t.norm).join(" ");
 const mentions = (hay: string, needle: string) => {
   const h = norm(hay), n = norm(needle);
   return !!h && !!n && (` ${h} `.includes(` ${n} `) || ` ${n} `.includes(` ${h} `));
 };
-const touches = (c: Change, phrase: string) => mentions(c.kjv.text, phrase) || mentions(c.update.text, phrase);
+/** Whether a change rewrites or produces the phrase. */
+export const touches = (c: Change, phrase: string) => mentions(c.kjv.text, phrase) || mentions(c.update.text, phrase);
 const failedGate = (g: Record<string, string> | undefined) => Object.values(g ?? {}).includes("fail");
 const quoted = (q: string) => [...q.matchAll(/['‘"“]([^'’"”]{2,60})['’"”]/g)].map((m) => m[1]!);
 /**
@@ -129,12 +131,15 @@ export function revertVerse(v: CandVerse, pv: PretaggedVerse, held: Set<string>)
     const gap = !rep ? "" : c.update.start === c.update.end && before && !/\s$/.test(before) ? " " : "";
     text = (before + gap + rep + (c.update.start === c.update.end && rep && after && !/^\s/.test(after) ? " " : "") + after).replace(/ {2,}/g, " ");
   }
-  const changes = v.changes.filter((c) => !c.auto && !held.has(c.id)).map((c) => ({
-    kjv: c.kjv.text, update: c.update.text, category: c.category, reason: c.reason, glossary_id: c.glossary_id,
-    uncertain: c.uncertain, evidence: c.evidence, ...(c.source ? { source: c.source } : {}),
-  }));
+  const changes = v.changes.filter((c) => !c.auto && !held.has(c.id)).map(rawChange);
   return { id: v.id, text: text.trim(), changes };
 }
+
+/** A materialized change back in the form an agent gives it. */
+export const rawChange = (c: Change): RawChange => ({
+  kjv: c.kjv.text, update: c.update.text, category: c.category, reason: c.reason, glossary_id: c.glossary_id,
+  uncertain: c.uncertain, evidence: c.evidence, ...(c.source ? { source: c.source } : {}),
+});
 
 const mechRaw = (pv: PretaggedVerse): RawVerse => ({ id: pv.id, text: pv.mechanical.text, changes: [] });
 /** Verses that fail a hard check; a check on the whole batch fails every verse. */

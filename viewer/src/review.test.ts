@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { ViewerData } from "./types";
 import { buildModel } from "./model";
-import { changedDecisions, firstOpen, keyAction, messageText, nextOpen, seedRules, statusIn, withMark, type Review } from "./review";
+import { firstOpen, keyAction, messageText, nextOpen, seedRules, statusIn, withMark, type Review } from "./review";
 import php from "../public/data/PHP.json";
+import jud from "./fixtures/JUD.main-jud.json";
 
 const data = php as unknown as ViewerData;
 const { ordered, decs } = buildModel(data);
@@ -58,29 +59,28 @@ describe("keys", () => {
 });
 
 describe("messageText", () => {
-  const d = decs[0]!.d, other = d.options.find((o) => o.choose !== d.resolution)!.choose;
+  const jdecs = buildModel(jud as unknown as ViewerData).decs;
+  const x = jdecs.find((y) => y.d.questions.some((q) => q.kjv === "first estate"))!, d = x.d;
   const flaggedGroup = ordered.find((g) => g.key !== "routine")!;
   const routine = ordered.find((g) => g.key === "routine");
 
-  test("lists flagged edits with their places and notes, and changed decisions", () => {
+  test("lists flagged edits with their places and notes, and answers to open passages", () => {
     const review: Review = { [flaggedGroup.key]: { s: "flag", note: "too loose" } };
-    const choices = { [d.batch]: other };
-    const changed = changedDecisions(decs, choices);
-    expect(changed.map((x) => x.d.batch)).toEqual([d.batch]);
-    const t = messageText({ runId: "r1", book: data.book, review, flagged: [flaggedGroup], changed, choices });
-    const where = flaggedGroup.items.map((x) => x.v.ref.replace(data.book + " ", "")).join(", ");
+    const answers = { [d.batch]: { 0: { other: "first state" } } };
+    const t = messageText({ runId: "r1", book: data.book, review, flagged: [flaggedGroup], changed: [x], answers });
+    const where = flaggedGroup.items.map((y) => y.v.ref.replace(data.book + " ", "")).join(", ");
     expect(t).toBe(
       `KJME review of run r1\n\nFlagged edits:\n- ${flaggedGroup.c.kjv} → ${flaggedGroup.c.update} (${where}): too loose\n\n` +
-      `Decision changes:\n- ${d.passage}: option ${"ABCDEFGH"[d.options.findIndex((o) => o.choose === other)]} (${other}), was ${d.resolution}`,
+      `Decisions:\n- ${d.passage}: 1:6 "first estate" → "first state"`,
     );
   });
 
   test("names routine forms, and leaves out empty sections", () => {
-    if (routine) expect(messageText({ runId: "r", book: data.book, review: {}, flagged: [routine], changed: [], choices: {} })).toContain("- Routine forms (");
-    expect(messageText({ runId: "r", book: data.book, review: {}, flagged: [], changed: [], choices: {} })).toBe("KJME review of run r");
+    if (routine) expect(messageText({ runId: "r", book: data.book, review: {}, flagged: [routine], changed: [], answers: {} })).toContain("- Routine forms (");
+    expect(messageText({ runId: "r", book: data.book, review: {}, flagged: [], changed: [], answers: {} })).toBe("KJME review of run r");
   });
 
-  test("choosing the run's own option is not a change", () => {
-    expect(changedDecisions(decs, { [d.batch]: d.resolution! })).toEqual([]);
+  test("decided passages are never counted as answered", () => {
+    expect(decs.every((y) => y.d.status === "resolved")).toBe(true);
   });
 });

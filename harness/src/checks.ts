@@ -4,6 +4,7 @@ import { align, hunks, locate, spanOf, tokenize, words, type Token } from "./tex
 import type { PretaggedVerse, PronounMark, Tables } from "./pretag.js";
 import type { Glossary, GlossaryEntry } from "./glossary.js";
 import type { Span } from "./source.js";
+import { bePerfectLeft, bePerfects, invertedLeft, pairPronouns } from "./order.js";
 
 export interface RawChange {
   kjv: string; update: string; category: string; reason: string;
@@ -27,6 +28,8 @@ export interface CheckReport {
 }
 
 const YOU = new Set(["you", "your", "yours"]);
+/** Pretags the code applies and logs itself, with the rule each follows. */
+const MECHANICAL: Record<string, string> = { pronoun: "R1", verb_form: "R2", spelling: "R10" };
 const NUMBER_WORDS = new Set("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty hundred thousand".split(" "));
 
 function levenshtein(a: string, b: string): number {
@@ -80,7 +83,7 @@ export function materialize(
   const fail = (check: string, verse_id: string | null, detail: string) => results.push({ check, severity: "hard", passed: false, verse_id, detail });
   const warn = (check: string, verse_id: string | null, detail: string) => results.push({ check, severity: "warning", passed: false, verse_id, detail });
   const archaic = new Set([...tables.pronouns.filter((p) => p.update !== p.kjv).map((p) => p.kjv),
-    ...Object.keys(tables.verbs_second_singular), ...Object.keys(tables.verbs_third_singular)]);
+    ...Object.keys(tables.verbs_second_singular), ...Object.keys(tables.verbs_third_singular), ...Object.keys(tables.spellings ?? {})]);
 
   // C1: verse ids present and in order
   const ids = verses.map((v) => v.id), got = (raw.verses ?? []).map((v) => v.id);
@@ -95,6 +98,8 @@ export function materialize(
     const K = v.tokens, M = tokenize(v.mechanical.text), U = tokenize(text);
     const al = align(M, U);
     const hs = hunks(M, U, al);
+    /** Where a KJV verb went: its aligned token, else the first word of the stretch that replaced it. */
+    const verbOf = (i: number, h: { b: [number, number] }) => al.aToB[i] >= 0 ? al.aToB[i] : (h.b[1] > h.b[0] && U[h.b[0]].word ? h.b[0] : -1);
     const coverA = new Set<number>(), coverB = new Set<number>();
     const changes: Change[] = [];
     const ranges: { a: [number, number]; b: [number, number]; c: Change }[] = [];
@@ -133,17 +138,17 @@ export function materialize(
       }
     }
 
-    // Mechanical changes, logged by code (pronouns and table verb forms that survive into the text).
+    // Mechanical changes, logged by code (pronouns, table verb forms and spellings that survive into the text).
     for (const p of v.pretag) {
-      if (!(p.tag === "pronoun" || p.tag === "verb_form") || !p.mandatory_update) continue;
+      if (!MECHANICAL[p.tag] || !p.mandatory_update) continue;
       if (K[p.i].norm === M[p.i].norm) continue;
       const j = al.aToB[p.i];
       if (j < 0 || coverA.has(p.i)) continue;
       changes.push({
         id: `c${++n}`, verse_id: v.id, kjv: { start: K[p.i].start, end: K[p.i].end, text: K[p.i].text },
         update: { start: U[j].start, end: U[j].end, text: U[j].text },
-        category: p.tag === "pronoun" ? (p.number === "pl" ? "pronoun_pl" : "pronoun_sg") : "verb_form",
-        reason: p.tag === "pronoun" ? "Mechanical update (R1)" : "Mechanical update (R2)",
+        category: p.tag === "pronoun" ? (p.number === "pl" ? "pronoun_pl" : "pronoun_sg") : p.tag,
+        reason: `Mechanical update (${MECHANICAL[p.tag]})`,
         glossary_id: null, uncertain: false, evidence: [], auto: true,
       });
     }
@@ -151,7 +156,7 @@ export function materialize(
 
     // C4: no archaic table forms left in the text
     for (const t of U) if (archaic.has(t.norm) && !(t.norm === "you" || t.norm === "your" || t.norm === "yours"))
-      fail("C4", v.id, `archaic form "${t.text}" remains (R1/R2)`);
+      fail("C4", v.id, `archaic form "${t.text}" remains (R1/R2/R10)`);
 
     // C3: pronoun marks from pretag number, through the alignment
     const marks: PronounMark[] = [];
@@ -163,12 +168,28 @@ export function materialize(
       const j = al.aToB[p.i];
       if (j >= 0 && YOU.has(U[j].norm)) { marks.push({ start: U[j].start, end: U[j].end, number: p.number! }); marked.add(j); }
     }
+    const order = v.pretag.filter((p) => p.tag === "word_order");
+    const commands = new Set(order.filter((p) => p.order === "command").map((p) => p.i + 1));
     hs.forEach((h, hi) => {
       const ps = prons.filter((p) => inHunk.get(p.i) === hi);
       const ys = [...Array(h.b[1] - h.b[0]).keys()].map((k) => h.b[0] + k).filter((j) => YOU.has(U[j].norm));
-      if (ps.length === ys.length) ps.forEach((p, k) => { marks.push({ start: U[ys[k]].start, end: U[ys[k]].end, number: p.number! }); marked.add(ys[k]); });
-      else if (ps.length || ys.length) fail("C3", v.id, `pronoun count changed in "${M.slice(h.a[0], h.a[1]).map((t) => t.text).join(" ")}" -> "${U.slice(h.b[0], h.b[1]).map((t) => t.text).join(" ")}" (G2)`);
+      const paired = pairPronouns(ps, ys, commands);
+      const stretch = () => `"${M.slice(h.a[0], h.a[1]).map((t) => t.text).join(" ")}" -> "${U.slice(h.b[0], h.b[1]).map((t) => t.text).join(" ")}"`;
+      if (!paired) { fail("C3", v.id, `pronoun count changed in ${stretch()} (G2)`); return; }
+      for (const [p, j] of paired.pairs) { marks.push({ start: U[j].start, end: U[j].end, number: p.number! }); marked.add(j); }
+      // A command that dropped its subject: the number rides on the verb ("Remember" with a plural mark).
+      for (const p of paired.dropped) {
+        const j = verbOf(p.i - 1, h);
+        if (j < 0) fail("C3", v.id, `subject dropped with its verb in ${stretch()}; the number has nowhere to go (G2)`);
+        else marks.push({ start: U[j].start, end: U[j].end, number: p.number! });
+      }
     });
+    // C12: inverted subjects left behind by the pronoun swap ("call you me")
+    for (const s of invertedLeft(order.map((p) => ({ verb: p.i, pronoun: p.i + 1 })), al.aToB, U))
+      fail("C12", v.id, `"${s}" keeps the KJV's inverted order; reorder it (R5)`);
+    // C13: perfects formed with "be" left in ("is gone out")
+    for (const s of bePerfectLeft(bePerfects(K), al.aToB, M, U))
+      fail("C13", v.id, `"${s}" is a perfect formed with "be"; use "have" (R5)`);
     U.forEach((t, j) => { if (YOU.has(t.norm) && !marked.has(j)) fail("C3", v.id, `"${t.text}" at position ${t.start} has no number from the KJV (G2)`); });
     marks.sort((x, y) => x.start - y.start);
 
@@ -185,7 +206,7 @@ export function materialize(
     }
     for (const p of v.pretag.filter((p) => p.tag === "escalate_only")) {
       const touched = ranges.filter((r) => r.a[0] <= p.i && p.i < r.a[1]);
-      for (const r of touched) if (!r.c.uncertain) fail("C5", v.id, `change to escalate-only term "${p.text}" must set uncertain: true (R7)`);
+      for (const r of touched) if (!askedAbout(r.c)) fail("C5", v.id, `change to escalate-only term "${p.text}" must set uncertain: true (R7)`);
     }
 
     // C6: glossary compliance. Entries for the same KJV word are its senses: the rendering needs to follow one of them.
@@ -211,7 +232,7 @@ export function materialize(
       if (!t.word) return;
       const sentenceStart = i === 0 || /[.?!:;]/.test(K[i - 1].text) || K[i - 1].text === "(";
       const isName = /^[A-Z]/.test(t.text) && !sentenceStart && !["I", "O"].includes(t.text) &&
-        !v.pretag.some((p) => p.i === i && (p.tag === "pronoun" || p.tag === "verb_form"));
+        !v.pretag.some((p) => p.i === i && MECHANICAL[p.tag]);
       const isNum = /^\d+$/.test(t.text) || NUMBER_WORDS.has(t.norm);
       if (!isName && !isNum) return;
       const j = al.aToB[i];
@@ -248,6 +269,11 @@ export function materialize(
 export function mechanicalRaw(verses: PretaggedVerse[]): { verses: RawVerse[] } {
   return { verses: verses.map((v) => ({ id: v.id, text: v.mechanical.text, changes: [] })) };
 }
+
+/** Where a change's wording came from when a person, not a model, wrote it: a human's answer to an escalation. */
+export const HUMAN = "human";
+/** R7: a model may change an escalate-only term only by flagging it for a human; a human's own answer needs no flag. */
+export const askedAbout = (c: Pick<Change, "uncertain" | "source">): boolean => c.uncertain || c.source === HUMAN;
 
 /** Normalized (kjv, update) key, for checking that merged changes exist in some source. */
 export function changeKey(kjv: string, update: string): string {

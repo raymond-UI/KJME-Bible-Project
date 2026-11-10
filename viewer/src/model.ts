@@ -13,19 +13,18 @@ const colorOf = (c: string): Color => (c === "shifted_meaning" ? "meaning" : c =
 const ROUTINE = new Set(["pronoun_sg", "pronoun_pl", "verb_form", "spelling", "punctuation"]);
 export const TIERS: [Tier, string][] = [["meaning", "Meaning"], ["words", "Word swaps"], ["rule", "By rule"]];
 export const TIERHELP: Record<Tier, string> = {
-  meaning: "A modern reader would take the old word the wrong way. Check the new word keeps the 1611 sense.",
-  words: "Old words swapped for current ones. Check each reads naturally.",
-  rule: "Repeated changes that follow a ratified glossary rule or a routine form. One check covers every place.",
+  meaning: "Check the new word keeps the 1611 sense.",
+  words: "Check each new word reads naturally.",
+  rule: "One check covers every place a rule changed.",
 };
 const NAME: Record<string, string> = {
   "translator-minimalist": "Minimalist", "translator-clarity": "Clarity", "translator-cadence": "Cadence", mechanical: "Routine updates only",
   coordinator: "Coordinator", "reviewer-scorer": "Scorer", "reviewer-meaning-auditor": "Auditor",
 };
 export const who = (a: string | null | undefined) => (a ? NAME[a] ?? a : "");
-export const letter = (i: number) => String.fromCharCode(65 + i);
 
 export const VIEWS: [View, string, string][] = [["clean", "Edited", "Edited"], ["track", "Track changes", "Track"], ["split", "Side by side", "Split"], ["kjv", "Original", "KJV"]];
-export const VDESC: Record<View, string> = { clean: "The updated text", track: "Every change against the KJV", split: "KJV and KJME in two columns", kjv: "The KJV 1769 as it stands" };
+export const VDESC: Partial<Record<View, string>> = { kjv: "KJV 1769" };
 
 export interface Item { key: string; v: Verse; c: Change; group: string }
 export interface Group { key: string; tier: Tier; items: Item[]; c: Change; cat: string; color: Color; gloss: GlossaryEntry | null }
@@ -92,6 +91,20 @@ export function cleanReason(s: string | null | undefined): { text: string; gid: 
     last = m.index + m[0].length;
   }
   if (last < t.length) out.push({ text: t.slice(last), gid: false });
+  return out;
+}
+
+/** Text split around the rule codes it cites (R4, P1, G1, S2) that the rule book defines. */
+export function ruleParts(s: string, known: Record<string, unknown>): { text: string; rule?: string }[] {
+  const out: { text: string; rule?: string }[] = [];
+  let last = 0;
+  for (const m of s.matchAll(/\b[PRGS]\d{1,2}\b/g)) {
+    if (!(m[0] in known)) continue;
+    if (m.index > last) out.push({ text: s.slice(last, m.index) });
+    out.push({ text: m[0], rule: m[0] });
+    last = m.index + m[0].length;
+  }
+  if (last < s.length) out.push({ text: s.slice(last) });
   return out;
 }
 

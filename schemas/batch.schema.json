@@ -31,7 +31,8 @@
                 "start": { "type": "integer" },
                 "end": { "type": "integer" },
                 "text": { "type": "string" },
-                "tag": { "enum": ["pronoun", "verb_form", "archaic", "shifted", "locked", "escalate_only", "glossary"] },
+                "tag": { "enum": ["pronoun", "verb_form", "spelling", "word_order", "perfect", "archaic", "shifted", "locked", "escalate_only", "glossary"] },
+                "note": { "type": "string" },
                 "number": { "enum": ["sg", "pl", null] },
                 "mandatory_update": { "type": ["string", "null"] },
                 "glossary_id": { "type": ["string", "null"] }

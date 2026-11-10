@@ -7,6 +7,9 @@ import { readJson } from "./util.js";
 import { reference as ref, USFM_NAME } from "./books.js";
 import type { Store } from "./store.js";
 import type { SourceVerse } from "./source.js";
+import { choicesFor, chosenIndex, type Comment, type Drafted } from "./answer.js";
+import { touches, type Disputed } from "./hold.js";
+import { ruleBook } from "./rules.js";
 
 interface Layer { start: number; end: number; cls: string; ch?: string }
 interface Marker { at: number; m: "pl" | "sg"; before?: string; cls?: string; k?: string }
@@ -41,6 +44,10 @@ function buildRuns(text: string, layers: Layer[], markers: Marker[] = []): Run[]
 
 const plain = (runs: Run[], keepDel = false) => runs.filter((r) => !r.m && (keepDel || !r.c?.includes("del"))).map((r) => r.t).join("");
 
+/** A mark on a verb is right when the change covering it dropped the verb's own subject ("remember ye" -> "remember"). */
+export const droppedSubject = (changes: { kjv: { text: string }; update: { start: number; end: number } }[], m: { start: number; end: number }) =>
+  changes.some((c) => c.update.start <= m.start && m.end <= c.update.end && /\b(ye|thou)\b/i.test(c.kjv.text));
+
 function overlap(a: [number, number], b: [number, number]): boolean {
   return a[0] < b[1] && b[0] < a[1] || (a[0] === a[1] && b[0] <= a[0] && a[0] <= b[1]);
 }
@@ -60,10 +67,10 @@ function buildVerse(kjvText: string, kjvItalics: { start: number; end: number }[
     if (kjvText.slice(c.kjv.start, c.kjv.end) !== c.kjv.text) issues.push(`change ${c.id}: KJV span does not match "${c.kjv.text}"`);
     if (text.slice(c.update.start, c.update.end) !== c.update.text) issues.push(`change ${c.id}: update span does not match "${c.update.text}"`);
   }
-  // Pronoun marks must sit on you/your/yours.
+  // Pronoun marks must sit on you/your/yours, or on a command's verb whose "ye" or "thou" a change dropped (R1, R5).
   for (const m of v.pronoun_marks ?? []) {
     const w = text.slice(m.start, m.end).toLowerCase();
-    if (!["you", "your", "yours"].includes(w)) issues.push(`pronoun mark on "${w}" at ${m.start}`);
+    if (!["you", "your", "yours"].includes(w) && !droppedSubject(changes, m)) issues.push(`pronoun mark on "${w}" at ${m.start}`);
   }
   // Every textual difference must be covered by a logged change (mechanical or committee).
   const hunkInfo = hs.map((h) => {
@@ -139,6 +146,78 @@ function mergeClose(hs: { a: [number, number]; b: [number, number] }[], A?: { no
 
 const latestBy = <T>(xs: T[], key: (x: T) => string) => [...new Map(xs.map((x) => [key(x), x])).values()];
 
+const verseOf = (c: any, vid: string) => c?.verses.find((v: any) => v.id === vid);
+const shortRef = (vid: string) => vid.split(".").slice(1).join(":");
+
+/** Each reviewer's comments on each candidate's changes, from the batch's final reviews. */
+const commentsOf = (b: any): Comment[] => b.reviews.flatMap((r: any) => Object.entries(r.candidates).flatMap(([candidate, x]: [string, any]) =>
+  (x.comments ?? []).map((cc: any) => ({ reviewer: r.reviewer, candidate, ...cc }))));
+
+/** One question per disputed span: its verse, and every distinct answer, with the one a decided passage took. */
+function questionsFor(disputed: Disputed[], raw: any[], b: any, recommended: string | null, source: Map<string, SourceVerse>) {
+  const prov = raw.find((c) => c.author === "provisional");
+  const drafts = raw.filter((c) => c.author === "mechanical" || c.author.startsWith("translator-"));
+  const rec = drafts.find((c) => recommended?.includes(c.id))?.id ?? null;
+  const winner = b.escalation.status === "resolved" ? raw.find((c) => c.id === b.decision?.winner) : undefined;
+  const comments = commentsOf(b);
+  return disputed.map((d) => {
+    const kjv = source.get(d.verse_id)?.text ?? "";
+    const ds: Drafted[] = drafts.map((c) => ({ id: c.id, author: c.author, verse: verseOf(c, d.verse_id) }));
+    const choices = choicesFor(d, kjv, verseOf(prov, d.verse_id), ds, comments, rec);
+    return { verse: d.verse_id, ref: shortRef(d.verse_id), kjv: d.kjv, choices, chosen: chosenIndex(choices, verseOf(winner, d.verse_id), d) };
+  });
+}
+
+/** Edits in the provisional text that no question is about: they stand whatever the answer. */
+function settledOf(raw: any[], disputed: Disputed[]) {
+  const prov = raw.find((c) => c.author === "provisional");
+  return (prov?.verses ?? []).flatMap((v: any) => v.changes
+    .filter((c: any) => !c.auto && !disputed.some((d) => d.verse_id === v.id && touches(c, d.kjv)))
+    .map((c: any) => ({ from: c.kjv.text, to: c.update.text, verse: v.id })));
+}
+
+/** A passage that needed a human: the question in plain words, its disputed spans as questions, and what is settled. */
+/** "1:3–7", or "1:6" for one verse. */
+const span = (ids: string[]) => {
+  const [, c, a] = ids[0]!.split("."), b = ids[ids.length - 1]!.split(".")[2];
+  return `${c}:${a}${b !== a ? "–" + b : ""}`;
+};
+
+/** The first value each source gives for each field: notes written for the human, then the escalation's own. */
+const firstOf = (keys: string[], ...sources: any[]) =>
+  Object.fromEntries(keys.map((k) => [k, sources.map((s) => s[k]).find((v) => v !== undefined) ?? ""]));
+
+function decisionFor(b: any, raw: any[], rawEsc: any, n: any, source: Map<string, SourceVerse>) {
+  const e = b.escalation, disputed: Disputed[] = rawEsc.disputed ?? [];
+  const words = firstOf(["question", "context", "why", "rerun", "focus"], n,
+    { question: rawEsc.plain_question, context: rawEsc.context, focus: rawEsc.focus_verses },
+    { question: e.question, focus: [...new Set(disputed.map((d) => d.verse_id))] });
+  const focus: string[] = words.focus.length ? words.focus : [b.verses[0]];
+  return {
+    batch: b.id, status: e.status, resolved_by: e.resolved_by, resolution: e.resolution,
+    verses: b.verses, ...words, passage: `${USFM_NAME.get(b.verses[0].split(".")[0])} ${span(b.verses)}`,
+    focus: span(focus), focus_verses: focus, technical: e.question, trigger: e.trigger,
+    questions: questionsFor(disputed, raw, b, e.recommended, source), settled: settledOf(raw, disputed),
+  };
+}
+
+const SOURCE_NAMES: Record<string, string> = { "bible-word-book.json": "Bible Word-Book", "webster-1828.json": "Webster 1828" };
+const clipWords = (s: string, n: number) => (s.length > n ? s.slice(0, s.lastIndexOf(" ", n)) + "…" : s);
+/** One search hit: a verse with its KJV text, or a dictionary source with its entries. */
+const hitLine = (x: any): string => x.entries
+  ? `${SOURCE_NAMES[x.source] ?? x.source}: ${clipWords(x.entries.map((e: any) => e.text).join(" "), 300)}`
+  : `${x.verse_id}: ${x.kjv}`;
+const hitsSummary = (r: any): string => r.results.length ? r.results.map(hitLine).slice(0, 4).join("\n\n") : "Nothing found.";
+
+/** A lookup's result in a few lines for the reader. */
+export function lookupSummary(r: any): string {
+  if (r?.omitted) return String(r.omitted);
+  if (r?.words) return r.words.map((w: any) => `${w.surface} ${w.strongs} "${w.lemma_gloss}"`).join(" · ");
+  if (r?.results) return hitsSummary(r);
+  if (r?.definition) return `${r.lemma} (${r.strongs}): ${r.definition}`;
+  return JSON.stringify(r).slice(0, 400);
+}
+
 export function buildViewerData(store: Store, source: Map<string, SourceVerse>) {
   const accepted: Record<string, any> = existsSync(store.path("accepted.json")) ? readJson(store.path("accepted.json")) : {};
   const decisions = store.all("decisions");
@@ -147,7 +226,8 @@ export function buildViewerData(store: Store, source: Map<string, SourceVerse>) 
   const candidatesAll = store.all("candidates");
   const lookupsAll = store.all("lookups");
   const events = store.all("events").filter((e) => e.type === "agent_call");
-  const glossaryFile = existsSync(store.path("glossary.json")) ? readJson(store.path("glossary.json")) : { entries: [] };
+  const gPath = store.state.glossary ? join(store.dir, store.state.glossary) : store.path("glossary.json");
+  const glossaryFile = existsSync(gPath) ? readJson(gPath) : { entries: [] };
 
   // Latest decision per batch (human resolutions come after the coordinator's).
   const decisionOf = new Map<string, any>();
@@ -218,12 +298,7 @@ export function buildViewerData(store: Store, source: Map<string, SourceVerse>) 
 
   const lookups: Record<string, any> = {};
   for (const l of lookupsAll) if (usedLookups.has(l.lookup_id)) {
-    const r: any = l.result;
-    const summary = r?.omitted ? r.omitted
-      : r?.words ? r.words.map((w: any) => `${w.surface} ${w.strongs} "${w.lemma_gloss}"`).join(" · ")
-      : r?.results ? r.results.map((x: any) => `${x.verse_id}: ${x.kjv}`).slice(0, 4).join("\n")
-      : r?.definition ? `${r.lemma} (${r.strongs}): ${r.definition}` : JSON.stringify(r).slice(0, 400);
-    lookups[l.lookup_id] = { agent: l.agent, query: l.query, summary: String(summary).slice(0, 900) };
+    lookups[l.lookup_id] = { agent: l.agent, query: l.query, summary: lookupSummary(l.result).slice(0, 900) };
   }
 
   const glossary = (glossaryFile.entries ?? []).filter((e: any) => e.status !== "proposed" || (e.uses ?? 0) > 0)
@@ -237,81 +312,15 @@ export function buildViewerData(store: Store, source: Map<string, SourceVerse>) 
     wins[k] = (wins[k] ?? 0) + 1;
   }
   const books = [...new Set(verses.map((v) => v.id.split(".")[0]))];
-  // Decisions: for each escalated passage, the real choices, grouped by the wording they produce.
+  // Decisions: for each escalated passage, one question per disputed span, and each distinct answer to it.
   const notesPath = store.path("escalation-notes.json");
   const notes: Record<string, any> = existsSync(notesPath) ? readJson(notesPath) : {};
   const decisionsOut: any[] = [];
   for (const b of Object.values(batches) as any[]) {
     if (!b.escalation) continue;
-    const e = b.escalation;
-    const rawEsc = escById.find((x: any) => x.id === e.id) ?? {};
-    const cands = b.candidates as any[];
-    const mech = cands.find((c) => c.author === "mechanical");
-    const textOf = (c: any, vid: string) => c.verses[vid]?.text;
-    const affected = b.verses.filter((vid: string) => new Set(cands.map((c) => textOf(c, vid)).filter(Boolean)).size > 1);
-    const shown = affected.length ? affected : b.verses.slice(0, 1);
-    const nPre = notes[b.id] ?? {};
-    const mentioned = b.verses.filter((vid: string) => String(e.question ?? "").includes(vid));
-    const rawPre: any = escById.find((x: any) => x.id === e.id) ?? {};
-    const focus: string[] = (nPre.focus ?? rawPre.focus_verses ?? (mentioned.length ? mentioned : shown)).filter((vid: string) => shown.includes(vid));
-    const groups = new Map<string, any[]>();
-    for (const c of cands) {
-      if (!shown.every((vid: string) => textOf(c, vid))) continue;
-      const key = shown.map((vid: string) => textOf(c, vid)).join("\u0001");
-      groups.set(key, [...(groups.get(key) ?? []), c]);
-    }
-    const reviewVerdict = (ids: string[]) => {
-      const fails: string[] = [];
-      for (const r of b.reviews) for (const id of ids) {
-        const x = r.candidates[id];
-        if (x && (x.gates?.G1 === "fail" || x.gates?.G2 === "fail")) fails.push(r.reviewer === "reviewer-scorer" ? "scorer" : "auditor");
-      }
-      return [...new Set(fails)];
-    };
-    const options = [...groups.values()].map((members) => {
-      const ids = members.map((c) => c.id);
-      const verses: Record<string, any> = {};
-      const pairs: { from: string; to: string; verse: string }[] = [];
-      for (const vid of shown) {
-        const text = textOf(members[0], vid);
-        const base = mech ? textOf(mech, vid) : source.get(vid)!.text;
-        const A = tokenize(base), B = tokenize(text);
-        const hs = mergeClose(hunks(A, B, align(A, B)), A, B);
-        const vp = hs.map((h) => ({
-          from: h.a[0] < h.a[1] ? base.slice(A[h.a[0]].start, A[h.a[1] - 1].end) : "",
-          to: h.b[0] < h.b[1] ? text.slice(B[h.b[0]].start, B[h.b[1] - 1].end) : "",
-        }));
-        pairs.push(...vp.map((x) => ({ ...x, verse: vid })));
-        verses[vid] = { text, runs: inlineOnly(source.get(vid)!.text, text), changes: vp };
-      }
-      const recommended = ids.includes(e.recommended);
-      const eligible = members.some((c) => c.eligible);
-      const choose = recommended ? e.recommended : (members.find((c) => c.eligible) ?? members[0]).id;
-      const failNotes: { reviewer: string; note: string }[] = [];
-      for (const r of b.reviews) for (const id of ids) {
-        const x = r.candidates[id];
-        if (!x || !(x.gates?.G1 === "fail" || x.gates?.G2 === "fail")) continue;
-        for (const note of (x.notes ?? []).filter((t: string) => !/copied from|taken from the check report/i.test(t)).slice(0, 3))
-          failNotes.push({ reviewer: r.reviewer === "reviewer-scorer" ? "scorer" : "auditor", note: note.slice(0, 420) });
-      }
-      return {
-        ids, choose, authors: members.map((c) => c.author), recommended, eligible, failed_checks: members.every((c) => c.passed_checks === false),
-        review_fails: reviewVerdict(ids), fail_notes: failNotes.slice(0, 4),
-        focus_changes: pairs.filter((x) => focus.includes(x.verse)), other_changes: pairs.filter((x) => !focus.includes(x.verse)),
-        keeps_kjv: pairs.filter((x) => focus.includes(x.verse)).length === 0, verses,
-      };
-    }).sort((x, y) => Number(y.recommended) - Number(x.recommended) || Number(y.eligible) - Number(x.eligible) || Number(y.keeps_kjv) - Number(x.keeps_kjv));
-    const n = notes[b.id] ?? {};
-    const first = b.verses[0], last = b.verses[b.verses.length - 1];
-    const [, c1, v1] = first.split("."), [, , v2] = last.split(".");
-    const sv = shown.map((x: string) => x.split(".")[2]);
-    decisionsOut.push({
-      batch: b.id, status: e.status, resolved_by: e.resolved_by, resolution: e.resolution,
-      passage: `${USFM_NAME.get(first.split(".")[0])} ${c1}:${v1}${v2 !== v1 ? "–" + v2 : ""}`,
-      focus: `${c1}:${sv.length > 1 ? sv[0] + "–" + sv[sv.length - 1] : sv[0]}`,
-      verses: shown, focus_verses: focus, question: n.question ?? rawEsc.plain_question ?? e.question, context: n.context ?? rawEsc.context ?? "",
-      why: n.why ?? "", rerun: n.rerun ?? "", technical: e.question, trigger: e.trigger, options,
-    });
+    const raw = latestBy(candidatesAll.filter((c) => c.batch_id === b.id), (c: any) => c.id);
+    const rawEsc = escById.find((x: any) => x.id === b.escalation.id) ?? {};
+    decisionsOut.push(decisionFor(b, raw, rawEsc, notes[b.id] ?? {}, source));
   }
   decisionsOut.sort((a, b) => a.batch.localeCompare(b.batch, undefined, { numeric: true }));
 
@@ -327,7 +336,7 @@ export function buildViewerData(store: Store, source: Map<string, SourceVerse>) 
     },
     book: books.map((b) => USFM_NAME.get(b) ?? b).join(", "),
     chapters: [...new Set(verses.map((v) => v.ch))],
-    verses, batches, glossary, lookups,
+    verses, batches, glossary, lookups, rules: ruleBook(join(import.meta.dir, "..", "..")),
   };
 }
 

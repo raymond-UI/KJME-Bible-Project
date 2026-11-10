@@ -7,37 +7,45 @@ export type Mode = "review" | "calls";
 
 const plural = (n: number, one: string, many = one + "s") => (n === 1 ? one : many);
 
-export function Progress({ mode, left, done, total, decisions, back }: {
-  mode: Mode; left: number; done: number; total: number; decisions: number; back: () => void;
+const Back = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M7.5 3 4.5 6l3 3" /></svg>
+);
+
+/** "2 open", or "All decided". */
+const openLabel = (open: number) => (open ? `${open} open` : "All decided");
+
+export function Progress({ mode, left, done, total, open, back }: {
+  mode: Mode; left: number; done: number; total: number; open: number; back: () => void;
 }) {
   if (mode === "calls") return (
     <div className="prog" id="prog">
-      <div className="pn"><button className="lnk" onClick={back}>← Back to review</button></div><div className="pt">Your {decisions} decisions</div>
+      <div className="pn"><button className="lnk back" onClick={back}><Back />Checks</button></div><div className="pt">{openLabel(open)}</div>
     </div>
   );
   return (
     <div className="prog" id="prog">
       <div className="pn">{left ? <><b>{left}</b> {plural(left, "check")} left</> : <b>All checked</b>}</div>
-      <div className="pt">{done} of {total} edits</div>
-      <div className="pbar"><span style={{ width: `${total ? (done / total) * 100 : 0}%` }}></span></div>
+      <div className="pbar" role="progressbar" aria-label={`${done} of ${total} edits checked`} aria-valuenow={done} aria-valuemax={total}>
+        <span style={{ width: `${total ? (done / total) * 100 : 0}%` }}></span>
+      </div>
     </div>
   );
 }
 
-function Step({ t, label, n, groups, tier, status, pick }: {
-  t: Tier; label: string; n: number; groups: Group[]; tier: Tier; status: (k: string) => Status; pick: (t: Tier) => void;
+function Step({ t, label, groups, tier, status, pick }: {
+  t: Tier; label: string; groups: Group[]; tier: Tier; status: (k: string) => Status; pick: (t: Tier) => void;
 }) {
   const gs = groups.filter((g) => g.tier === t), p = gs.filter((g) => !status(g.key)).length;
   if (!gs.length) return null;
   return (
     <button className="step" aria-pressed={tier === t} onClick={() => pick(t)}>
-      <span className={`sn${p ? "" : " ok"}`}>{p ? n : "✓"}</span>{label}{p ? <> <i>{p}</i></> : null}
+      {label}{p ? <i>{p}</i> : <span className="sn ok" aria-label="done">✓</span>}
     </button>
   );
 }
 
 export function Steps(p: { groups: Group[]; tier: Tier; status: (k: string) => Status; pick: (t: Tier) => void }) {
-  return <div className="steps" id="steps">{TIERS.map(([t, l], i) => <Step key={t} t={t} label={l} n={i + 1} {...p} />)}</div>;
+  return <div className="steps" id="steps">{TIERS.map(([t, l]) => <Step key={t} t={t} label={l} {...p} />)}</div>;
 }
 
 /** One tier's checks: those left first, then the checked ones behind a button. The open card stays where it is. */
@@ -54,6 +62,7 @@ export function TierList({ tier, groups, active, status, left, flagged, showDone
         <div className="fin"><b>Every edit has a check.</b><span>{flagged ? `${flagged} flagged. Copy your notes below to send them back.` : "Nothing flagged. The text is ready for the next pass."}</span></div>
       )}
       {!inTier.some((g) => status(g.key)) && <p className="tierhelp">{TIERHELP[tier]}</p>}
+      {left > 0 && inTier.length > 0 && !todo.length && <p className="tierhelp">All checked here.</p>}
       {todo.map(card)}
       {done.length > 0 && <button className="grp grpbtn" aria-expanded={showDone} onClick={toggleDone}>{showDone ? "Hide" : "Show"} {done.length} checked</button>}
       {showDone && done.map(card)}
@@ -61,13 +70,13 @@ export function TierList({ tier, groups, active, status, left, flagged, showDone
   );
 }
 
-export function Foot({ mode, decisions, flagged, changed, copied, copy, showCalls }: {
-  mode: Mode; decisions: number; flagged: number; changed: number; copied: boolean; copy: () => void; showCalls: () => void;
+export function Foot({ mode, decisions, open, flagged, changed, copied, copy, showCalls }: {
+  mode: Mode; decisions: number; open: number; flagged: number; changed: number; copied: boolean; copy: () => void; showCalls: () => void;
 }) {
   const label = copied ? "Copied" : flagged ? `Copy ${flagged} ${plural(flagged, "flag")}` : "Copy changes";
   return (
     <div className="foot" id="foot">
-      <span id="foottxt">{mode === "review" && <button className="lnk" onClick={showCalls}>Your {decisions} decisions</button>}</span>
+      <span id="foottxt">{mode === "review" && decisions > 0 && <button className="lnk" onClick={showCalls}>{plural(decisions, "Decision")} · {openLabel(open)}</button>}</span>
       <button className="btn pri" id="cpmsg" hidden={!(flagged || changed)} onClick={copy}>{label}</button>
     </div>
   );

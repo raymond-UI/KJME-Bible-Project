@@ -13,7 +13,7 @@ export function TopBar({ code, view, overlay, toggle }: { code: string; view: Vi
   return (
     <header className="bar">
       <div className="brand">
-        <div className="mark" aria-hidden="true">KJ</div><b>KJME</b><span className="v2tag">Review</span><span className="sep" aria-hidden="true">/</span>
+        <div className="mark" aria-hidden="true">KJ</div><b>KJME</b><span className="sep" aria-hidden="true">/</span>
         <button className="bookbtn" id="bookbtn" aria-expanded={overlay === "books"} aria-haspopup="true" onClick={() => toggle("books")}>
           <span id="bookname">{bookName(code)}</span><Chevron />
         </button>
@@ -35,10 +35,9 @@ export function ViewMenu({ view, focus, mech, setView, setFocus, setMech }: {
 }) {
   return (
     <section className="pop menu vmenu" id="viewmenu" aria-label="View options">
-      <div className="msec">Text</div>
       {VIEWS.map(([k, l]) => (
         <button key={k} className={`mi${view === k ? " cur" : ""}`} role="menuitemradio" aria-checked={view === k} onClick={() => setView(k)}>
-          <span>{l}</span><i>{VDESC[k]}</i>{view === k && <b className="mck">✓</b>}
+          <span>{l}</span>{VDESC[k] && <i>{VDESC[k]}</i>}{view === k && <b className="mck">✓</b>}
         </button>
       ))}
       <div className="msep"></div>
@@ -65,7 +64,7 @@ export function MoreMenu({ data, overlay, open }: { data: ViewerData; overlay: O
     <section className="pop menu" id="moremenu" aria-label="More">
       <button className="mi" id="glossbtn" aria-expanded={overlay === "gloss"} onClick={() => open("gloss")}>
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 2.5h7.5L13 5v8.5H3z" /><path d="M5.5 7h5M5.5 9.5h5M5.5 12h3" /></svg>
-        <span>Glossary</span><i>Word rules and their status</i>
+        <span>Glossary</span>
       </button>
       <button className="mi" id="runbtn" aria-expanded={overlay === "run"} aria-label="Run details" onClick={() => open("run")}>
         <Ring data={data} /><span>Run details</span><i id="ringlbl">{verified ? `${V.checked} verified` : `${V.issues.length} issues`}</i>
@@ -87,6 +86,7 @@ export function RunPop({ data }: { data: ViewerData }) {
         <dt>Cost</dt><dd>${R.spend_usd.toFixed(2)} · ${(R.spend_usd / Math.max(1, R.verses)).toFixed(3)} a verse</dd>
         <dt>Generated</dt><dd>{new Date(R.generated).toLocaleString()}</dd>
       </dl>
+      <p className="sub">Passages won</p>
       <div className="bars">
         {wins.map(([k, n]) => (
           <div key={k} className="br"><span>{k}</span><span className="tr"><span className="fl" style={{ width: `${(n / max) * 100}%` }}></span></span><span>{n}</span></div>
@@ -94,10 +94,10 @@ export function RunPop({ data }: { data: ViewerData }) {
       </div>
       <p>
         {verified
-          ? `Every verse was rebuilt from the data shown here and matched against the KJV and the accepted text. All ${R.verification.checked} passed.`
+          ? `All ${R.verification.checked} verses rebuild to the KJV and to the accepted text.`
           : R.verification.issues.map((x, i) => <span key={i}>{i > 0 && <br />}{x.verse}: {x.issue}</span>)}
       </p>
-      <p>Your checks and flags are saved in this browser only. Copy them from the rail to send them on.</p>
+      <p>Your checks and flags stay in this browser until you copy them.</p>
       <p>An independent experiment by Raymond Asogwa. Principles adapted from the KJV Update Project, which is not affiliated. Base text KJV 1769. Greek data from STEPBible (CC BY 4.0).</p>
     </section>
   );
@@ -109,7 +109,6 @@ export function BooksPop({ manifest, code, pendingHere, switchBook }: { manifest
   const nRest = rest.reduce((n, [, bs]) => n + bs.length, 0);
   return (
     <section className="pop bpop" id="books" aria-label="Books">
-      <div className="bsec">Ready to review</div>
       {manifest.books.map((b) => (
         <button key={b.code} className={`brow${b.code === code ? " cur" : ""}`} onClick={() => switchBook(b.code)}>
           <span className="bn">{bookName(b.code, b.book)}</span>
@@ -126,7 +125,6 @@ export function BooksPop({ manifest, code, pendingHere, switchBook }: { manifest
           </div>
         ) : null)}
       </details>
-      <p className="bhint">A book appears here once its run is exported to the viewer.</p>
     </section>
   );
 }

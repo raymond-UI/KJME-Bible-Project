@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ViewerData } from "./types";
-import { TIERS, bookName, buildModel, cleanReason, groupLabel } from "./model";
+import { TIERS, bookName, buildModel, cleanReason, groupLabel, ruleParts } from "./model";
 import php from "../public/data/PHP.json";
 
 const data = php as unknown as ViewerData;
@@ -78,4 +78,12 @@ describe("cleanReason", () => {
     expect(cleanReason(null)).toEqual([]);
     expect(text(undefined)).toBe("");
   });
+});
+
+test("ruleParts marks only the codes the rule book defines", () => {
+  const rules = { R4: 1, P1: 1 };
+  expect(ruleParts("Under R4, keeps P1 and R99; Strong's G1252", rules)).toEqual([
+    { text: "Under " }, { text: "R4", rule: "R4" }, { text: ", keeps " }, { text: "P1", rule: "P1" }, { text: " and R99; Strong's G1252" },
+  ]);
+  expect(ruleParts("no codes", {})).toEqual([{ text: "no codes" }]);
 });

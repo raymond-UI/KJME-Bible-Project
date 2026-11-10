@@ -39,6 +39,13 @@ describe("postJson", () => {
     expect(await postJson("u", {}, {}, 6, noWait).catch((x) => x)).toBeInstanceOf(UsageLimit);
     expect(seen.length).toBe(1);
   });
+  test("stops the run at once when the key is rejected", async () => {
+    const seen = serve([401, '{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}']);
+    const e = await postJson("u", {}, {}, 6, noWait).catch((x) => x);
+    expect(e).toBeInstanceOf(StopRun);
+    expect(e.message).toContain("Check the API key");
+    expect(seen.length).toBe(1);
+  });
   test("other client errors fail the call, not the run", async () => {
     serve([400, "bad request"]);
     const e = await postJson("u", {}, {}, 6, noWait).catch((x) => x);
@@ -71,5 +78,23 @@ describe("AnthropicGateway", () => {
     expect(bodies[1].temperature).toBe(0.2);
     await g.call(req);
     expect(bodies.length).toBe(3);
+  });
+  test("parallel calls each retry when the API refuses a field they all sent", async () => {
+    const { AnthropicGateway } = await import("./llm.js");
+    process.env.TEST_ANTHROPIC_KEY = "k";
+    let refusals = 0;
+    globalThis.fetch = (async (_u: string, init: any) => {
+      const b = JSON.parse(init.body);
+      await new Promise((r) => setTimeout(r, 5));
+      if ("temperature" in b) { refusals++; return new Response('{"error":{"message":"`temperature` is deprecated for this model."}}', { status: 400 }); }
+      return new Response(JSON.stringify({ model: "m", stop_reason: "end_turn", content: [{ type: "text", text: "ok" }], usage: {} }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const g = new AnthropicGateway({ api_key_env: "TEST_ANTHROPIC_KEY" });
+    const req = { system: "s", user: "u", model: "claude-haiku-5-5", maxTokens: 10, temperature: 0.2 } as any;
+    const texts = await Promise.all([g.call(req), g.call(req), g.call(req)]);
+    expect(texts.map((t) => t.text)).toEqual(["ok", "ok", "ok"]);
+    expect(refusals).toBe(3);
+    await g.call(req);
+    expect(refusals).toBe(3);
   });
 });

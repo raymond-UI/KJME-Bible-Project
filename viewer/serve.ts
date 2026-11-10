@@ -1,12 +1,48 @@
-// Dev server: the app with hot reload, and the exported book data from public/.
+// Dev server: the app with hot reload, the exported book data from public/, and saving decisions through the harness.
+// Saving runs the harness on this machine, so it is only offered to this machine (KJME_ALLOW_LAN=1 opens it to the LAN).
 import index from "./index.html";
 
 const port = Number(process.env.PORT ?? 3000);
+const HARNESS = `${import.meta.dir}/../harness`;
+const ID = /^[\w.-]+$/;
 
-const server = Bun.serve({
+const loopback = (ip: string | undefined) => !!ip && (ip === "::1" || ip.startsWith("127.") || ip === "::ffff:127.0.0.1");
+const allowed = (req: Request): boolean => process.env.KJME_ALLOW_LAN === "1" || loopback(server.requestIP(req)?.address);
+
+/** Run a harness command; the error text if it fails. */
+async function harness(args: string[]): Promise<string | null> {
+  const p = Bun.spawn(["bun", "src/cli.ts", ...args], { cwd: HARNESS, stdout: "pipe", stderr: "pipe" });
+  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+  if (code === 0) return null;
+  const lines = `${err}\n${out}`.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("at "));
+  const msg = lines.find((l) => /^error: /i.test(l))?.slice(7);
+  return msg ?? (lines.slice(-3).join("\n") || `bun src/cli.ts ${args[0]} exited with ${code}`);
+}
+
+interface ResolveBody { run: string; batch: string; answers: unknown[] }
+const valid = (b: any): b is ResolveBody => !!b && ID.test(String(b.run)) && ID.test(String(b.batch)) && Array.isArray(b.answers);
+
+/** Write the answers into the run, then re-export its book for the viewer. */
+async function resolveAndExport({ run, batch, answers }: ResolveBody): Promise<string | null> {
+  return (await harness(["resolve", "--run", run, "--batch", batch, "--answers", JSON.stringify(answers)]))
+    ?? (await harness(["export-viewer", "--run", run]));
+}
+
+/** Resolve one escalated passage with the reader's answers, then re-export its book. */
+async function resolveDecision(req: Request): Promise<Response> {
+  if (!allowed(req)) return new Response("Saving is only open to this machine.", { status: 403 });
+  const body = await req.json().catch(() => null);
+  if (!valid(body)) return new Response("Send {run, batch, answers}.", { status: 400 });
+  const err = await resolveAndExport(body);
+  return err ? new Response(err, { status: 500 }) : Response.json({ ok: true });
+}
+
+const server: Bun.Server<undefined> = Bun.serve({
   port,
   routes: {
     "/": index,
+    "/api/live": (req): Response => Response.json({ send: allowed(req) }),
+    "/api/resolve": { POST: resolveDecision },
     "/data/*": async (req) => {
       const name = decodeURIComponent(new URL(req.url).pathname.slice("/data/".length));
       if (!/^[\w.-]+\.json$/.test(name)) return new Response("Not found", { status: 404 });

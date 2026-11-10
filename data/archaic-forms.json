@@ -32,7 +32,25 @@
     "loveth": "loves", "believeth": "believes", "speaketh": "speaks", "knoweth": "knows", "seeth": "sees",
     "heareth": "hears", "sayeth": "says", "worketh": "works", "abideth": "abides", "liveth": "lives",
     "dwelleth": "dwells", "keepeth": "keeps", "receiveth": "receives", "sendeth": "sends", "seeketh": "seeks",
-    "walketh": "walks", "judgeth": "judges", "endureth": "endures", "passeth": "passes", "remaineth": "remains"
+    "walketh": "walks", "judgeth": "judges", "endureth": "endures", "passeth": "passes", "remaineth": "remains",
+    "standeth": "stands", "sitteth": "sits", "bringeth": "brings", "driveth": "drives", "grieveth": "grieves"
+  },
+  "spellings_note": "R10: old spellings of the same word, applied by code like the verb table. One token to one token only; two-word spellings ('to night') are glossary entries.",
+  "spellings": {
+    "intreat": "entreat", "intreated": "entreated", "intreating": "entreating", "intreaty": "entreaty", "intreaties": "entreaties", "stedfast": "steadfast",
+    "stedfastly": "steadfastly", "stedfastness": "steadfastness", "stablish": "establish", "stablished": "established", "stablishing": "establishing", "shew": "show",
+    "shewed": "showed", "shewing": "showing", "shewn": "shown", "shewbread": "showbread", "ancle": "ankle", "ancles": "ankles",
+    "alway": "always", "asswage": "assuage", "asswaged": "assuaged", "inclose": "enclose", "inclosed": "enclosed", "jubile": "jubilee",
+    "morter": "mortar", "plaister": "plaster", "plaistered": "plastered", "sope": "soap", "cuckow": "cuckoo", "chesnut": "chestnut",
+    "throughly": "thoroughly", "lothe": "loathe", "lothed": "loathed", "lothsome": "loathsome", "spue": "spew", "spued": "spewed",
+    "brasen": "brazen", "rereward": "rearward", "ensample": "example", "ensamples": "examples", "subtil": "subtle", "subtilty": "subtlety",
+    "subtilly": "subtly", "grisled": "grizzled", "pransing": "prancing", "strowed": "strewed", "graff": "graft", "graffed": "grafted",
+    "pourtray": "portray", "pourtrayed": "portrayed", "vail": "veil", "vails": "veils", "marishes": "marshes"
+  },
+  "articles_note": "R10: 'an' becomes 'a' before a sounded h ('an husband', 'an hundred') and before a 'you' or 'w' sound ('such an one'). It stays before a silent h.",
+  "articles": {
+    "an_to_a_before": ["one", "once", "eunuch", "eunuchs", "ewe", "ewes", "unicorn", "unicorns", "usurer", "usury", "use", "useful"],
+    "an_keeps_before_h": ["hour", "hours", "honour", "honours", "honourable", "honoured", "honest", "honestly", "honesty", "heir", "heirs", "herb", "herbs"]
   },
   "suffix_rules": [
     { "suffix": "eth", "applies": "third person singular verb", "action": "flag", "note": "Untabled -eth forms are flagged with mandatory_update null; spelling rules (doubling, -ies) are left to the agent." },

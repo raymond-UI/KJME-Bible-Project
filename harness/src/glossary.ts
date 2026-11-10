@@ -28,9 +28,10 @@ export interface GlossaryProposal { kjv_form: string; sense: string; update: str
 export interface Conflict { kjv_form: string; sense: string; existing: string; proposed: string; existing_id: string; decision_id: string }
 
 /** The glossary file a run uses: a shared one (config.glossary.path, relative to the harness) carries rulings from
- * one run to the next; without it each run keeps its own. */
-export function glossaryFile(shared: string | undefined, harness: string, perRun: string): string {
-  return shared ? resolve(harness, shared) : perRun;
+ * one run to the next; without it each run keeps its own. A mock run always keeps its own, so scripted decisions
+ * never count as uses of real entries. */
+export function glossaryFile(shared: string | undefined, harness: string, perRun: string, mock = false): string {
+  return shared && !mock ? resolve(harness, shared) : perRun;
 }
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
@@ -43,16 +44,24 @@ export class Glossary {
 
   static open(path: string, seedPath: string, ratifyAfter: number): Glossary {
     const g = new Glossary(path, ratifyAfter);
-    if (existsSync(path)) {
-      const d = readJson(path);
-      g.version = d.glossary_version;
-      g.entries = d.entries;
-    } else {
-      const seed = readJson(seedPath);
-      g.entries = seed.entries.map((e: GlossaryEntry) => ({ ...e, uses: 0 }));
-      g.save();
-    }
+    const seed: GlossaryEntry[] = readJson(seedPath).entries.map((e: GlossaryEntry) => ({ ...e, uses: 0 }));
+    if (!existsSync(path)) { g.entries = seed; g.save(); return g; }
+    const d = readJson(path);
+    g.version = d.glossary_version;
+    g.entries = d.entries;
+    g.addSeeds(seed);
     return g;
+  }
+
+  /** Seed entries added since this glossary was made join it, so a shared glossary gets them too. Ids already here win. */
+  addSeeds(seed: GlossaryEntry[]): string[] {
+    const have = new Set(this.entries.map((e) => e.id));
+    const fresh = seed.filter((e) => !have.has(e.id));
+    if (!fresh.length) return [];
+    this.entries.push(...fresh);
+    this.version++;
+    this.save();
+    return fresh.map((e) => e.id);
   }
 
   save(): void {

@@ -1,10 +1,12 @@
 // One book under review: the text on the left, the rail of checks on the right (a bottom sheet on narrow screens).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Manifest, ViewerData } from "./types";
+import type { Answers } from "./answers";
+import { RulesContext } from "./components/Rules";
 import { buildModel, type Group, type Model, type Tier, type View } from "./model";
 import { firstOpen, keyAction, messageText, nextOpen, tally, type KeyAction, type Review } from "./review";
 import {
-  flashVerse, narrow, scrollCard, scrollDoc, typing, useChoices, useCopy, useKeydown, useNarrow, useOutsideClose, useReview,
+  flashVerse, narrow, scrollCard, scrollDoc, typing, useCopy, useDecisions, useKeydown, useNarrow, useOutsideClose, useReview,
   useScroll, useStable, useStored,
 } from "./hooks";
 import { Doc, verseDomId } from "./components/Doc";
@@ -103,6 +105,9 @@ function Overlays({ overlay, data, model, manifest, code, left, gloss, view, clo
   }
 }
 
+const NO_RULES = {};
+const openCount = (decs: Model["decs"]) => decs.filter((x) => x.d.status !== "resolved").length;
+
 /** The rail of checks: a side panel, a collapsed button, or a bottom sheet on narrow screens. */
 function Rail({ nav, model, api, railc, setRail, listRef, copied, left, doneEdits, flagged, changed, copy, children }: {
   nav: ReturnType<typeof useNav>; model: Model; api: CardApi; railc: boolean; setRail: (c: boolean) => void;
@@ -119,7 +124,7 @@ function Rail({ nav, model, api, railc, setRail, listRef, copied, left, doneEdit
       <MiniRail left={left} expand={expand} />
       <div className="sh" onClick={openSheet}>
         <CollapseButton railc={railc} collapse={() => setRail(true)} />
-        <Progress mode={mode} left={left} done={doneEdits} total={items.length} decisions={decs.length} back={() => nav.pickMode("review")} />
+        <Progress mode={mode} left={left} done={doneEdits} total={items.length} open={openCount(decs)} back={() => nav.pickMode("review")} />
         {mode === "review" ? <Steps groups={groups} tier={tier} status={api.status} pick={nav.pickTier} /> : <div className="steps" id="steps"></div>}
       </div>
       <div className="list" id="list" ref={listRef}>
@@ -128,7 +133,7 @@ function Rail({ nav, model, api, railc, setRail, listRef, copied, left, doneEdit
           : <TierList tier={tier} groups={groups} active={active} status={api.status} left={left} flagged={flagged} showDone={nav.showDone} toggleDone={() => nav.setShowDone((s) => !s)} card={card} />}
         {children}
       </div>
-      <Foot mode={mode} decisions={decs.length} flagged={flagged} changed={changed} copied={copied} copy={copy} showCalls={() => nav.pickMode("calls")} />
+      <Foot mode={mode} decisions={decs.length} open={openCount(decs)} flagged={flagged} changed={changed} copied={copied} copy={copy} showCalls={() => nav.pickMode("calls")} />
     </aside>
   );
 }
@@ -196,11 +201,20 @@ function cardHandlers(model: Model, rv: ReviewState, nav: Nav, openGloss: (q: st
   };
 }
 
-export function Viewer({ data, manifest, code, switchBook }: { data: ViewerData; manifest: Manifest; code: string; switchBook: (c: string) => void }) {
+/** The rail folds away on wide screens only. */
+const shellClass = (railc: boolean, isNarrow: boolean) => (railc && !isNarrow ? "shell railc" : "shell");
+
+/** The review message Copy sends: flags, notes, and answers to escalated passages. */
+const messageOf = (data: ViewerData, review: Review, t: ReturnType<typeof tally>, answers: Answers) =>
+  messageText({ runId: data.run.id, book: data.book, review, flagged: t.flagged, changed: t.changed, answers });
+
+export function Viewer({ data, manifest, code, switchBook, live, reload }: {
+  data: ViewerData; manifest: Manifest; code: string; switchBook: (c: string) => void; live: boolean; reload: () => Promise<void>;
+}) {
   const model = useMemo(() => buildModel(data), [data]);
   const R = data.run;
   const rv = useReview(R.id, model.ordered), { status, review } = rv;
-  const { choices, pick } = useChoices(R.id, model.decs);
+  const dec = useDecisions(R.id, reload), { answers } = dec;
   const set = useSettings(), { view, focus, mech, railc, setRail } = set;
   const nav = useNav(model, review, setRail), { active } = nav;
   const ov = useOverlays(), { overlay, close } = ov;
@@ -209,16 +223,19 @@ export function Viewer({ data, manifest, code, switchBook }: { data: ViewerData;
   useReviewKeys(overlay, close, keyCtx(model, rv, nav, act, () => setRail(!railc)));
   useOpening(act.jump, active);
 
-  const t = tally(model, review, choices);
-  const copy = () => cp.copy(messageText({ runId: R.id, book: data.book, review, flagged: t.flagged, changed: t.changed, choices }));
-  const api: CardApi = { ...act, data, model, active, status, choices, pick, ...cardHandlers(model, rv, nav, ov.openGloss) };
+  const t = tally(model, review, answers);
+  const copy = () => cp.copy(messageOf(data, review, t, answers));
+  const api: CardApi = {
+    ...act, data, model, active, status, ...dec, live, copy: cp.copy,
+    ...cardHandlers(model, rv, nav, ov.openGloss),
+  };
   const setView = (v: View) => { set.setView(v); close(); };
   const jump = act.jump;
 
   return (
-    <>
+    <RulesContext.Provider value={data.rules ?? NO_RULES}>
       <TopBar code={code} view={view} overlay={overlay} toggle={ov.toggle} />
-      <div className={`shell${railc && !isNarrow ? " railc" : ""}`}>
+      <div className={shellClass(railc, isNarrow)}>
         <div className="docwrap" id="docwrap">
           <Doc data={data} model={model} view={view} mech={mech} focus={focus} active={active} status={status} onPick={act.onPick} />
         </div>
@@ -233,6 +250,6 @@ export function Viewer({ data, manifest, code, switchBook }: { data: ViewerData;
         overlay={overlay} data={data} model={model} manifest={manifest} code={code} left={t.left} jump={jump} close={close} setOverlay={ov.setOverlay}
         switchBook={switchBook} gloss={ov.gloss} view={{ view, focus, mech, setView, setFocus: set.setFocus, setMech: set.setMech }}
       />
-    </>
+    </RulesContext.Provider>
   );
 }

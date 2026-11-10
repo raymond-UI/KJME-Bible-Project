@@ -60,6 +60,8 @@ async function attemptPost(url: string, headers: Record<string, string>, body: u
   if (res.ok) return { ok: true, json: JSON.parse(text) };
   const err: any = Object.assign(new Error(`HTTP ${res.status}: ${text.slice(0, 500)}`), { status: res.status });
   if (NO_CREDIT.test(text) && [400, 402, 403, 429].includes(res.status)) throw new UsageLimit(err.message);
+  // A rejected key fails every call the same way: stop the run at once rather than failing batch after batch.
+  if (res.status === 401) throw new StopRun(`${err.message}. Check the API key in harness/.env`);
   if (res.status !== 429 && res.status < 500) throw err;
   return { ok: false, err, retryAfterMs: retryAfter(res.headers.get("retry-after")) * 1000 };
 }
@@ -146,12 +148,13 @@ export class AnthropicGateway implements Gateway {
       ...(effort && !this.dropEffort ? { output_config: { effort: String(effort) } } : {}),
     };
   }
-  /** On a 400 naming an optional field, stop sending it. True when the call should be retried without it. */
-  private refused(e: any): boolean {
+  /** On a 400 naming an optional field this request sent, stop sending it. True when the call should be retried
+   * without it. Judged by the request, not the flag: parallel calls all send the field before the first refusal lands. */
+  private refused(e: any, body: any): boolean {
     if (e?.status !== 400) return false;
     const m = String(e.message);
-    if (/temperature/i.test(m) && !this.dropTemperature) return (this.dropTemperature = true);
-    if (/effort|output_config/i.test(m) && !this.dropEffort) return (this.dropEffort = true);
+    if (/temperature/i.test(m) && "temperature" in body) return (this.dropTemperature = true);
+    if (/effort|output_config/i.test(m) && "output_config" in body) return (this.dropEffort = true);
     return false;
   }
   async call(req: CallRequest): Promise<CallResult> {
@@ -172,7 +175,7 @@ export class AnthropicGateway implements Gateway {
         r = await postJson(`${this.cfg.base_url ?? "https://api.anthropic.com/v1"}/messages`,
           { "x-api-key": key, "anthropic-version": "2023-06-01", ...(this.cfg.bearer ? { authorization: `Bearer ${key}` } : {}), ...(this.cfg.headers ?? {}), ...(req.session && this.cfg.session_header ? { [this.cfg.session_header]: req.session } : {}) }, body);
       } catch (e: any) {
-        if (this.refused(e)) { turn--; continue; }
+        if (this.refused(e, body)) { turn--; continue; }
         throw e;
       }
       out.turns++;

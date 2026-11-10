@@ -43,6 +43,9 @@ Steps:
 - For table-covered forms, record `mandatory_update`.
 - Build `mechanical`, the verse with only `mandatory_update` replacements applied, plus its `pronoun_marks`.
 - Flag any untabled `-est` or `-eth` form near "thou" or a third-person subject as `verb_form` with `mandatory_update: null`. An agent resolves it.
+- Old spellings of the same word come from the spelling table and are applied like the verb table (`spelling`, R10). "an" becomes "a" before a sounded h.
+- Flag each subject pronoun ("ye", "thou") that follows its full verb as `word_order` with `mandatory_update: null` and a `note` saying whether it is a question, a command or a wish. The word-for-word swap leaves "call you me"; an agent reorders it (R5), and C12 fails the draft order.
+- Flag each "be" + motion participle used as a perfect ("is gone out", "were come"; after "there", the subject may come between) as `perfect`. An agent uses "have" (R5), and C13 fails any left.
 
 ### 2. **Batch** (code)
 

@@ -11,6 +11,7 @@ import type { SourceVerse } from "./source.js";
 import type { Store } from "./store.js";
 import { existsSync } from "node:fs";
 import { provisional, type Disputed, type FinalReview } from "./hold.js";
+import { applyAnswers, type Answer } from "./answer.js";
 import { lowConfidence, normalizeTrigger, uncertainChanges, type Asked } from "./escalation.js";
 
 export const TRANSLATORS = ["translator-minimalist", "translator-clarity", "translator-cadence"];
@@ -43,7 +44,7 @@ function verseInput(v: PretaggedVerse) {
     id: v.id, kjv: v.text,
     italics: v.italics.map((s) => v.text.slice(s.start, s.end)),
     mechanical: v.mechanical.text,
-    pretag: v.pretag.map((p) => ({ text: p.text, tag: p.tag, ...(p.number ? { number: p.number } : {}), ...(p.mandatory_update !== undefined ? { mandatory_update: p.mandatory_update } : {}), ...(p.glossary_id ? { glossary_id: p.glossary_id } : {}) })),
+    pretag: v.pretag.map((p) => ({ text: p.text, tag: p.tag, ...(p.number ? { number: p.number } : {}), ...(p.mandatory_update !== undefined ? { mandatory_update: p.mandatory_update } : {}), ...(p.glossary_id ? { glossary_id: p.glossary_id } : {}), ...(p.note ? { note: p.note } : {}) })),
   };
 }
 
@@ -280,7 +281,7 @@ export async function processBatch(ctx: PipelineCtx, plan: BatchPlan, prev: { ba
   return { status: "accepted", text: finalVerses!.map((v) => v.text).join(" ") };
 }
 
-export function applyAccepted(ctx: PipelineCtx, batchId: string, decisionId: string, verses: Candidate["verses"], proposals: any[]): void {
+function applyAccepted(ctx: PipelineCtx, batchId: string, decisionId: string, verses: Candidate["verses"], proposals: any[]): void {
   const used = verses.flatMap((v) => v.changes.map((c) => c.glossary_id).filter(Boolean)) as string[];
   ctx.glossary.recordUses(used);
   const { added, conflicts } = ctx.glossary.propose(proposals, decisionId);
@@ -377,4 +378,38 @@ export function holdOpenEscalations(ctx: PipelineCtx): { batch: string; held: nu
     ctx.store.add("escalations", { ...esc, ...fields, at: now() });
     return { batch: b, held: prov.held.length, base: prov.base };
   });
+}
+
+// ---------- human resolution ----------
+
+/** The open escalation on a batch, the one a human resolves. */
+export function openEscalation(store: Store, batch: string): any {
+  const esc = latest(store.all("escalations")).filter((e) => e.batch_id === batch && e.status === "open" && e.trigger !== "glossary_conflict").pop();
+  if (!esc) throw new Error(`no open escalation for ${batch}`);
+  return esc;
+}
+
+/** A human's answers written into an escalation's provisional text and checked. Throws if a span is gone or a check fails. */
+export function answeredCandidate(ctx: PipelineCtx, esc: any, answers: Answer[], by: string): Candidate {
+  const b = esc.batch_id;
+  const prov = latest(ctx.store.all("candidates")).find((c) => c.id === esc.provisional_candidate);
+  if (!prov) throw new Error(`${b} has no provisional text: run "hold" first`);
+  const verses = storedVerses(ctx, b);
+  const kjv = new Map(verses.map((v) => [v.id, ctx.source.get(v.id)!.text]));
+  const a = applyAnswers(prov.verses, kjv, answers, by);
+  if (a.errors.length) throw new Error(a.errors.join("; "));
+  const m = materialize({ verses: a.verses }, { id: `${b}.human`, batch_id: b, author: "human", attempt: 1 }, verses, ctx.tables, ctx.glossary);
+  const hard = m.report.results.filter((r) => r.severity === "hard" && !r.passed);
+  if (hard.length) throw new Error(hard.map((r) => `${r.verse_id ?? b} ${r.check}: ${r.detail}`).join("; "));
+  m.candidate.eligible = true;
+  ctx.store.add("candidates", m.candidate); ctx.store.add("check_reports", m.report);
+  return m.candidate;
+}
+
+/** Record a human's resolution of an escalation and accept the chosen text. */
+export function acceptResolution(ctx: PipelineCtx, esc: any, cand: Candidate, by: string, note?: string, answers?: Answer[]): void {
+  const decisionId = newId("D");
+  ctx.store.add("decisions", { id: decisionId, batch_id: esc.batch_id, decided_by: by, outcome: "select", winner: cand.id, final_verses: cand.verses, rationale: note ?? `Human resolution of escalation ${esc.id}.`, confidence: 1, supersedes: esc.decision_id, at: now() });
+  ctx.store.add("escalations", { ...esc, status: "resolved", resolved_by: by, resolution: cand.id, ...(answers ? { answers } : {}), resolved_at: now() });
+  applyAccepted(ctx, esc.batch_id, decisionId, cand.verses, []);
 }

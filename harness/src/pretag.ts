@@ -2,11 +2,14 @@
 import { tokenize, matchCase, replaceTokens, type Token } from "./text.js";
 import type { Glossary } from "./glossary.js";
 import type { SourceVerse, Span } from "./source.js";
+import { bePerfects, inversions, ORDER_NOTE, PERFECT_NOTE, type InversionKind } from "./order.js";
 
 export interface PretagItem {
   i: number; start: number; end: number; text: string;
-  tag: "pronoun" | "verb_form" | "locked" | "escalate_only" | "glossary";
+  tag: "pronoun" | "verb_form" | "spelling" | "word_order" | "perfect" | "locked" | "escalate_only" | "glossary";
   number?: "sg" | "pl" | null; mark?: boolean; mandatory_update?: string | null; glossary_id?: string | null;
+  /** word_order: whether the inversion is a question or a command, and what to do with it. */
+  order?: InversionKind; note?: string;
 }
 export interface PronounMark { start: number; end: number; number: "sg" | "pl" }
 export interface PretaggedVerse extends SourceVerse {
@@ -22,6 +25,9 @@ export interface Tables {
   verbs_second_singular: Record<string, string>;
   verbs_third_singular: Record<string, string>;
   suffix_stoplist: string[];
+  /** R10: old spellings of the same word, one token each. */
+  spellings?: Record<string, string>;
+  articles?: { an_to_a_before: string[]; an_keeps_before_h: string[] };
 }
 export interface Locked {
   locked: { term: string; forms?: string[] }[];
@@ -36,6 +42,16 @@ function phraseHits(tokens: Token[], phrase: string): [number, number][] {
   for (let i = 0; i + p.length <= tokens.length; i++)
     if (p.every((w, k) => tokens[i + k].norm === w)) out.push([i, i + p.length]);
   return out;
+}
+
+/** R10: the modern spelling of the same word, from the table, and "a" for "an" before a sounded h ("an husband"). */
+export function spellingOf(tokens: Token[], i: number, tables: Pick<Tables, "spellings" | "articles">): string | null {
+  const t = tokens[i]!, a = tables.articles, next = tokens[i + 1];
+  const s = tables.spellings?.[t.norm];
+  if (s) return s;
+  if (t.norm !== "an" || !a || !next?.word) return null;
+  const sounded = next.norm.startsWith("h") && !a.an_keeps_before_h.includes(next.norm);
+  return sounded || a.an_to_a_before.includes(next.norm) ? "a" : null;
 }
 
 export function pretagVerse(v: SourceVerse, tables: Tables, locked: Locked, glossary: Glossary): PretaggedVerse {
@@ -61,6 +77,13 @@ export function pretagVerse(v: SourceVerse, tables: Tables, locked: Locked, glos
       if (p.update.toLowerCase() !== t.norm) repl.set(i, matchCase(t.text, p.update));
       return;
     }
+    // Old spellings of the same word
+    const sp = spellingOf(tokens, i, tables);
+    if (sp) {
+      pretag.push({ i, start: t.start, end: t.end, text: t.text, tag: "spelling", number: null, mandatory_update: sp });
+      repl.set(i, matchCase(t.text, sp));
+      return;
+    }
     // Verb forms from tables
     const vf = tables.verbs_second_singular[t.norm] ?? tables.verbs_third_singular[t.norm];
     if (vf) {
@@ -75,6 +98,15 @@ export function pretagVerse(v: SourceVerse, tables: Tables, locked: Locked, glos
         pretag.push({ i, start: t.start, end: t.end, text: t.text, tag: "verb_form", number: null, mandatory_update: null });
     }
   });
+
+  // Subject pronouns after their verb ("call ye me"): the swap alone leaves "call you me", so the translators reorder.
+  for (const x of inversions(tokens))
+    pretag.push({ i: x.verb, start: tokens[x.verb].start, end: tokens[x.pronoun].end, text: v.text.slice(tokens[x.verb].start, tokens[x.pronoun].end),
+      tag: "word_order", mandatory_update: null, order: x.kind, note: ORDER_NOTE[x.kind] });
+  // Perfects formed with "be" ("is gone out"): the translators use "have".
+  for (const x of bePerfects(tokens))
+    pretag.push({ i: x.be, start: tokens[x.be].start, end: tokens[x.participle].end, text: v.text.slice(tokens[x.be].start, tokens[x.participle].end),
+      tag: "perfect", mandatory_update: null, note: PERFECT_NOTE });
 
   for (const l of locked.locked) for (const f of [l.term, ...(l.forms ?? [])])
     for (const [a, b] of phraseHits(tokens, f)) {

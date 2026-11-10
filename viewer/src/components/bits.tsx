@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import type { Batch, Run, Verse } from "../types";
 import { cleanReason, who } from "../model";
+import { Prose } from "./Rules";
 
 /** old → new, as in the design's card titles. */
 export const Diff = ({ a, b }: { a: string; b: string }) => (
@@ -19,13 +20,13 @@ export const Snippet = ({ v, cid }: { v: Verse; cid: string }) => (
 );
 
 export const Reason = ({ text }: { text: string }) => (
-  <>{cleanReason(text).map((p, i) => (p.gid ? <span key={i} className="gid">{p.text}</span> : p.text))}</>
+  <>{cleanReason(text).map((p, i) => (p.gid ? <span key={i} className="gid">{p.text}</span> : <Prose key={i} text={p.text} />))}</>
 );
 
 export function HowDecided({ b }: { b: Batch | undefined }): ReactNode {
   const d = b?.decision;
   if (!d) return null;
-  if (d.decided_by && d.decided_by !== "coordinator") return <span className="tag call">Your call</span>;
+  if (d.decided_by && d.decided_by !== "coordinator") return <span>Decided by {d.decided_by === "human" ? "you" : d.decided_by}</span>;
   const conf = d.confidence != null ? ` · ${Math.round(d.confidence * 100)}% sure` : "";
   return d.outcome === "select" ? <span>From the {who(d.winner_author)} translation{conf}</span> : <span>Combined from several translations{conf}</span>;
 }

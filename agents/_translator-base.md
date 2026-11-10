@@ -33,12 +33,20 @@ One `candidate` (`schemas/candidate.schema.json`). JSON only. No prose outside i
 ## Procedure
 
 1. Read the chapter context and the previous accepted batches before touching the batch.
-2. **Start from `mechanical` for each verse.** Pronouns and table-covered verb forms are already updated, and their number is already marked. Do not re-decide them.
-3. Resolve every pretag with `mandatory_update: null`, using R2.
+2. **Start from `mechanical` for each verse.** Pronouns, table-covered verb forms and old spellings are already updated, and pronoun number is already marked. Do not re-decide the words.
+   - The swap is word for word, so it can leave the grammar around a pronoun broken. Fixing that grammar is your job (R5).
+3. Resolve every pretag with `mandatory_update: null`:
+   - `verb_form`: the modern form, using R2.
+   - `word_order`: a subject pronoun after its verb ("call ye me", "remember ye the words"). Its `note` says whether it is a question or a command. Reorder it per R5. The draft's "call you me" fails C12.
+   - `perfect`: "be" with a verb of motion as a perfect ("is gone out", "were come", "there are certain men crept in"). Use "have" and keep the tense ("has gone out", "had come", "certain men have crept in"). Log it as `verb_form`. Leaving it fails C13.
+     - Question: do-support, keeping the pronoun and the tense. "why do you call me".
+     - Command: drop the pronoun, or put it first when set off. "remember the words". The number mark moves to the verb.
+     - Log it as a `syntax` change covering the verb and the pronoun.
 4. For every remaining word, apply R3 to R6 in this order:
    - Is there a glossary entry in this sense? Follow it. `KEEP` means keep.
      - Entries that share a `kjv_form` are **different senses of one word** (`let` = allow, `let` = hinder). Pick the one whose `applies_when` fits this verse, and not its `not_when`. If a verse is in an entry's `examples`, that entry is the sense. If none fits, treat the word as having no entry and say so in `reason`.
    - Is it a shifted-meaning word (R4)? It must change.
+   - Is it old grammar a modern reader misreads (R5 "Always fix": agentive "of", neuter "his", "should" for "would", "which" for a person, indicative "be", "were come")? It must change. Its glossary senses say when.
    - Is it archaic (R3), with archaic syntax (R5) that blocks understanding? Change it per your persona's threshold.
    - Otherwise, keep it.
 5. Log every change against the **KJV** text, not the mechanical draft:
