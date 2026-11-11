@@ -134,3 +134,14 @@ Replaying the current Ruth 1 and Jude text flags exactly the judge's three be-pe
 - **Old past forms in the table.** Ten second-person entries (swarest→sware, brakest→brake and eight more) give the old strong past forms. They are listed in RULINGS.md section 2a and are changed with the rulings on those forms.
 - **Translator doubts.** The rule that sends an accepted text keeping a doubted word to a person is now a tested helper, `acceptedEscalation`. Its effect on the escalation rate needs a real run.
 - **Sheet counts.** Holy Ghost is in 16 books. "Ghost" outside "Holy Ghost" occurs 19 times, by a count against the KJV source; the reviewer counted 20.
+
+## 2026-11-11 · Audit step 4: rulings (RULINGS.md)
+
+- **Raymond ruled every item.** All as recommended, except that 1TI.5.12 joins the "judgment" verses for damnation. The sheet records each ruling.
+- **Where the rulings live.** They are glossary entries ratified by Raymond in `data/glossary.seed.json`, committed so a fresh shared glossary starts with them. The shared glossary (`runs/main-glossary.json`, not in git) got the same changes; its earlier copy is `runs/rulings-sheet/main-glossary.before.json`. A verse ruling (Ruth 1:6, Jude 6, 11, 16, the four damnation verses) lists its verses and pins them in `examples`, so C6 fails a candidate that does not follow it.
+- **Past forms are code.** spake, sware, brake, builded, digged, gat, drave and holpen are a new `verbs_past` table, applied like the verb tables (R2). "bare" and "begat" are glossary entries because they need a sense or a word choice.
+- **Sense pairs.** Words ruled by sense (bare, mine, save, sore, abode, lust) have a changed sense and a KEEP sense, so C6 does not warn on the uses that stay.
+- **hell** is locked. charity, Holy Ghost and damnation stay escalate-only. A change that follows the ruling passes C5; in the other damnation verses a change still goes to a person.
+- **Interactive sheet.** The rulings were given in a local page (`runs/rulings-sheet`, not in git) that saves each answer to the browser and to `answers.json`.
+- **Templates.** Option A: Claude drafts the 60 sense templates, and Raymond reviews each before import. A1-2b stays a gate until then.
+

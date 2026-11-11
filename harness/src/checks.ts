@@ -113,7 +113,8 @@ export function materialize(
   const fail = (check: string, verse_id: string | null, detail: string) => results.push({ check, severity: "hard", passed: false, verse_id, detail });
   const warn = (check: string, verse_id: string | null, detail: string) => results.push({ check, severity: "warning", passed: false, verse_id, detail });
   const archaic = new Set([...tables.pronouns.filter((p) => p.update !== p.kjv).map((p) => p.kjv),
-    ...Object.keys(tables.verbs_second_singular), ...Object.keys(tables.verbs_third_singular), ...Object.keys(tables.spellings ?? {})]);
+    ...Object.keys(tables.verbs_second_singular), ...Object.keys(tables.verbs_third_singular),
+    ...Object.keys(tables.verbs_past ?? {}), ...Object.keys(tables.spellings ?? {})]);
 
   // C1: verse ids present and in order
   const ids = verses.map((v) => v.id), got = (raw.verses ?? []).map((v) => v.id);

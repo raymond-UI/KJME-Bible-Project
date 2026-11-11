@@ -124,3 +124,22 @@ test("glossary-review opens only a shared glossary, and says when a ruling is sc
   expect(reviewLine(e)).toBe("g-charity-love: charity -> love ratified");
   expect(reviewLine({ ...e, verses: ["JUD.1.12"] })).toBe("g-charity-love: charity -> love ratified (only JUD.1.12)");
 });
+
+test("the step 4 rulings in the seed are well formed and reach translators", () => {
+  const seed: GlossaryEntry[] = JSON.parse(readFileSync(join(import.meta.dir, "..", "..", "data", "glossary.seed.json"), "utf8")).entries;
+  const ruled = seed.filter((x) => x.ratified_by === "Raymond");
+  expect(ruled.length).toBeGreaterThan(80);
+  expect(new Set(seed.map((x) => x.id)).size).toBe(seed.length);
+  for (const x of ruled) {
+    expect(x.status).toBe("ratified");
+    expect(x.applies_when?.trim()).toBeTruthy();
+    for (const v of x.verses ?? []) expect(x.examples).toContain(v);
+  }
+  const g = Glossary.open(join(mkdtempSync(join(tmpdir(), "kjme-")), "g.json"), join(import.meta.dir, "..", "..", "data", "glossary.seed.json"), 3, false);
+  const ids = (id: string, text: string) => g.relevant([{ id, text }]).map((x) => x.id);
+  // Damnation is ruled for four verses only; the model's "cared for" stays rejected and unseen.
+  expect(ids("ROM.13.2", "shall receive to themselves damnation")).toContain("g-damnation-judgment");
+  expect(ids("MRK.3.29", "is in danger of eternal damnation")).not.toContain("g-damnation-judgment");
+  expect(ids("RUT.1.6", "the LORD had visited his people")).toEqual(expect.arrayContaining(["g-visited-keep-rut-1-6"]));
+  expect(ids("RUT.1.6", "the LORD had visited his people")).not.toContain("g-visited-cared-for");
+});

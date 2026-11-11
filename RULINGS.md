@@ -1,5 +1,7 @@
 # Step 4 rulings sheet
 
+**Ruled by Raymond on 2026-11-11.** Every item was answered in the interactive sheet; all follow the recommendation except the damnation verses, where 1TI.5.12 was added. The rulings are entered as ratified glossary entries in `data/glossary.seed.json` (`ratified_by: "Raymond"`), the past forms in `data/archaic-forms.json` (`verbs_past`), and "hell" in `data/locked-terms.json`.
+
 Rulings for audit step 4 (`AUDIT-FIXES.md`). Every item is a gate: no paid run until each one is ruled. Claude prepared the counts, samples and recommendations. **The rulings are Raymond's.** Write yours in the **Ruling** column ("as recommended" is fine), and Claude makes the matching glossary, table and prompt changes.
 
 **How a ruling applies.** A ruling in this sheet applies to the whole edition unless you list verses with it. An answer you give on one escalated verse covers only that verse (it can be widened later with `glossary-review --edition`). Entries a model wrote reach no translator until you approve them: section 6 lists all 16. The harness enters your rulings with `bun src/cli.ts glossary-review --approve <ids> --by Raymond --config main.config.json` (or `--reject`).
@@ -19,7 +21,7 @@ Counts are whole-word, case-insensitive matches in the KJV source the harness us
 
 **Recommendation: "to".** It is the most common archaism in the text, and modern English uses "to" in every one of these places. Agents may use "for" where "to" misreads; that would be a second sense entry (`g-unto-for`), applied case by case. Either ruling needs one edit: ratify `g-unto-to` and drop "unto" from the minimalist's keep list, or mark `g-unto-to` rejected and add a KEEP entry.
 
-**Ruling:**
+**Ruling:** "to", as recommended. `g-unto-to` is ratified, and the minimalist prompt no longer lists "unto" as a word to keep.
 
 ## 2. Common words with no ruling (A2-C6)
 
@@ -33,14 +35,14 @@ A form, not a word choice: one form to one form, applied by code like `hath` →
 
 | Word | Uses | Sample | Recommendation | Ruling |
 |---|---|---|---|---|
-| spake | 587 (40) | "And God spake all these words" | spoke | |
-| sware | 78 (20) | "the oath which I sware unto Abraham" | swore | |
-| brake | 73 (19) | "Jeremiah's neck, and brake it" | broke | |
-| builded | 50 (20) | "he builded an altar" | built | |
-| digged | 37 (15) | "the well which they had digged" | dug | |
-| gat | 20 (10) | "gat him up into the mount" | got (the reflexive idiom stays, R5) | |
-| drave | 13 (8) | "he drave out the inhabitants" | drove | |
-| holpen | 4 (4) | "they shall be holpen" | helped | |
+| spake | 587 (40) | "And God spake all these words" | spoke |  as recommended |
+| sware | 78 (20) | "the oath which I sware unto Abraham" | swore |  as recommended |
+| brake | 73 (19) | "Jeremiah's neck, and brake it" | broke |  as recommended |
+| builded | 50 (20) | "he builded an altar" | built |  as recommended |
+| digged | 37 (15) | "the well which they had digged" | dug |  as recommended |
+| gat | 20 (10) | "gat him up into the mount" | got (the reflexive idiom stays, R5) |  as recommended |
+| drave | 13 (8) | "he drave out the inhabitants" | drove |  as recommended |
+| holpen | 4 (4) | "they shall be holpen" | helped |  as recommended |
 
 Ten entries already in the second-person table give the old forms: swarest → sware, brakest → brake, buildedst → builded, diggedst → digged, abodest → abode, hearkenedst → hearkened, smotest → smote, slewest → slew, rentest → rent, girdedst → girded. Whatever you rule for these words also changes those (swarest → swore, and so on). The last five follow your rulings in 2b and 2e.
 
@@ -48,8 +50,8 @@ Ten entries already in the second-person table give the old forms: swarest → s
 
 | Word | Recommendation | Ruling |
 |---|---|---|
-| bare | verb → bore; adjective KEEP | |
-| begat | fathered | |
+| bare | verb → bore; adjective KEEP |  as recommended |
+| begat | fathered |  as recommended |
 
 ### 2b. Still current English: keep
 
@@ -57,22 +59,22 @@ Each of these is in modern dictionaries with the KJV meaning. "smote" and "slew"
 
 | Word | Uses | Sample | Recommendation | Ruling |
 |---|---|---|---|---|
-| thus | 737 (41) | "Thus the heavens and the earth were finished" | KEEP | |
-| lest | 240 (40) | "lest he put forth his hand" | KEEP | |
-| smote / smite | 229 (27) / 125 (28) | "Moses … smote the rock" | KEEP | |
-| slew / slay / slain | 196 / 117 / 183 | "Cain … slew him" | KEEP | |
-| lo | 165 (34) | "lo, I am with you alway" | KEEP (as `g-behold-keep`) | |
-| whosoever | 183 (33) | "whosoever believeth in him" | KEEP | |
-| loins | 63 (23) | "gird up thy loins" | KEEP | |
-| exceeding / exceedingly | 59 / 39 | "exceeding glad" | KEEP | |
-| sojourn | 33 (14) | "to sojourn in the land" | KEEP | |
-| henceforth | 33 (21) | "henceforth we should not serve sin" | KEEP | |
-| girded | 33 (16) | "girded him with the girdle" | KEEP | |
-| begotten | 24 (17) | "only begotten Son" | KEEP | |
-| asunder | 21 (13) | "let not man put asunder" | KEEP | |
-| hitherto, heretofore, forthwith, whilst, yonder | 19, 8, 10, 10, 7 | | KEEP | |
-| nigh | 100 (26) | "the kingdom of God is nigh" | KEEP (alternative: near) | |
-| yea | 340 (52) | ≈324 are "yea," meaning *indeed* or *even*; the rest answer *yes* | KEEP, as `g-nay-keep` does for "nay" ("Yea, yea; Nay, nay") | |
+| thus | 737 (41) | "Thus the heavens and the earth were finished" | KEEP |  as recommended |
+| lest | 240 (40) | "lest he put forth his hand" | KEEP |  as recommended |
+| smote / smite | 229 (27) / 125 (28) | "Moses … smote the rock" | KEEP |  as recommended |
+| slew / slay / slain | 196 / 117 / 183 | "Cain … slew him" | KEEP |  as recommended |
+| lo | 165 (34) | "lo, I am with you alway" | KEEP (as `g-behold-keep`) |  as recommended |
+| whosoever | 183 (33) | "whosoever believeth in him" | KEEP |  as recommended |
+| loins | 63 (23) | "gird up thy loins" | KEEP |  as recommended |
+| exceeding / exceedingly | 59 / 39 | "exceeding glad" | KEEP |  as recommended |
+| sojourn | 33 (14) | "to sojourn in the land" | KEEP |  as recommended |
+| henceforth | 33 (21) | "henceforth we should not serve sin" | KEEP |  as recommended |
+| girded | 33 (16) | "girded him with the girdle" | KEEP |  as recommended |
+| begotten | 24 (17) | "only begotten Son" | KEEP |  as recommended |
+| asunder | 21 (13) | "let not man put asunder" | KEEP |  as recommended |
+| hitherto, heretofore, forthwith, whilst, yonder | 19, 8, 10, 10, 7 | | KEEP |  as recommended |
+| nigh | 100 (26) | "the kingdom of God is nigh" | KEEP (alternative: near) |  as recommended |
+| yea | 340 (52) | ≈324 are "yea," meaning *indeed* or *even*; the rest answer *yes* | KEEP, as `g-nay-keep` does for "nay" ("Yea, yea; Nay, nay") |  as recommended |
 
 ### 2c. "there-" and "where-" words
 
@@ -89,18 +91,18 @@ Readers understand them as stiff, formal English. Replacing the biggest one forc
 
 **Recommendation: KEEP all of them, as one ruling.** The alternative is to let agents use "of it", "its" or "in which" case by case. That gives about 1,700 small edits, with the reordering R5 avoids.
 
-**Ruling:**
+**Ruling:** KEEP all of them, as recommended (one entry, `g-thereof-keep`, with the other eleven as its forms).
 
 ### 2d. Place words
 
 | Word | Uses | Sample | Recommendation | Ruling |
 |---|---|---|---|---|
-| thence | 145 (26) | "from thence it was parted" | from there ("from thence" → "from there") | |
-| thither | 95 (24) | "go thither" | there | |
-| whence | 72 (25) | "whence comest thou?" | from where ("from whence" → "from where") | |
-| hither | 67 (23) | "come hither" | here | |
-| hence | 30 (16) | "depart hence" | from here (KJV "hence" is nearly always about place) | |
-| whithersoever | 29 (16) | "whithersoever thou goest" | wherever | |
+| thence | 145 (26) | "from thence it was parted" | from there ("from thence" → "from there") |  as recommended |
+| thither | 95 (24) | "go thither" | there |  as recommended |
+| whence | 72 (25) | "whence comest thou?" | from where ("from whence" → "from where") |  as recommended |
+| hither | 67 (23) | "come hither" | here |  as recommended |
+| hence | 30 (16) | "depart hence" | from here (KJV "hence" is nearly always about place) |  as recommended |
+| whithersoever | 29 (16) | "whithersoever thou goest" | wherever |  as recommended |
 
 Readers often mix these up. The glossary already has `g-whither-where` (provisional), so these would make the set consistent.
 
@@ -108,32 +110,32 @@ Readers often mix these up. The glossary already has `g-whither-where` (provisio
 
 | Word | Uses | Sample | Recommendation | Ruling |
 |---|---|---|---|---|
-| mine | 650 (48) | "mine eyes", "mine own" (≈591 before a vowel or h) | → "my" before a word, as "an" → "a"; standalone "mine" (≈59, "it is mine") KEEP. Glossary sense entry, not a table rule: "is mine; and" must not change. | |
-| save | 233 (40) | "save only" = except (≈89 or more) | sense split: *except* → "except"; *rescue* KEEP. Shifted, so R4 applies. | |
-| hearken / hearkened | 153 / 81 | "hearken unto my voice" | listen / listened ("hearken unto" → "listen to") | |
-| sore | 98 (30) | "sore afraid" (≈33 as an adverb) | adverb → "greatly"; noun KEEP | |
-| rent | 66 (21) | "rent his clothes" (≈39 as *tore*) | tore / torn (shifted: modern "rent" is payment, R4) | |
-| abode | 69 (19) | "abode there three days" | verb (past of *abide*) → stayed; noun KEEP | |
-| howbeit | 64 (21) | "Howbeit when he, the Spirit of truth" | but / however | |
-| raiment | 57 (25) | "his raiment was white" | clothing | |
-| whoso | 54 (15) | "whoso findeth me" | whoever | |
-| wroth | 49 (17) | "Cain was very wroth" | angry | |
-| straightway | 42 (9) | "straightway the fountain of her blood" | immediately | |
-| nought | 36 (17) | "come to nought", "set at nought" | nothing (idioms: "set at nought" → "despised") | |
-| tarried | 32 (13) | | add to the forms of `g-tarry-keep` (KEEP) | |
-| kine | 24 (5) | "seven well favoured kine" | cows | |
-| victuals | 17 (11) | | food | |
-| twain | 17 (8) | "they twain shall be one flesh" | two | |
-| privily | 15 (8) | "privily called the wise men" | secretly | |
-| oft | 13 (10) | | often | |
-| afore / aforetime | 7 / 7 | | before / formerly | |
-| haply, naught, fain, anon | 6, 3, 2, 2 | | perhaps, nothing, gladly, at once | |
+| mine | 650 (48) | "mine eyes", "mine own" (≈591 before a vowel or h) | → "my" before a word, as "an" → "a"; standalone "mine" (≈59, "it is mine") KEEP. Glossary sense entry, not a table rule: "is mine; and" must not change. |  as recommended |
+| save | 233 (40) | "save only" = except (≈89 or more) | sense split: *except* → "except"; *rescue* KEEP. Shifted, so R4 applies. |  as recommended |
+| hearken / hearkened | 153 / 81 | "hearken unto my voice" | listen / listened ("hearken unto" → "listen to") |  as recommended |
+| sore | 98 (30) | "sore afraid" (≈33 as an adverb) | adverb → "greatly"; noun KEEP |  as recommended |
+| rent | 66 (21) | "rent his clothes" (≈39 as *tore*) | tore / torn (shifted: modern "rent" is payment, R4) |  as recommended |
+| abode | 69 (19) | "abode there three days" | verb (past of *abide*) → stayed; noun KEEP |  as recommended |
+| howbeit | 64 (21) | "Howbeit when he, the Spirit of truth" | but / however |  as recommended |
+| raiment | 57 (25) | "his raiment was white" | clothing |  as recommended |
+| whoso | 54 (15) | "whoso findeth me" | whoever |  as recommended |
+| wroth | 49 (17) | "Cain was very wroth" | angry |  as recommended |
+| straightway | 42 (9) | "straightway the fountain of her blood" | immediately |  as recommended |
+| nought | 36 (17) | "come to nought", "set at nought" | nothing (idioms: "set at nought" → "despised") |  as recommended |
+| tarried | 32 (13) | | add to the forms of `g-tarry-keep` (KEEP) |  as recommended (forms tarried, tarrying) |
+| kine | 24 (5) | "seven well favoured kine" | cows |  as recommended |
+| victuals | 17 (11) | | food |  as recommended |
+| twain | 17 (8) | "they twain shall be one flesh" | two |  as recommended |
+| privily | 15 (8) | "privily called the wise men" | secretly |  as recommended |
+| oft | 13 (10) | | often |  as recommended |
+| afore / aforetime | 7 / 7 | | before / formerly |  as recommended |
+| haply, naught, fain, anon | 6, 3, 2, 2 | | perhaps, nothing, gladly, at once |  as recommended |
 
 **Related, also unruled:** outside "Holy Ghost", "ghost" means *spirit*, 19 times, all for a death: "gave up the ghost" (10), "yielded up" (3), "give", "given" and "giveth up" (5), "the giving up of the ghost" (JOB.11.20). Three are the death of Jesus (MAT.27.50, LUK.23.46, JHN.19.30). Recommendation: "the ghost" → "his spirit" or "the spirit" as the clause needs ("gave up his spirit"). That is one word for one, and it matches "Holy Spirit". "Breathed his last" would lose the word "spirit" in those three verses.
 
 | Word | Ruling |
 |---|---|
-| gave up the ghost | |
+| gave up the ghost |  as recommended |
 
 ## 3. Escalate-only words (A2-C7b)
 
@@ -141,14 +143,14 @@ Readers often mix these up. The glossary already has `g-whither-where` (provisio
 
 | Term | Uses | Samples | Recommendation | Ruling |
 |---|---|---|---|---|
-| charity | 28 (12) | "charity edifieth" (1CO.8.1); "feasts of charity" (JUD.1.12) | → love. You already answered this for JUD.1.12 in `main-jud`. The modern word means giving to the poor, so R4 applies. Jude 12: "love feasts" or "feasts of love"; please pick one. | |
-| Holy Ghost | 90 (16) | "full of the Holy Ghost" (ACT.6.3) | → Holy Spirit. The KJV itself says "Holy Spirit" 7 times (PSA.51.11, LUK.11.13, EPH.4.30 …), so this keeps the KJV's own term. The modern "ghost" is a dead person's spirit. | |
-| hell | 54 (17) | "the lowest hell" (DEU.32.22); "death and hell were cast into the lake of fire" (REV.20.14) | KEEP everywhere, and move it to `locked`. It renders several underlying words, so any change is interpretation (R12: a lookup never justifies moving away). | |
-| damnation | 11 (8) | see the list below | KEEP by default; rule on each verse below where the modern sense (eternal punishment) misreads | |
+| charity | 28 (12) | "charity edifieth" (1CO.8.1); "feasts of charity" (JUD.1.12) | → love. You already answered this for JUD.1.12 in `main-jud`. The modern word means giving to the poor, so R4 applies. Jude 12: "love feasts" or "feasts of love"; please pick one. |  love; Jude 12 "love feasts" |
+| Holy Ghost | 90 (16) | "full of the Holy Ghost" (ACT.6.3) | → Holy Spirit. The KJV itself says "Holy Spirit" 7 times (PSA.51.11, LUK.11.13, EPH.4.30 …), so this keeps the KJV's own term. The modern "ghost" is a dead person's spirit. |  as recommended |
+| hell | 54 (17) | "the lowest hell" (DEU.32.22); "death and hell were cast into the lake of fire" (REV.20.14) | KEEP everywhere, and move it to `locked`. It renders several underlying words, so any change is interpretation (R12: a lookup never justifies moving away). |  KEEP, and locked |
+| damnation | 11 (8) | see the list below | KEEP by default; rule on each verse below where the modern sense (eternal punishment) misreads |  see the verses below |
 
 The 11 "damnation" verses: MAT.23.14, MAT.23.33, MRK.3.29, MRK.12.40, LUK.20.47, JHN.5.29, ROM.3.8, ROM.13.2, 1CO.11.29, 1TI.5.12, 2PE.2.3. The two the locked-terms note names are 1CO.11.29 ("eateth and drinketh damnation to himself") and ROM.13.2. **Recommendation:** "judgment" in 1CO.11.29, ROM.13.2 and JHN.5.29 ("resurrection of damnation" → "resurrection of judgment"); KEEP the other eight. A ruling limited to these verses stays limited: in the other eight verses a change to "damnation" still goes to a person. Please mark the verses you want changed:
 
-**Ruling (damnation verses to change):**
+**Ruling (damnation verses to change):** "judgment" in JHN.5.29, ROM.13.2, 1CO.11.29 and 1TI.5.12 (the three recommended, plus 1TI.5.12). KEEP in the other seven.
 
 ## 4. Glossary pre-pass templates (A1-2b)
 
@@ -162,7 +164,7 @@ The 11 "damnation" verses: MAT.23.14, MAT.23.33, MRK.3.29, MRK.12.40, LUK.20.47,
 | B. Raymond writes them | About 60 entries from the pages. |
 | C. Import only part now | Take the 20 most used (let, make, way, evil, cast …), and leave the rest to come up in batches. |
 
-**Ruling:**
+**Ruling:** A. Claude drafts, Raymond reviews.
 
 ## 5. Disputed edits from the judge passes
 
@@ -170,10 +172,10 @@ Three judge passes (`runs/judge-main-1` to `-3`) disputed four edits the pipelin
 
 | Verse | KJV | Accepted | Judges | Recommendation | Ruling |
 |---|---|---|---|---|---|
-| RUT.1.6 | "the LORD had visited his people in giving them bread" | "had cared for" (entry `g-visited-cared-for`, proposed, 2 uses) | All three: keep "visited". It is a single act of turning to help, it is read correctly with "in giving them bread", and it is a recurring idiom (GEN.21.1, LUK.1.68). One allowed "attended to". | KEEP "visited"; reject `g-visited-cared-for`. Its `applies_when` would also catch LUK.1.68 and LUK.7.16, and it sits close to the judgment sense ("visited and destroyed them", ISA.26.14), which `g-visited-keep` covers. | |
-| JUD.1.6 | "kept not their first estate" | "first state" | Both passes: "first position". "Estate" means rank or domain; "state" reads as *condition*. | "first position". The modern "estate" means property, so it must change (R4); the debate is only over the word. | |
-| JUD.1.11 | "perished in the gainsaying of Core" | "opposition" (one run had "contradiction") | Both: "rebellion". "The opposition of Core" can read as opposition *to* Korah. | "rebellion", as a JUD.1.11 ruling only. "Gainsaying" has two other senses: "without gainsaying" (ACT.10.29, *without objection*) and "a disobedient and gainsaying people" (ROM.10.21, *contrary*). Those need their own entries. | |
-| JUD.1.16 | "great swelling words" | "great boastful words" (entry `g-swelling-boastful`, proposed) | Both: keep. Still understood as inflated talk; "boastful" narrows it; it breaks the match with 2PE.2.18. | KEEP "swelling"; reject `g-swelling-boastful`. | |
+| RUT.1.6 | "the LORD had visited his people in giving them bread" | "had cared for" (entry `g-visited-cared-for`, proposed, 2 uses) | All three: keep "visited". It is a single act of turning to help, it is read correctly with "in giving them bread", and it is a recurring idiom (GEN.21.1, LUK.1.68). One allowed "attended to". | KEEP "visited"; reject `g-visited-cared-for`. Its `applies_when` would also catch LUK.1.68 and LUK.7.16, and it sits close to the judgment sense ("visited and destroyed them", ISA.26.14), which `g-visited-keep` covers. |  KEEP "visited"; `g-visited-cared-for` rejected |
+| JUD.1.6 | "kept not their first estate" | "first state" | Both passes: "first position". "Estate" means rank or domain; "state" reads as *condition*. | "first position". The modern "estate" means property, so it must change (R4); the debate is only over the word. |  "first position" |
+| JUD.1.11 | "perished in the gainsaying of Core" | "opposition" (one run had "contradiction") | Both: "rebellion". "The opposition of Core" can read as opposition *to* Korah. | "rebellion", as a JUD.1.11 ruling only. "Gainsaying" has two other senses: "without gainsaying" (ACT.10.29, *without objection*) and "a disobedient and gainsaying people" (ROM.10.21, *contrary*). Those need their own entries. |  "rebellion", JUD.1.11 only |
+| JUD.1.16 | "great swelling words" | "great boastful words" (entry `g-swelling-boastful`, proposed) | Both: keep. Still understood as inflated talk; "boastful" narrows it; it breaks the match with 2PE.2.18. | KEEP "swelling"; reject `g-swelling-boastful`. |  KEEP "swelling"; `g-swelling-boastful` rejected |
 
 ## 6. Glossary entries a model wrote
 
@@ -181,34 +183,34 @@ The coordinator wrote these 16 entries in the Ruth and Jude runs. Each is `propo
 
 | Entry | KJV → update | Applies when | Recommendation | Ruling |
 |---|---|---|---|---|
-| `g-left-of-left-without` | left of → left without | bereaved: "the woman was left of her two sons" (RUT.1.5) | approve | |
-| `g-dwelled-keep` | dwelled → KEEP | the past of "dwell" | approve | |
-| `g-visited-cared-for` | visited → cared for | God acting in mercy (RUT.1.6) | reject (section 5) | |
-| `g-clave-clung` | clave → clung | cling or hold fast: "Ruth clave unto her"; not "clave the wood" | approve | |
-| `g-tarry-keep` | tarry → KEEP | waiting or staying | approve, adding the forms "tarried" and "tarrieth" | |
-| `g-nay-keep` | nay → KEEP | "nay" opening an answer | approve (and "yea" with it, 2b) | |
-| `g-ought-anything` | ought → anything | *aught*: "if ought but death part thee and me"; not "ye ought to" | approve; shifted, so R4 applies | |
-| `g-left-stopped` | left → stopped | "left" before an -ing verb: "she left speaking unto her" | approve, but its own example "they left off to build" (GEN.11.8) needs "stopped building", not "stopped to build" | |
-| `g-moved-stirred` | moved → stirred | a crowd or city stirred up (RUT.1.19); not "moved with compassion" | approve | |
-| `g-seeing-since` | seeing → since | "seeing" giving a reason: "seeing the LORD hath testified against me" | approve | |
-| `g-call-me-not-keep` | call me not → KEEP | a negative command with "not" after the object | approve (R5: it reads correctly) | |
-| `g-convince-convict` | convince → convict | proving guilty (JUD.1.15) | approve; shifted, R4 | |
-| `g-lust-desires` | lust, lusts → desires | desire of any kind; not where the text means sexual desire | approve with care: a meaning judgement on 43 verses, from the scorer's lone objection in Jude (the auditor did not share it). It has no KEEP sense, so add one for sexual desire if approved, or C6 warns on those verses | |
-| `g-make-a-difference-between-make-a-distinction` | make a difference → make a distinction | distinguishing between people or things (JUD.1.22); not "having an effect" | approve | |
-| `g-swelling-boastful` | swelling → boastful | "swelling words" (JUD.1.16) | reject (section 5) | |
-| `g-saviour-keep` | Saviour → KEEP | the title of God or Christ | approve | |
+| `g-left-of-left-without` | left of → left without | bereaved: "the woman was left of her two sons" (RUT.1.5) | approve |  as recommended |
+| `g-dwelled-keep` | dwelled → KEEP | the past of "dwell" | approve |  as recommended |
+| `g-visited-cared-for` | visited → cared for | God acting in mercy (RUT.1.6) | reject (section 5) |  reject |
+| `g-clave-clung` | clave → clung | cling or hold fast: "Ruth clave unto her"; not "clave the wood" | approve |  as recommended |
+| `g-tarry-keep` | tarry → KEEP | waiting or staying | approve, adding the forms "tarried" and "tarrieth" |  approve (forms tarried, tarrying) |
+| `g-nay-keep` | nay → KEEP | "nay" opening an answer | approve (and "yea" with it, 2b) |  as recommended |
+| `g-ought-anything` | ought → anything | *aught*: "if ought but death part thee and me"; not "ye ought to" | approve; shifted, so R4 applies |  as recommended |
+| `g-left-stopped` | left → stopped | "left" before an -ing verb: "she left speaking unto her" | approve, but its own example "they left off to build" (GEN.11.8) needs "stopped building", not "stopped to build" |  as recommended |
+| `g-moved-stirred` | moved → stirred | a crowd or city stirred up (RUT.1.19); not "moved with compassion" | approve |  as recommended |
+| `g-seeing-since` | seeing → since | "seeing" giving a reason: "seeing the LORD hath testified against me" | approve |  as recommended |
+| `g-call-me-not-keep` | call me not → KEEP | a negative command with "not" after the object | approve (R5: it reads correctly) |  as recommended |
+| `g-convince-convict` | convince → convict | proving guilty (JUD.1.15) | approve; shifted, R4 |  as recommended |
+| `g-lust-desires` | lust, lusts → desires | desire of any kind; not where the text means sexual desire | approve with care: a meaning judgement on 43 verses, from the scorer's lone objection in Jude (the auditor did not share it). It has no KEEP sense, so add one for sexual desire if approved, or C6 warns on those verses |  approve; KEEP sense for sexual desire added (`g-lust-keep`) |
+| `g-make-a-difference-between-make-a-distinction` | make a difference → make a distinction | distinguishing between people or things (JUD.1.22); not "having an effect" | approve |  as recommended |
+| `g-swelling-boastful` | swelling → boastful | "swelling words" (JUD.1.16) | reject (section 5) |  reject |
+| `g-saviour-keep` | Saviour → KEEP | the title of God or Christ | approve |  as recommended |
 
 "ought", "seeing", "moved" and "left" each also have a KEEP entry for the ordinary sense ("ye ought to", "seeing the multitudes", "moved with compassion", "was left"), made in the pre-pass and visible to agents. C6 counts them as senses of the same word, so approving the changed sense does not warn on ordinary uses. Only "lust" lacks one.
 
-**Ruling (approve all as recommended, or list exceptions):**
+**Ruling (approve all as recommended, or list exceptions):** all as recommended.
 
 ## After the rulings
 
-Claude then:
+Done on 2026-11-11, except item 5:
 
-1. Ratifies or rejects the glossary entries named above with `glossary-review`, and adds the new ones with `applies_when`, all as ratified by Raymond. Any answer widened to the whole edition with `--edition` gets a real `applies_when` in place of "the sense ruled for <verse>", so translators elsewhere know when it applies.
-2. Adds the 2a past forms to `data/archaic-forms.json`, updates the ten second-person entries that give old forms, and adds tests.
-3. Brings `agents/translator-minimalist.md` in line with the unto ruling.
-4. Moves "hell" to `locked`, if so ruled, and records the damnation verses.
-5. Drafts the templates if you choose option A. They import only after you mark them reviewed.
-6. Marks step 4 done in `AUDIT-FIXES.md` and logs the rulings in `viewer/DECISIONS.md`.
+1. **Glossary.** In the shared glossary, `g-unto-to` and 14 model entries are ratified by Raymond, and `g-visited-cared-for` and `g-swelling-boastful` are rejected. 68 new entries are added, all ratified by Raymond and each with an `applies_when`. The four disputed edits and the damnation ruling are scoped to their verses. The same entries are in `data/glossary.seed.json`, so a fresh shared glossary starts with them. `g-tarry-keep` gains "tarried" and "tarrying"; "tarrieth" is left to the verb table ("tarries"). `g-left-stopped` notes that GEN.11.8 becomes "stopped building". `g-visited-keep` no longer points to the rejected entry.
+2. **Table.** The eight past forms are in `data/archaic-forms.json` as `verbs_past`, applied like the verb table (R2). The second-person entries now give swore, broke, built, dug, stayed, listened and tore; smotest, slewest and girdedst keep their forms. "hearkeneth" becomes "listens". Tests cover both.
+3. **Prompt.** `agents/translator-minimalist.md` no longer lists "unto" among the words to keep.
+4. **Locked words.** "hell" is locked. charity, Holy Ghost and damnation stay escalate-only: a change that follows the ruling passes C5, and any other change goes to a person.
+5. **Templates (still open).** Claude drafts the 60 templates in `runs/glossary-survey/senses`, leaving `"reviewed": false`. They import only after Raymond marks each one reviewed. Until then A1-2b remains a gate.
+6. `AUDIT-FIXES.md` and `viewer/DECISIONS.md` record the rulings.

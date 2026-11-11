@@ -147,6 +147,15 @@ test("-est verbs without thou nearby are updated from the table (R2)", () => {
   expect(v.mechanical.text).toContain("hide your face");
 });
 
+test("old past forms take the modern form, and thou forms follow the same ruling (R2)", () => {
+  const v = verse("EXO.32.19", "And Moses spake, and brake them, and gat him up");
+  expect(v.mechanical.text).toBe("And Moses spoke, and broke them, and got him up");
+  expect(v.pretag.filter((p) => p.tag === "verb_form").map((p) => p.mandatory_update)).toEqual(["spoke", "broke", "got"]);
+  expect(verse("PSA.89.3", "thou swarest unto David").mechanical.text).toBe("you swore unto David");
+  expect(verse("GEN.3.17", "Because thou hast hearkened").mechanical.text).toContain("hearkened");
+  expect(verse("JER.22.21", "thou hearkenedst not").mechanical.text).toBe("you listened not");
+});
+
 test("an untabled -eth form left unchanged is a warning (C4)", () => {
   const v = verse("TST.1.1", "He that zzzeth shall live.");
   expect(v.pretag.find((p) => p.text === "zzzeth")?.mandatory_update).toBeNull();

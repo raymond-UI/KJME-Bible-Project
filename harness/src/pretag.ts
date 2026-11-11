@@ -24,6 +24,8 @@ export interface Tables {
   pronouns: { kjv: string; number: "sg" | "pl"; update: string; when?: string; mark?: boolean }[];
   verbs_second_singular: Record<string, string>;
   verbs_third_singular: Record<string, string>;
+  /** R2: old past forms of the same verb ("spake"), ruled in step 4. */
+  verbs_past?: Record<string, string>;
   suffix_stoplist: string[];
   /** R10: old spellings of the same word, one token each. */
   spellings?: Record<string, string>;
@@ -89,7 +91,7 @@ export function pretagVerse(v: SourceVerse, tables: Tables, locked: Locked, glos
       return;
     }
     // Verb forms from tables. "the art of the apothecary", "graven by art": the noun stays.
-    const vf = isNounArt(tokens, i) ? undefined : tables.verbs_second_singular[t.norm] ?? tables.verbs_third_singular[t.norm];
+    const vf = isNounArt(tokens, i) ? undefined : tables.verbs_second_singular[t.norm] ?? tables.verbs_third_singular[t.norm] ?? tables.verbs_past?.[t.norm];
     if (vf) {
       pretag.push({ i, start: t.start, end: t.end, text: t.text, tag: "verb_form", number: null, mandatory_update: vf });
       repl.set(i, matchCase(t.text, vf));

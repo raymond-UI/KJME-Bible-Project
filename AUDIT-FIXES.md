@@ -46,15 +46,15 @@ When an item is done, set its status, add the commit, and note anything decided 
 
 ## Step 4. Rulings
 
-The sheet is `RULINGS.md`: counts, samples and a recommendation for each item, with a column for your ruling.
+The sheet is `RULINGS.md`: counts, samples, a recommendation and Raymond's ruling (2026-11-11) for each item.
 
 | ID | Gate | Item | Owner | Status |
 |---|---|---|---|---|
-| A2-C5 | gate | "unto" → "to" (8,997 uses) was approved by the glossary itself, and the minimalist prompt says keep it. Rule on it; make prompt and glossary agree. | Raymond | sheet ready; Raymond rules |
-| A2-C6 | gate | Common words with no ruling: thereof 908, thus 737, mine 650, spake 587, yea 340, lest 240, save 233, smote 229, begat 225, slew 196, and ~35 more over 30 uses. Claude prepares a sheet with counts, samples and a recommendation; strong past forms (spake, bare, sware, brake, gat, drave, builded, digged) can go in the table. | Raymond (sheet: code) | sheet ready; Raymond rules |
-| A2-C7b | gate | Rule once on the escalate-only words: charity, Holy Ghost, hell, damnation. | Raymond | sheet ready; Raymond rules |
-| A1-2b | gate | Glossary pre-pass: review the 60 sense templates in `runs/glossary-survey/senses` and import them. | Raymond | sheet ready; Raymond rules |
-| — | | Disputed edits from the judge passes: "visited" → "cared for", "first estate" → "first state", "gainsaying" → "opposition", "swelling" → "boastful". | Raymond | sheet ready; Raymond rules |
+| A2-C5 | gate | "unto" → "to" (8,997 uses) was approved by the glossary itself, and the minimalist prompt says keep it. Rule on it; make prompt and glossary agree. | Raymond | done: "to"; glossary ratified, prompt fixed |
+| A2-C6 | gate | Common words with no ruling: thereof 908, thus 737, mine 650, spake 587, yea 340, lest 240, save 233, smote 229, begat 225, slew 196, and ~35 more over 30 uses. Claude prepares a sheet with counts, samples and a recommendation; strong past forms (spake, bare, sware, brake, gat, drave, builded, digged) can go in the table. | Raymond (sheet: code) | done: ruled as recommended; past forms in the table, the rest glossary entries |
+| A2-C7b | gate | Rule once on the escalate-only words: charity, Holy Ghost, hell, damnation. | Raymond | done: love, Holy Spirit, hell locked, judgment in 4 verses |
+| A1-2b | gate | Glossary pre-pass: review the 60 sense templates in `runs/glossary-survey/senses` and import them. | Raymond | ruled: Claude drafts, Raymond reviews. Still a gate: todo until imported |
+| — | | Disputed edits from the judge passes: "visited" → "cared for", "first estate" → "first state", "gainsaying" → "opposition", "swelling" → "boastful". | Raymond | done: visited and swelling kept; position (Jude 6), rebellion (Jude 11) |
 
 ## Step 5. Runs and the CLI
 
