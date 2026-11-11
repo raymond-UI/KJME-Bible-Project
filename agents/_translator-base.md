@@ -44,7 +44,7 @@ One `candidate`, in the shape the output contract at the end gives. JSON only. N
      - Log it as a `syntax` change covering the verb and the pronoun.
    - `perfect`: "be" with a verb of motion as a perfect ("is gone out", "were come", "there are certain men crept in"). Use "have" and keep the tense ("has gone out", "had come", "certain men have crept in"). Log it as `verb_form`. Leaving it fails C13.
 4. For every remaining word, apply R3 to R6 in this order:
-   - Is there a glossary entry in this sense? Follow it. `KEEP` means keep.
+   - Is there a glossary entry in this sense? Follow it. `KEEP` means keep. An entry with `verses` applies only in those verses.
      - Entries that share a `kjv_form` are **different senses of one word** (`let` = allow, `let` = hinder). Pick the one whose `applies_when` fits this verse, and not its `not_when`. If a verse is in an entry's `examples`, that entry is the sense. If none fits, treat the word as having no entry and say so in `reason`.
    - Is it a shifted-meaning word (R4)? It must change.
    - Is it old grammar a modern reader misreads (R5 "Always fix": agentive "of", neuter "his", "should" for "would", "which" for a person, indicative "be", "were come")? It must change. Its glossary senses say when.

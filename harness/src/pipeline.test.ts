@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { AUDITOR, auditorClear, debateReasons, dedupePool, eligibleIds, otherReview, relabel, SCORER, type Review } from "./pipeline.js";
+import { acceptedEscalation, AUDITOR, auditorClear, debateReasons, dedupePool, eligibleIds, otherReview, relabel, SCORER, type Review } from "./pipeline.js";
 import type { Candidate, CheckReport } from "./checks.js";
 
 const pass = { G1: "pass", G2: "pass", G3: "pass", G4: "pass", G5: "pass" };
@@ -71,4 +71,16 @@ test("only the auditor vetoes on meaning; an unjudged candidate is not eligible 
     f(AUDITOR, { c1: {}, c2: { G5: "fail" }, c3: {}, c4: {} }),
   ];
   expect(eligibleIds(["c1", "c2", "c3", "c4", "c5"], finals)).toEqual({ eligible: ["c1", "c4"], unjudged: ["c5"] });
+});
+
+test("an accepted text that keeps a doubted word goes to a person; low confidence and uncertain changes come first (A2-W5)", () => {
+  const verses = [{ id: "RUT.1.6", text: "the LORD had visited his people", changes: [] }] as unknown as Candidate["verses"];
+  const doubt = [{ verse_id: "RUT.1.6", kjv: "visited", question: "Does 'visited' read as a social call?" }];
+  expect(acceptedEscalation({ confidence: 0.9 }, 0.7, verses, doubt)).toMatchObject({ trigger: "translator_doubt", asked: { disputed: [{ verse_id: "RUT.1.6", kjv: "visited" }] } });
+  expect(acceptedEscalation({ confidence: 0.9 }, 0.7, verses, [])).toBeNull();
+  // The word was changed, so the doubt is settled.
+  expect(acceptedEscalation({ confidence: 0.9 }, 0.7, [{ ...verses[0]!, text: "the LORD had cared for his people" }], doubt)).toBeNull();
+  expect(acceptedEscalation({ confidence: 0.5 }, 0.7, verses, doubt)!.trigger).toBe("low_confidence");
+  const unsure = [{ ...verses[0]!, changes: [{ uncertain: true, kjv: { text: "people" }, update: { text: "folk" } }] }] as unknown as Candidate["verses"];
+  expect(acceptedEscalation({ confidence: 0.9 }, 0.7, unsure, doubt)!.trigger).toBe("uncertain_sense");
 });

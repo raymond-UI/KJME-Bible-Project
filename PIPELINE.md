@@ -162,7 +162,9 @@ Steps:
 
 - A proposal with no `applies_when`, or with brackets in its form, is refused and logged (`glossary_refused`). An entry with no sense condition fires on every use of the word.
 - An accepted decision counts a use for every entry it cites, and for every glossary sense the text kept (a `KEEP` sense is cited by keeping the word, not by a change).
-- **Shared glossary** (`config.glossary.path`, the main work): nothing is ratified without a person. A model's new entry stays `proposed`; seed, pre-pass and hand-written entries become `provisional` on first use. Set `glossary.auto_ratify: true` to override.
+- **Shared glossary** (`config.glossary.path`, the main work): nothing is ratified without a person. A model's new entry stays `proposed`, and no agent sees it or is checked against it until a person approves it. Seed, pre-pass and hand-written entries become `provisional` on first use. Set `glossary.auto_ratify: true` to override.
+- **Approving entries:** `bun src/cli.ts glossary-review --approve <id,id> | --reject <id,id> --by <name> --config main.config.json`. An approved entry is `ratified`.
+- **Verse scope:** an entry with `verses` applies only in those verses (what agents see, the pretags, and C5's exemption for a ruled escalate-only term). An entry without the list applies to the whole edition.
 - **Per-run glossary** (pilots and tests): a new entry is `provisional`, and one used in `config.glossary.ratify_after_uses` accepted decisions becomes `ratified` (`ratified_by: "auto"`).
 - Conflicting proposals (same `kjv_form` and sense, different `update`) hold the existing entry (`held`: uses count, status does not move) and raise a `glossary_conflict` escalation. `bun src/cli.ts conflicts` lists them; `--id <esc> --pick existing|proposed` settles one, ratifying the pick.
 - Every write bumps `glossary_version`, goes through a temp file and a rename, and holds `<glossary>.lock` for the life of the process, so two runs cannot overwrite each other.
@@ -277,7 +279,7 @@ Until the human answers, the batch carries **provisional text**, so one open wor
 
 The escalation record lists the `held` changes and the reason for each, with `provisional_candidate` and `provisional_base`. `bun src/cli.ts hold` rebuilds the provisional text of a run's open escalations from the record, with no model calls.
 
-The human answers in a `decision` with `outcome: select | merge`. Each answer on a word is written to the glossary as `ratified` (`glossary_ruled` in the log): a matching entry is ratified and the verse added to its examples, or a new entry is made. The same question is not asked again, and C5 accepts a change to an escalate-only term that follows a person's ruling.
+The human answers in a `decision` with `outcome: select | merge`. Each answer on a word is written to the glossary as `ratified` (`glossary_ruled` in the log), scoped to the verse it answered: it joins a person's earlier ruling with the same rendering (adding the verse), or a new entry is made. Other entries are not changed, so a model's proposal is not ratified by an answer on one verse. The same question is not asked again in that verse, and there C5 accepts a change to an escalate-only term that follows the ruling. In any other verse the term still goes to a person, until the ruling is widened with `glossary-review --approve <id> --edition`.
 
 ## Waves (optional: Anthropic batch mode; not built)
 

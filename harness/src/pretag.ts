@@ -124,7 +124,7 @@ export function pretagVerse(v: SourceVerse, tables: Tables, locked: Locked, glos
     for (const [a, b] of phraseHits(tokens, e.term))
       pretag.push({ i: a, start: tokens[a].start, end: tokens[b - 1].end, text: v.text.slice(tokens[a].start, tokens[b - 1].end), tag: "escalate_only" });
   }
-  for (const g of glossary.relevant([v.text]))
+  for (const g of glossary.relevant([v]))
     for (const f of glossary.formsOf(g))
       for (const [a, b] of phraseHits(tokens, f)) {
         if (g.exceptions?.includes(v.id)) continue;

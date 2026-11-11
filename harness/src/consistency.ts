@@ -62,7 +62,7 @@ export async function consistencyPass(ctx: PipelineCtx, book: string): Promise<n
       verses: ids.map((id) => ({ verse_id: id, batch_id: accepted[id].batch_id, kjv_text: ctx.source.get(id)!.text, accepted_text: accepted[id].text, changes: (accepted[id].changes ?? []).filter((c: any) => !c.auto).map((c: any) => ({ kjv: c.kjv.text, update: c.update.text, category: c.category, reason: c.reason, glossary_id: c.glossary_id })) })),
       renderings: Object.fromEntries(m),
     };
-    const glossary = ctx.glossary.relevant(ids.map((id) => ctx.source.get(id)!.text)).filter((g) => g.kjv_form.toLowerCase() === key || (g.forms ?? []).some((f) => f.toLowerCase() === key));
+    const glossary = ctx.glossary.relevant(ids.map((id) => ctx.source.get(id)!)).filter((g) => g.kjv_form.toLowerCase() === key || (g.forms ?? []).some((f) => f.toLowerCase() === key));
     ctx.log(`consistency: "${key}" ${JSON.stringify(Object.fromEntries([...m].map(([u, v]) => [u, v.length])))}`);
     let out: any;
     try { out = await ctx.agents.run("consistency-editor", { book, group, glossary }, { batch_id: `${book}.consistency`, purpose: "consistency" }); }

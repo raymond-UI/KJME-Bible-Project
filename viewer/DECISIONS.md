@@ -125,3 +125,12 @@ Replaying the current Ruth 1 and Jude text flags exactly the judge's three be-pe
 - **MAT.6.9 (A2-S8).** A test pins the mechanical draft ("Our Father which are in heaven ... Hallowed be your name"), and the translator prompt shows `g-which-who` making it "Our Father who are in heaven".
 - **Code (A1-S1 to A1-S5).** report.ts drops the HTML viewer it built and never wrote. The CLI help lists `--book`, `resolve --answers`, `consistency`, `bakeoff` and `auditcheck`. Model calls time out after 10 minutes and are retried. The viewer build refuses to empty a folder it did not make (it leaves a `.kjme-build` marker). Viewer tests read a fixture copy of PHP.json, not the live file.
 - **Escalation rate (A2-W10).** Not re-measured: that needs a real run, which waits until the gate items in step 4 are done.
+
+## 2026-11-11 · Review of the audit fixes (before the step 4 rulings)
+
+- **Rulings keep to their verses.** A person's answer on an escalated verse used to make an edition-wide entry and ratify any matching entry, so one answer on one verse could open a doctrinal word such as charity everywhere, and C5's `followsRuling` honoured it in every verse. An answer now makes an entry scoped to that verse (`verses`), joins only a ruling a person made, and C5 honours it only where it applies. `glossary-review --approve <id> --edition` widens it. Rulings on the sheet are edition-wide unless they list verses.
+- **Model entries are hidden until approved.** A coordinator's proposal (`created_in` D-..., no `ratified_by`) no longer reaches translators, pretagging or the consistency pass while it is `proposed`. The 16 such entries in the shared glossary are listed in RULINGS.md section 6. The new command `glossary-review --config main.config.json --approve <ids> | --reject <ids> --by <name>` records the verdict; it needs a person's name.
+- **Table typo.** `fretteth` now updates to "frets", not "fretts".
+- **Old past forms in the table.** Ten second-person entries (swarest→sware, brakest→brake and eight more) give the old strong past forms. They are listed in RULINGS.md section 2a and are changed with the rulings on those forms.
+- **Translator doubts.** The rule that sends an accepted text keeping a doubted word to a person is now a tested helper, `acceptedEscalation`. Its effect on the escalation rate needs a real run.
+- **Sheet counts.** Holy Ghost is in 16 books. "Ghost" outside "Holy Ghost" occurs 19 times, by a count against the KJV source; the reviewer counted 20.

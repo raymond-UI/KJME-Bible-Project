@@ -52,7 +52,7 @@ For every change in the final text that applied, or should create, a glossary en
   - the update, or `KEEP`
   - the example verse
 - Each candidate carries its translator's `glossary_proposals`. Use them: adopt the ones the final text follows, and leave the rest.
-- Your entries start as `proposed` in the shared glossary. Only a human ratifies an entry.
+- Your entries start as `proposed` in the shared glossary, and no agent sees them until a human approves them. Only a human ratifies an entry.
 - Also propose `KEEP` entries when the committee deliberately kept an archaic word. Those decisions matter just as much.
 - If the final text contradicts an existing entry, explain why in `rationale` and propose an amendment. This always escalates as a `glossary_conflict`.
 

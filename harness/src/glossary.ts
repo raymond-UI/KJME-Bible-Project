@@ -21,6 +21,8 @@ export interface GlossaryEntry {
   created_in?: string | null;
   ratified_by?: string | null;
   notes?: string;
+  /** Applies only in these verses: a human's answer on one verse rules that verse, not the edition. No list means edition-wide. */
+  verses?: string[];
   /** Paused by an open glossary_conflict: uses are counted, but the status does not move until a human resolves it. */
   held?: string | null;
 }
@@ -39,9 +41,39 @@ export function glossaryFile(shared: string | undefined, harness: string, perRun
   return shared && !mock ? resolve(harness, shared) : perRun;
 }
 
+/** The shared glossary a config names, for glossary-review; an error when it names none. */
+export function sharedGlossary(config: { glossary?: { path?: string; seed?: string; ratify_after_uses?: number } }): { path: string; seed: string; ratifyAfter: number } {
+  const g = config.glossary;
+  if (!g?.path) throw new Error("glossary-review works on the shared glossary: give --config main.config.json");
+  return { path: g.path, seed: g.seed ?? "data/glossary.seed.json", ratifyAfter: g.ratify_after_uses ?? 3 };
+}
+
+/** One line per reviewed entry: its rendering, status and, if it has one, its verse scope. */
+export const reviewLine = (e: GlossaryEntry) => `${e.id}: ${e.kjv_form} -> ${e.update} ${e.status}${e.verses?.length ? ` (only ${e.verses.join(", ")})` : ""}`;
+
+/** glossary-review's arguments: one verdict, the entry ids, and the person giving it. */
+export function reviewArgs(opts: Record<string, string | boolean>): { verdict: "approve" | "reject"; ids: string[]; by: string } {
+  const list = opts.approve ?? opts.reject;
+  if (!list || (opts.approve && opts.reject) || list === true) throw new Error("give --approve <id,id> or --reject <id,id>, not both");
+  if (!opts.by || opts.by === true) throw new Error("give --by <name>: only a person approves or rejects entries");
+  return { verdict: opts.approve ? "approve" : "reject", ids: String(list).split(",").map((x) => x.trim()).filter(Boolean), by: String(opts.by) };
+}
+
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
 /** Written by a model in a run (created_in is the decision id, "D-..."), not by a person in the seed, the pre-pass, a hand edit or a ruling. */
 const modelMade = (e: GlossaryEntry) => !!e.created_in?.startsWith("D-") && !e.ratified_by;
+/** A model's entry no person has approved: kept for review, but shown to no agent, so it steers nothing (audit review point 1). */
+const unapproved = (e: GlossaryEntry) => e.status === "proposed" && modelMade(e);
+/** An entry scoped to verses applies only there; one with no list applies everywhere. */
+export const appliesIn = (e: Pick<GlossaryEntry, "verses">, verseId: string) => !e.verses?.length || e.verses.includes(verseId);
+/** Ratified by a person, not by use counts. */
+const personRuled = (e: GlossaryEntry) => e.status === "ratified" && !!e.ratified_by && e.ratified_by !== "auto";
+const sameRendering = (e: GlossaryEntry, kjv: string, update: string) => e.kjv_form.toLowerCase() === kjv.toLowerCase() && e.update.toLowerCase() === update.toLowerCase();
+/** Add a verse to a ruling: to its scope if it has one (an edition-wide ruling stays so), and to its examples. */
+function joinVerse(e: GlossaryEntry, verseId: string): void {
+  if (e.verses?.length && !e.verses.includes(verseId)) e.verses = [...e.verses, verseId];
+  if (!(e.examples ?? []).includes(verseId)) e.examples = [...(e.examples ?? []), verseId];
+}
 const normSense = (s: string) => s.toLowerCase().replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim();
 
 export class Glossary {
@@ -85,10 +117,11 @@ export class Glossary {
     return [e.kjv_form, ...(e.forms ?? [])];
   }
 
-  /** Entries whose forms occur in the text (whole-token match). */
-  relevant(texts: string[]): GlossaryEntry[] {
-    const toks = texts.map((t) => tokenize(t).map((x) => x.norm));
-    return this.entries.filter((e) => e.status !== "rejected" && this.formsOf(e).some((f) => {
+  /** Entries in force for these verses whose forms occur in them (whole-token match). Unapproved model entries and entries scoped to other verses are left out. */
+  relevant(verses: { id: string; text: string }[]): GlossaryEntry[] {
+    const toks = verses.map((v) => tokenize(v.text).map((x) => x.norm));
+    const inScope = (e: GlossaryEntry) => verses.some((v) => appliesIn(e, v.id));
+    return this.entries.filter((e) => e.status !== "rejected" && !unapproved(e) && inScope(e) && this.formsOf(e).some((f) => {
       const p = tokenize(f).map((x) => x.norm);
       return toks.some((ts) => ts.some((_, i) => p.every((w, k) => ts[i + k] === w)));
     }));
@@ -166,29 +199,41 @@ export class Glossary {
   }
 
   /**
-   * A human's answers, entered as ratified rulings so the same question is not asked again. An entry with the
-   * same form and rendering is ratified in place; otherwise a new entry pinned to the verse is added.
+   * A human's answers, entered as ratified rulings so the same question is not asked again in that verse. A ruling
+   * covers the verse it answered, not the edition: an answer on one verse must not open the word everywhere. It
+   * joins a ruling already made for the same form and rendering; other entries are left as they are.
    */
   rule(answers: Ruling[], by: string, decisionId: string): string[] {
     const ids: string[] = [];
     for (const a of answers) {
       const update = a.wording ?? "KEEP";
-      const e = this.entries.find((x) => x.status !== "rejected" && x.kjv_form.toLowerCase() === a.kjv.toLowerCase() && x.update.toLowerCase() === update.toLowerCase())
-        ?? this.addRuling(a, update, decisionId);
-      e.status = "ratified"; e.ratified_by = by; e.held = null;
-      if (!(e.examples ?? []).includes(a.verse_id)) e.examples = [...(e.examples ?? []), a.verse_id];
+      const e = this.entries.find((x) => personRuled(x) && sameRendering(x, a.kjv, update)) ?? this.addRuling(a, update, decisionId, by);
+      joinVerse(e, a.verse_id);
       ids.push(e.id);
     }
     if (ids.length) { this.version++; this.save(); }
     return ids;
   }
 
-  private addRuling(a: Ruling, update: string, decisionId: string): GlossaryEntry {
+  private addRuling(a: Ruling, update: string, decisionId: string, by: string): GlossaryEntry {
     const e: GlossaryEntry = {
       id: this.newId(a.kjv, update), kjv_form: a.kjv, sense: `as in ${a.verse_id}`, update, category: a.category ?? (update === "KEEP" ? "keep" : "archaic_word"),
-      applies_when: `the sense ruled for ${a.verse_id}`, examples: [], status: "ratified", uses: 0, created_in: decisionId,
+      applies_when: `the sense ruled for ${a.verse_id}`, examples: [], status: "ratified", ratified_by: by, verses: [a.verse_id], uses: 0, created_in: decisionId,
     };
     this.entries.push(e);
+    return e;
+  }
+
+  /**
+   * A person's verdict on an entry: approve it (ratified) or reject it. `edition` drops a verse scope, so a ruling
+   * made on one verse applies everywhere; only a person decides that.
+   */
+  review(id: string, verdict: "approve" | "reject", by: string, edition = false): GlossaryEntry {
+    const e = this.get(id);
+    if (!e) throw new Error(`glossary entry ${id} not found`);
+    if (verdict === "reject") { e.status = "rejected"; e.notes = [e.notes, `rejected by ${by}`].filter(Boolean).join("; "); }
+    else { e.status = "ratified"; e.ratified_by = by; e.held = null; if (edition) delete e.verses; }
+    this.version++; this.save();
     return e;
   }
 

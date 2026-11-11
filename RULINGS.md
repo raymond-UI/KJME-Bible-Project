@@ -2,6 +2,8 @@
 
 Rulings for audit step 4 (`AUDIT-FIXES.md`). Every item is a gate: no paid run until each one is ruled. Claude prepared the counts, samples and recommendations. **The rulings are Raymond's.** Write yours in the **Ruling** column ("as recommended" is fine), and Claude makes the matching glossary, table and prompt changes.
 
+**How a ruling applies.** A ruling in this sheet applies to the whole edition unless you list verses with it. An answer you give on one escalated verse covers only that verse (it can be widened later with `glossary-review --edition`). Entries a model wrote reach no translator until you approve them: section 6 lists all 16. The harness enters your rulings with `bun src/cli.ts glossary-review --approve <ids> --by Raymond --config main.config.json` (or `--reject`).
+
 Counts are whole-word, case-insensitive matches in the KJV source the harness uses (31,102 verses), with the number of books in brackets. "Covered" means a table, glossary or locked entry already handles the word. Sense splits marked ≈ are pattern counts, close but not exact.
 
 ## 1. unto (A2-C5)
@@ -39,6 +41,8 @@ A form, not a word choice: one form to one form, applied by code like `hath` →
 | gat | 20 (10) | "gat him up into the mount" | got (the reflexive idiom stays, R5) | |
 | drave | 13 (8) | "he drave out the inhabitants" | drove | |
 | holpen | 4 (4) | "they shall be holpen" | helped | |
+
+Ten entries already in the second-person table give the old forms: swarest → sware, brakest → brake, buildedst → builded, diggedst → digged, abodest → abode, hearkenedst → hearkened, smotest → smote, slewest → slew, rentest → rent, girdedst → girded. Whatever you rule for these words also changes those (swarest → swore, and so on). The last five follow your rulings in 2b and 2e.
 
 **Not table words:** "bare" (186) is both the past of *bear* (≈96: "she bare a son", "bare witness") and the adjective ("bare grain"). Recommendation: glossary, verb sense → "bore", adjective KEEP. "begat" (225, 17 books) is not a form change: its modern past is "begot", which is still archaic. Options: "fathered" (one word), "became the father of" (four words; C7 then needs a reason), or KEEP. **Recommendation: "fathered".**
 
@@ -125,7 +129,7 @@ Readers often mix these up. The glossary already has `g-whither-where` (provisio
 | afore / aforetime | 7 / 7 | | before / formerly | |
 | haply, naught, fain, anon | 6, 3, 2, 2 | | perhaps, nothing, gladly, at once | |
 
-**Related, also unruled:** "ghost" outside "Holy Ghost" means *breath* or *spirit* in "gave up the ghost" (18 uses). Recommendation: "breathed his last", which needs a C7 reason, or KEEP.
+**Related, also unruled:** outside "Holy Ghost", "ghost" means *spirit*, 19 times, all for a death: "gave up the ghost" (10), "yielded up" (3), "give", "given" and "giveth up" (5), "the giving up of the ghost" (JOB.11.20). Three are the death of Jesus (MAT.27.50, LUK.23.46, JHN.19.30). Recommendation: "the ghost" → "his spirit" or "the spirit" as the clause needs ("gave up his spirit"). That is one word for one, and it matches "Holy Spirit". "Breathed his last" would lose the word "spirit" in those three verses.
 
 | Word | Ruling |
 |---|---|
@@ -138,11 +142,11 @@ Readers often mix these up. The glossary already has `g-whither-where` (provisio
 | Term | Uses | Samples | Recommendation | Ruling |
 |---|---|---|---|---|
 | charity | 28 (12) | "charity edifieth" (1CO.8.1); "feasts of charity" (JUD.1.12) | → love. You already answered this for JUD.1.12 in `main-jud`. The modern word means giving to the poor, so R4 applies. Jude 12: "love feasts" or "feasts of love"; please pick one. | |
-| Holy Ghost | 90 (20) | "full of the Holy Ghost" (ACT.6.3) | → Holy Spirit. The KJV itself says "Holy Spirit" 7 times (PSA.51.11, LUK.11.13, EPH.4.30 …), so this keeps the KJV's own term. The modern "ghost" is a dead person's spirit. | |
+| Holy Ghost | 90 (16) | "full of the Holy Ghost" (ACT.6.3) | → Holy Spirit. The KJV itself says "Holy Spirit" 7 times (PSA.51.11, LUK.11.13, EPH.4.30 …), so this keeps the KJV's own term. The modern "ghost" is a dead person's spirit. | |
 | hell | 54 (17) | "the lowest hell" (DEU.32.22); "death and hell were cast into the lake of fire" (REV.20.14) | KEEP everywhere, and move it to `locked`. It renders several underlying words, so any change is interpretation (R12: a lookup never justifies moving away). | |
 | damnation | 11 (8) | see the list below | KEEP by default; rule on each verse below where the modern sense (eternal punishment) misreads | |
 
-The 11 "damnation" verses: MAT.23.14, MAT.23.33, MRK.3.29, MRK.12.40, LUK.20.47, JHN.5.29, ROM.3.8, ROM.13.2, 1CO.11.29, 1TI.5.12, 2PE.2.3. The two the locked-terms note names are 1CO.11.29 ("eateth and drinketh damnation to himself") and ROM.13.2. **Recommendation:** "judgment" in 1CO.11.29, ROM.13.2 and JHN.5.29 ("resurrection of damnation" → "resurrection of judgment"); KEEP the other eight. Please mark the verses you want changed:
+The 11 "damnation" verses: MAT.23.14, MAT.23.33, MRK.3.29, MRK.12.40, LUK.20.47, JHN.5.29, ROM.3.8, ROM.13.2, 1CO.11.29, 1TI.5.12, 2PE.2.3. The two the locked-terms note names are 1CO.11.29 ("eateth and drinketh damnation to himself") and ROM.13.2. **Recommendation:** "judgment" in 1CO.11.29, ROM.13.2 and JHN.5.29 ("resurrection of damnation" → "resurrection of judgment"); KEEP the other eight. A ruling limited to these verses stays limited: in the other eight verses a change to "damnation" still goes to a person. Please mark the verses you want changed:
 
 **Ruling (damnation verses to change):**
 
@@ -171,12 +175,37 @@ Three judge passes (`runs/judge-main-1` to `-3`) disputed four edits the pipelin
 | JUD.1.11 | "perished in the gainsaying of Core" | "opposition" (one run had "contradiction") | Both: "rebellion". "The opposition of Core" can read as opposition *to* Korah. | "rebellion", as a JUD.1.11 ruling only. "Gainsaying" has two other senses: "without gainsaying" (ACT.10.29, *without objection*) and "a disobedient and gainsaying people" (ROM.10.21, *contrary*). Those need their own entries. | |
 | JUD.1.16 | "great swelling words" | "great boastful words" (entry `g-swelling-boastful`, proposed) | Both: keep. Still understood as inflated talk; "boastful" narrows it; it breaks the match with 2PE.2.18. | KEEP "swelling"; reject `g-swelling-boastful`. | |
 
+## 6. Glossary entries a model wrote
+
+The coordinator wrote these 16 entries in the Ruth and Jude runs. Each is `proposed`, and since the review fix none reaches a translator until you approve it. Before the fix, translators followed them as if approved. Two are in section 5; three more appear in section 2 (lo, yea, tarried).
+
+| Entry | KJV → update | Applies when | Recommendation | Ruling |
+|---|---|---|---|---|
+| `g-left-of-left-without` | left of → left without | bereaved: "the woman was left of her two sons" (RUT.1.5) | approve | |
+| `g-dwelled-keep` | dwelled → KEEP | the past of "dwell" | approve | |
+| `g-visited-cared-for` | visited → cared for | God acting in mercy (RUT.1.6) | reject (section 5) | |
+| `g-clave-clung` | clave → clung | cling or hold fast: "Ruth clave unto her"; not "clave the wood" | approve | |
+| `g-tarry-keep` | tarry → KEEP | waiting or staying | approve, adding the forms "tarried" and "tarrieth" | |
+| `g-nay-keep` | nay → KEEP | "nay" opening an answer | approve (and "yea" with it, 2b) | |
+| `g-ought-anything` | ought → anything | *aught*: "if ought but death part thee and me"; not "ye ought to" | approve; shifted, so R4 applies | |
+| `g-left-stopped` | left → stopped | "left" before an -ing verb: "she left speaking unto her" | approve, but its own example "they left off to build" (GEN.11.8) needs "stopped building", not "stopped to build" | |
+| `g-moved-stirred` | moved → stirred | a crowd or city stirred up (RUT.1.19); not "moved with compassion" | approve | |
+| `g-seeing-since` | seeing → since | "seeing" giving a reason: "seeing the LORD hath testified against me" | approve | |
+| `g-call-me-not-keep` | call me not → KEEP | a negative command with "not" after the object | approve (R5: it reads correctly) | |
+| `g-convince-convict` | convince → convict | proving guilty (JUD.1.15) | approve; shifted, R4 | |
+| `g-lust-desires` | lust, lusts → desires | desire of any kind; not where the text means sexual desire | approve | |
+| `g-make-a-difference-between-make-a-distinction` | make a difference → make a distinction | distinguishing between people or things (JUD.1.22); not "having an effect" | approve | |
+| `g-swelling-boastful` | swelling → boastful | "swelling words" (JUD.1.16) | reject (section 5) | |
+| `g-saviour-keep` | Saviour → KEEP | the title of God or Christ | approve | |
+
+**Ruling (approve all as recommended, or list exceptions):**
+
 ## After the rulings
 
 Claude then:
 
-1. Ratifies or rejects the glossary entries named above, and adds the new ones with `applies_when`, all as ratified by Raymond.
-2. Adds the 2a past forms to `data/archaic-forms.json`, with tests.
+1. Ratifies or rejects the glossary entries named above with `glossary-review`, and adds the new ones with `applies_when`, all as ratified by Raymond.
+2. Adds the 2a past forms to `data/archaic-forms.json`, updates the ten second-person entries that give old forms, and adds tests.
 3. Brings `agents/translator-minimalist.md` in line with the unto ruling.
 4. Moves "hell" to `locked`, if so ruled, and records the damnation verses.
 5. Drafts the templates if you choose option A. They import only after you mark them reviewed.

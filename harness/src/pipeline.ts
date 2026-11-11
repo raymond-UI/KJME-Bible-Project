@@ -50,7 +50,7 @@ function verseInput(v: PretaggedVerse) {
 
 export function batchInput(ctx: PipelineCtx, plan: BatchPlan, prev: { batch_id: string; text: string }[], withRef: boolean) {
   const chapter = chapterVerses(ctx.source, plan.book, plan.chapter).map((v) => `${v.verse} ${v.text}`).join("\n");
-  const glossary = ctx.glossary.relevant(plan.verses.map((v) => v.text)).map((g) => ({ id: g.id, kjv_form: g.kjv_form, forms: g.forms, sense: g.sense, update: g.update, category: g.category, ...(g.applies_when ? { applies_when: g.applies_when } : {}), ...(g.not_when ? { not_when: g.not_when } : {}), status: g.status, examples: g.examples, exceptions: g.exceptions, notes: g.notes }));
+  const glossary = ctx.glossary.relevant(plan.verses).map((g) => ({ id: g.id, kjv_form: g.kjv_form, forms: g.forms, sense: g.sense, update: g.update, category: g.category, ...(g.applies_when ? { applies_when: g.applies_when } : {}), ...(g.not_when ? { not_when: g.not_when } : {}), ...(g.verses?.length ? { verses: g.verses } : {}), status: g.status, examples: g.examples, exceptions: g.exceptions, notes: g.notes }));
   return {
     batch_id: plan.id, verses: plan.verses.map(verseInput),
     context: { chapter_text: chapter, previous_accepted: prev.slice(-2) },
@@ -310,13 +310,8 @@ export async function processBatch(ctx: PipelineCtx, plan: BatchPlan, prev: { ba
     else finalVerses = m.candidate.verses;
   }
   if (outcome !== "escalate" && finalVerses) {
-    if ((raw.confidence ?? 0) < minConfidence) { const a = lowConfidence(raw.confidence, minConfidence, raw.doubts); escalate("low_confidence", a.question, a); }
-    else {
-      const unsure = finalVerses.flatMap((v) => v.changes).filter((c) => c.uncertain);
-      const doubted = translatorDoubts(doubtsFrom(outcome === "select" ? [raw.winner, ...(same[raw.winner] ?? [])] : eligible), finalVerses);
-      if (unsure.length) { const a = uncertainChanges(unsure); escalate("uncertain_sense", a.question, a); }
-      else if (doubted) escalate("translator_doubt", doubted.question, doubted);
-    }
+    const late = acceptedEscalation(raw, minConfidence, finalVerses, doubtsFrom(outcome === "select" ? [raw.winner, ...(same[raw.winner] ?? [])] : eligible));
+    if (late) escalate(late.trigger, late.asked.question, late.asked);
   }
   if (outcome === "escalate") escalation = { ...(escalation ?? {}), trigger: normalizeTrigger(escalation?.trigger, eligible.length) };
 
@@ -398,6 +393,18 @@ interface HoldArgs {
   batchId: string; decisionId: string; verses: PretaggedVerse[]; pool: { c: Candidate; r: CheckReport }[];
   reviews: FinalReview[]; esc: { disputed?: Disputed[]; focus_verses?: string[]; question?: string }; recommendation?: string | null;
 }
+/**
+ * Why an accepted text still goes to a person, in order: the coordinator was not confident, a change is marked
+ * uncertain, or the text keeps a word a translator doubted (A2-W5). Null when it can stand.
+ */
+export function acceptedEscalation(raw: { confidence?: number; doubts?: unknown[] }, minConfidence: number, verses: Candidate["verses"], translatorDoubtList: unknown[]): { trigger: string; asked: Asked } | null {
+  if ((raw.confidence ?? 0) < minConfidence) return { trigger: "low_confidence", asked: lowConfidence(raw.confidence, minConfidence, raw.doubts) };
+  const unsure = verses.flatMap((v) => v.changes).filter((c) => c.uncertain);
+  if (unsure.length) return { trigger: "uncertain_sense", asked: uncertainChanges(unsure) };
+  const doubted = translatorDoubts(translatorDoubtList, verses);
+  return doubted ? { trigger: "translator_doubt", asked: doubted } : null;
+}
+
 /** Build, check and record an escalated batch's provisional text, and save it pending a human. Returns the escalation's new fields. */
 function holdBatch(ctx: PipelineCtx, a: HoldArgs) {
   const prov = provisional({

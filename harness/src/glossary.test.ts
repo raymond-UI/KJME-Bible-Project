@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { Glossary, type GlossaryEntry } from "./glossary.js";
+import { Glossary, reviewArgs, reviewLine, sharedGlossary, type GlossaryEntry } from "./glossary.js";
 
 const e = (id: string, update: string): GlossaryEntry => ({ id, kjv_form: "of", sense: id, update, category: "syntax", status: "proposed" });
 
@@ -63,12 +63,39 @@ test("a conflict holds the entry until a human settles it", () => {
   expect(g2.get(g2.settle(c2, "existing", "Raymond"))).toMatchObject({ update: "stopped", status: "ratified", ratified_by: "Raymond" });
 });
 
-test("a human's answers become ratified rulings", () => {
+test("a human's answer rules its verse, not the edition; a model's proposal stays proposed", () => {
   const g = new Glossary(tmp(), 3, false);
   g.propose([prop({ kjv_form: "charity", update: "love", sense: "agape", applies_when: "love as a virtue" })], "D-1");
   const ids = g.rule([{ verse_id: "JUD.1.12", kjv: "charity", wording: "love" }, { verse_id: "JUD.1.6", kjv: "first estate", wording: null }], "Raymond", "D-9");
-  expect(g.get(ids[0]!)).toMatchObject({ id: "g-charity-love", status: "ratified", ratified_by: "Raymond", examples: ["GEN.11.8", "JUD.1.12"] });
-  expect(g.get(ids[1]!)).toMatchObject({ kjv_form: "first estate", update: "KEEP", status: "ratified", examples: ["JUD.1.6"] });
+  expect(g.get("g-charity-love")!.status).toBe("proposed");
+  expect(g.get(ids[0]!)).toMatchObject({ kjv_form: "charity", update: "love", status: "ratified", ratified_by: "Raymond", verses: ["JUD.1.12"], examples: ["JUD.1.12"] });
+  expect(g.get(ids[1]!)).toMatchObject({ kjv_form: "first estate", update: "KEEP", status: "ratified", verses: ["JUD.1.6"] });
+  // A second answer with the same rendering joins the ruling; it still covers only the verses answered.
+  expect(g.rule([{ verse_id: "1CO.13.4", kjv: "charity", wording: "love" }], "Raymond", "D-10")).toEqual([ids[0]!]);
+  expect(g.get(ids[0]!)!.verses).toEqual(["JUD.1.12", "1CO.13.4"]);
+  const at = (id: string) => g.relevant([{ id, text: "charity suffereth long" }]).map((e) => e.id);
+  expect(at("1CO.13.4")).toEqual([ids[0]!]);
+  expect(at("1CO.8.1")).toEqual([]);
+  // Only a person widens it.
+  g.review(ids[0]!, "approve", "Raymond", true);
+  expect(at("1CO.8.1")).toEqual([ids[0]!]);
+});
+
+test("agents see no model entry until a person approves it (audit review point 1)", () => {
+  const g = new Glossary(tmp(), 3, false);
+  g.propose([prop()], "D-1");
+  const id = g.entries[0]!.id;
+  const seen = () => g.relevant([{ id: "RUT.1.18", text: "she left speaking unto her" }]).map((e) => e.id);
+  expect(seen()).toEqual([]);
+  g.review(id, "approve", "Raymond");
+  expect(g.get(id)).toMatchObject({ status: "ratified", ratified_by: "Raymond" });
+  expect(seen()).toEqual([id]);
+  g.review(id, "reject", "Raymond");
+  expect(seen()).toEqual([]);
+  // A per-run glossary (pilots, bake-offs) still lets model entries in as provisional.
+  const run = new Glossary(tmp(), 3);
+  run.propose([prop()], "D-1");
+  expect(run.relevant([{ id: "RUT.1.18", text: "she left speaking unto her" }])).toHaveLength(1);
 });
 
 test("a live process's lock blocks another; a dead one's is taken over; writes leave no temp file", () => {
@@ -80,4 +107,20 @@ test("a live process's lock blocks another; a dead one's is taken over; writes l
   g.save();
   expect(readFileSync(p + ".lock", "utf8")).toBe(String(process.pid));
   expect(readdirSync(dirname(p)).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+});
+
+test("glossary-review needs one verdict and a person's name", () => {
+  expect(reviewArgs({ approve: "g-a, g-b", by: "Raymond" })).toEqual({ verdict: "approve", ids: ["g-a", "g-b"], by: "Raymond" });
+  expect(reviewArgs({ reject: "g-a", by: "Raymond" }).verdict).toBe("reject");
+  expect(() => reviewArgs({ approve: "g-a", reject: "g-b", by: "R" })).toThrow(/not both/);
+  expect(() => reviewArgs({ approve: "g-a" })).toThrow(/--by/);
+  expect(() => reviewArgs({ approve: true, by: "R" })).toThrow(/--approve/);
+});
+
+test("glossary-review opens only a shared glossary, and says when a ruling is scoped", () => {
+  expect(() => sharedGlossary({})).toThrow(/shared glossary/);
+  expect(sharedGlossary({ glossary: { path: "runs/main-glossary.json" } })).toEqual({ path: "runs/main-glossary.json", seed: "data/glossary.seed.json", ratifyAfter: 3 });
+  const e = { id: "g-charity-love", kjv_form: "charity", update: "love", status: "ratified", sense: "", category: "" } as GlossaryEntry;
+  expect(reviewLine(e)).toBe("g-charity-love: charity -> love ratified");
+  expect(reviewLine({ ...e, verses: ["JUD.1.12"] })).toBe("g-charity-love: charity -> love ratified (only JUD.1.12)");
 });

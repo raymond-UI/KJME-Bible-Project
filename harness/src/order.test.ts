@@ -175,8 +175,13 @@ test("an escalate-only term changed per a human's ruling needs no new flag (C5)"
   const run = (gid: string | null) => materialize({ verses: [{ id: "JUD.1.12", text: "These are spots in your feasts of love.", changes: [{ kjv: "charity", update: "love", category: "shifted_meaning", reason: "R4", glossary_id: gid, uncertain: false, evidence: [] } as RawChange] }] },
     { id: "t", batch_id: "b", author: "t", attempt: 1 }, [v], tables, g).report.results.filter((r) => r.check === "C5");
   expect(run(null)).toHaveLength(1);
-  g.rule([{ verse_id: "JUD.1.12", kjv: "charity", wording: "love" }], "Raymond", "D-1");
-  expect(run("g-charity-love")).toHaveLength(0);
+  const [rid] = g.rule([{ verse_id: "JUD.1.12", kjv: "charity", wording: "love" }], "Raymond", "D-1");
+  expect(run(rid!)).toHaveLength(0);
+  // The ruling covers JUD.1.12 only: the same change elsewhere still needs the flag.
+  const other = pretagVerse({ id: "1CO.8.1", book: "1CO", chapter: 8, verse: 1, text: "Knowledge puffeth up, but charity edifieth.", italics: [], paragraph_start: false }, tables, lockedE, g);
+  const elsewhere = materialize({ verses: [{ id: "1CO.8.1", text: "Knowledge puffs up, but love edifieth.", changes: [{ kjv: "charity", update: "love", category: "shifted_meaning", reason: "R4", glossary_id: rid!, uncertain: false, evidence: [] } as RawChange] }] },
+    { id: "t", batch_id: "b", author: "t", attempt: 1 }, [other], tables, g).report.results.filter((r) => r.check === "C5");
+  expect(elsewhere).toHaveLength(1);
 });
 
 test("C2 places a change on the occurrence the text altered, not the first (A1-6)", () => {

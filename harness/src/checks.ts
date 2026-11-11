@@ -3,7 +3,7 @@
 import { align, hunks, locate, locateAll, spanOf, tokenize, words, type Token } from "./text.js";
 import type { PretaggedVerse, PretagItem, PronounMark, Tables } from "./pretag.js";
 import { isNounArt } from "./pretag.js";
-import type { Glossary, GlossaryEntry } from "./glossary.js";
+import { appliesIn, type Glossary, type GlossaryEntry } from "./glossary.js";
 import type { Span } from "./source.js";
 import { bePerfectLeft, bePerfects, invertedLeft, pairPronouns } from "./order.js";
 
@@ -237,7 +237,7 @@ export function materialize(
     }
     for (const p of v.pretag.filter((p) => p.tag === "escalate_only")) {
       const touched = ranges.filter((r) => r.a[0] <= p.i && p.i < r.a[1]);
-      for (const r of touched) if (!askedAbout(r.c) && !followsRuling(r.c, glossary)) fail("C5", v.id, `change to escalate-only term "${p.text}" must set uncertain: true (R7)`);
+      for (const r of touched) if (!askedAbout(r.c) && !followsRuling(r.c, glossary, v.id)) fail("C5", v.id, `change to escalate-only term "${p.text}" must set uncertain: true (R7)`);
     }
 
     // C6: glossary compliance. Entries for the same KJV word are its senses: the rendering needs to follow one of them.
@@ -307,9 +307,9 @@ export const HUMAN = "human";
 export const askedAbout = (c: Pick<Change, "uncertain" | "source">): boolean => c.uncertain || c.source === HUMAN;
 
 /** A change that cites a human's ratified ruling and renders it: an escalate-only term already decided needs no new flag. */
-function followsRuling(c: Pick<Change, "glossary_id" | "update">, glossary: Glossary): boolean {
+function followsRuling(c: Pick<Change, "glossary_id" | "update">, glossary: Glossary, verseId: string): boolean {
   const e = c.glossary_id ? glossary.get(c.glossary_id) : undefined;
-  return !!e && e.status === "ratified" && !!e.ratified_by && e.ratified_by !== "auto" && changeKey("", e.update) === changeKey("", c.update.text);
+  return !!e && e.status === "ratified" && !!e.ratified_by && e.ratified_by !== "auto" && appliesIn(e, verseId) && changeKey("", e.update) === changeKey("", c.update.text);
 }
 
 /** Normalized (kjv, update) key, for checking that merged changes exist in some source. */
