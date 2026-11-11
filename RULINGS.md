@@ -193,10 +193,12 @@ The coordinator wrote these 16 entries in the Ruth and Jude runs. Each is `propo
 | `g-seeing-since` | seeing → since | "seeing" giving a reason: "seeing the LORD hath testified against me" | approve | |
 | `g-call-me-not-keep` | call me not → KEEP | a negative command with "not" after the object | approve (R5: it reads correctly) | |
 | `g-convince-convict` | convince → convict | proving guilty (JUD.1.15) | approve; shifted, R4 | |
-| `g-lust-desires` | lust, lusts → desires | desire of any kind; not where the text means sexual desire | approve | |
+| `g-lust-desires` | lust, lusts → desires | desire of any kind; not where the text means sexual desire | approve with care: a meaning judgement on 43 verses, from the scorer's lone objection in Jude (the auditor did not share it). It has no KEEP sense, so add one for sexual desire if approved, or C6 warns on those verses | |
 | `g-make-a-difference-between-make-a-distinction` | make a difference → make a distinction | distinguishing between people or things (JUD.1.22); not "having an effect" | approve | |
 | `g-swelling-boastful` | swelling → boastful | "swelling words" (JUD.1.16) | reject (section 5) | |
 | `g-saviour-keep` | Saviour → KEEP | the title of God or Christ | approve | |
+
+"ought", "seeing", "moved" and "left" each also have a KEEP entry for the ordinary sense ("ye ought to", "seeing the multitudes", "moved with compassion", "was left"), made in the pre-pass and visible to agents. C6 counts them as senses of the same word, so approving the changed sense does not warn on ordinary uses. Only "lust" lacks one.
 
 **Ruling (approve all as recommended, or list exceptions):**
 
@@ -204,7 +206,7 @@ The coordinator wrote these 16 entries in the Ruth and Jude runs. Each is `propo
 
 Claude then:
 
-1. Ratifies or rejects the glossary entries named above with `glossary-review`, and adds the new ones with `applies_when`, all as ratified by Raymond.
+1. Ratifies or rejects the glossary entries named above with `glossary-review`, and adds the new ones with `applies_when`, all as ratified by Raymond. Any answer widened to the whole edition with `--edition` gets a real `applies_when` in place of "the sense ruled for <verse>", so translators elsewhere know when it applies.
 2. Adds the 2a past forms to `data/archaic-forms.json`, updates the ten second-person entries that give old forms, and adds tests.
 3. Brings `agents/translator-minimalist.md` in line with the unto ruling.
 4. Moves "hell" to `locked`, if so ruled, and records the damnation verses.
