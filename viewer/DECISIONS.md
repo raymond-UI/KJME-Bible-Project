@@ -145,3 +145,11 @@ Replaying the current Ruth 1 and Jude text flags exactly the judge's three be-pe
 - **Interactive sheet.** The rulings were given in a local page (`runs/rulings-sheet`, not in git) that saves each answer to the browser and to `answers.json`.
 - **Templates.** Option A: Claude drafts the 60 sense templates, and Raymond reviews each before import. A1-2b stays a gate until then.
 
+
+## 2026-11-15 · Glossary pre-pass senses imported (A1-2b)
+
+- **61 sense files, 122 senses.** The 60 drafted templates plus "unto", which now has three senses: "to" (the default, from the step 4 ruling), "until" and "for". Each verse picks its sense by `applies_when`; it is not a mass replace.
+- **Review page.** A local page (`runs/senses-review`, not in git) showed each sense as before and after verses, with the update inflected to the verse ("assay" to "tried").
+- **Who reviewed.** Raymond approved 15 words one by one and agreed with every recommendation, then accepted the rest as recommended after Claude's review pass. `ratified_by` says which: `human:Raymond` or `human:Raymond (accepted Claude's review)`.
+- **Claude's review edits.** Phrase senses spell out the whole phrase ("had knowledge of him" to "learned of him", "polled his head" to "cut his hair", "made obeisance" to "paid homage", "make thyself sick" to "pretend to be sick", "worthy of death" to "deserving of death"). "savour" as taste updates to "taste". MRK.12.44 is unpinned from the "living" sense, and the separate "manner of" sense is dropped.
+- **Where they live.** The shared glossary (earlier copy at `runs/senses-review/main-glossary.before.json`) and `data/glossary.seed.json`. A1-2b is done.

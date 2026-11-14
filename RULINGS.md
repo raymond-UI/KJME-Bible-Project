@@ -206,11 +206,11 @@ The coordinator wrote these 16 entries in the Ruth and Jude runs. Each is `propo
 
 ## After the rulings
 
-Done on 2026-11-11, except item 5:
+Done on 2026-11-11; item 5 done on 2026-11-15:
 
 1. **Glossary.** In the shared glossary, `g-unto-to` and 14 model entries are ratified by Raymond, and `g-visited-cared-for` and `g-swelling-boastful` are rejected. 68 new entries are added, all ratified by Raymond and each with an `applies_when`. The four disputed edits and the damnation ruling are scoped to their verses. The same entries are in `data/glossary.seed.json`, so a fresh shared glossary starts with them. `g-tarry-keep` gains "tarried" and "tarrying"; "tarrieth" is left to the verb table ("tarries"). `g-left-stopped` notes that GEN.11.8 becomes "stopped building". `g-visited-keep` no longer points to the rejected entry.
 2. **Table.** The eight past forms are in `data/archaic-forms.json` as `verbs_past`, applied like the verb table (R2). The second-person entries now give swore, broke, built, dug, stayed, listened and tore; smotest, slewest and girdedst keep their forms. "hearkeneth" becomes "listens". Tests cover both.
 3. **Prompt.** `agents/translator-minimalist.md` no longer lists "unto" among the words to keep.
 4. **Locked words.** "hell" is locked. charity, Holy Ghost and damnation stay escalate-only: a change that follows the ruling passes C5, and any other change goes to a person.
-5. **Templates (still open).** Claude drafts the 60 templates in `runs/glossary-survey/senses`, leaving `"reviewed": false`. They import only after Raymond marks each one reviewed. Until then A1-2b remains a gate.
+5. **Templates.** Claude drafted the 60 templates in `runs/glossary-survey/senses`, plus one for "unto" (to by default, until and for where the sense needs it). Raymond reviewed 15 on a local page and agreed with every recommendation, then accepted the rest as recommended after Claude's own review pass. All 122 senses are imported and in `data/glossary.seed.json`. A1-2b is done.
 6. `AUDIT-FIXES.md` and `viewer/DECISIONS.md` record the rulings.
