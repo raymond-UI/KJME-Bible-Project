@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Candidate } from "./checks.js";
-import { keptDoubts, Questions, triageDoubts, type Evidence } from "./doubts.js";
+import { keptDoubts, questionKey, Questions, triageDoubts, type Evidence } from "./doubts.js";
 import { Glossary, type GlossaryEntry } from "./glossary.js";
 
 const dir = () => mkdtempSync(join(tmpdir(), "kjme-q-"));
@@ -52,4 +52,42 @@ test("the third note on the same word opens the question, with the noted verses 
   const verdicts = ids.map((id) => triageDoubts([{ verse_id: id, kjv: "fair" }], none, glossary(), qs, at)[0]!.verdict);
   expect(verdicts).toEqual(["noted", "noted", "opened"]);
   expect(qs.open("fair")!.verses.map((v) => v.verse_id)).toEqual(ids);
+});
+
+test("forms of one word share a question key", () => {
+  expect(questionKey("asses")).toBe("ass");
+  expect(questionKey("and our asses")).toBe("ass");
+  expect(questionKey("A stranger")).toBe("stranger");
+  expect(questionKey("his enemies")).toBe("enemy");
+  expect(questionKey("after their kinds")).toBe(questionKey("after his kind"));
+  expect(questionKey("I have lift up")).toBe("have lift up");
+  expect(questionKey("brethren")).toBe("brethren");
+  expect(questionKey("this")).toBe("this");
+  expect(questionKey("the")).toBe("the");
+});
+
+test("a doubt on one form joins the question opened on another", () => {
+  const qs = new Questions(join(dir(), "q.json"));
+  const ass = { verse_id: "GEN.12.16", kjv: "asses" };
+  const opened = triageDoubts([ass], { others: [cand("translator-clarity", [{ kjv: "asses", update: "donkeys" }])].map((c) => ({ ...c, verses: [{ ...c.verses[0]!, id: "GEN.12.16" }] })) as Candidate[], reviewNotes: [] }, glossary(), qs, at)[0]!;
+  expect(opened).toMatchObject({ verdict: "opened", question_id: "Q-ass" });
+  expect(triageDoubts([{ verse_id: "GEN.22.3", kjv: "his ass" }], none, glossary(), qs, at)[0]).toMatchObject({ verdict: "attached", question_id: "Q-ass" });
+});
+
+test("rekey merges questions whose words share a root, and three notes across forms open one", () => {
+  const qs = new Questions(join(dir(), "q.json"));
+  const v = (id: string, at: string) => ({ run: "r", batch_id: "b", verse_id: id, backing: [], at });
+  qs.questions = {
+    asses: { id: "Q-asses", key: "asses", status: "open", opened: v("GEN.12.16", "2"), verses: [v("GEN.12.16", "2")], noted: [] },
+    ass: { id: "Q-ass", key: "ass", status: "open", opened: null, verses: [], noted: [v("GEN.22.3", "1")] },
+    "a stranger": { id: "Q-a-stranger", key: "a stranger", status: "open", opened: null, verses: [], noted: [v("GEN.15.13", "1"), v("GEN.23.4", "3")] },
+    stranger: { id: "Q-stranger", key: "stranger", status: "open", opened: null, verses: [], noted: [v("GEN.17.8", "2")] },
+  };
+  const ids = qs.rekey();
+  expect(Object.keys(qs.questions).sort()).toEqual(["ass", "stranger"]);
+  expect(qs.questions.ass!.verses.map((x) => x.verse_id)).toEqual(["GEN.22.3", "GEN.12.16"]);
+  expect(qs.questions.stranger!.opened?.verse_id).toBe("GEN.23.4");
+  expect(qs.questions.stranger!.verses).toHaveLength(3);
+  expect(ids.get("Q-asses")).toBe("Q-ass");
+  expect(ids.get("Q-a-stranger")).toBe("Q-stranger");
 });

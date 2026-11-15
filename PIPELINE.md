@@ -257,7 +257,7 @@ Each escalation carries one fixed `trigger`: `no_eligible`, `g1_dispute`, `low_c
 
 When the code raises the escalation itself, it still writes a question a human can answer and a `disputed` list:
 - `uncertain_sense`: one question per uncertain change, naming the verse, the KJV words and the proposed update.
-- `doubt_question`: a doubt never holds a batch; the batch is accepted. Doubts come from the winner and the candidates with the same text, or for a merge from every eligible candidate, and only count while the text keeps the word. Each goes to one question list shared by every main run (`config.questions.path`), keyed by the doubted words (`harness/src/doubts.ts`):
+- `doubt_question`: a doubt never holds a batch; the batch is accepted. Doubts come from the winner and the candidates with the same text, or for a merge from every eligible candidate, and only count while the text keeps the word. Each goes to one question list shared by every main run (`config.questions.path`), keyed by the roots of the doubted words, so "ass", "asses" and "and our asses" are one question, and "after his kind" meets "after their kinds" (`harness/src/doubts.ts`; `scripts/rekey-questions.ts` merges an existing list):
   - a person's ratified KEEP entry for the words settles it;
   - an open question on the same words takes the verse, with no new escalation;
   - a doubt that is backed opens the question: another translator changed or also doubted the words, a reviewer names them in an objection or on a failed gate (a note that passes the word does not count), or a glossary entry that changes them exists;
