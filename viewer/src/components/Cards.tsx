@@ -31,11 +31,11 @@ export interface CardApi {
   pickAnswer: (batch: string, q: Question, p: Pick) => void;
   /** Several picks in one passage at once (the judge's answer, used). */
   pickAll: (batch: string, picks: [Question, Pick][]) => void;
-  save: (key: string, answers: Answer[], word?: { batch: string; question: string }) => Promise<void>;
+  save: (key: string, answers: Answer[], word?: { batch: string; question: string }) => Promise<boolean>;
   /** Rule on a form's proposed glossary entries. */
-  rule: (key: string, rulings: GlossaryRuling[]) => Promise<void>;
+  rule: (key: string, rulings: GlossaryRuling[]) => Promise<boolean>;
   /** Rule on a drift group: how its form reads in each verse shown. */
-  drift: (key: string, group: string, answers: DriftAnswer[]) => Promise<void>;
+  drift: (key: string, group: string, answers: DriftAnswer[]) => Promise<boolean>;
   copy: (text: string) => void;
   jump: (vid: string) => void;
   gloss: (id: string) => void;

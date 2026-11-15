@@ -1,14 +1,17 @@
 // The blind judge's answer on an open card, and the pile headers of the decisions list. The person rules: the
 // judge's answer goes into the card only when they use it, and the bulk confirm asks twice.
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { isDrift, isProp, isWord, judgeAnswers, judgeDrift, judgeOf, judgeReady, judgeRulings, judgeSummary, PILES, sureness, type Call } from "../judged";
 import type { Pile } from "../types";
 import type { CardApi } from "./Cards";
 
+/** Whether the judge is hidden, while the person answers a calibration sample blind. */
+export const BlindContext = createContext(false);
+
 /** What the judge would answer, why, and how sure it is. */
 export function JudgeNote({ c, use }: { c: Call; use: () => void }) {
-  const j = judgeOf(c);
-  if (!j) return null;
+  const j = judgeOf(c), blind = useContext(BlindContext);
+  if (!j || blind) return null;
   return (
     <div className={`judge p-${j.pile}`}>
       <p className="jl"><b>Judge</b><span>{judgeSummary(c)}</span><span className="js">{sureness(j)}</span></p>

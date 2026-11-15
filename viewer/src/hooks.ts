@@ -75,22 +75,24 @@ function useSave(runId: string, clear: (batch: string) => void, reload: () => Pr
   /** Passages the run took but the viewer file did not catch up with: what to tell the reader (A1-16c). */
   const [savedOnly, setSavedOnly] = useState<Record<string, string>>({});
   /** Save under `key`: a passage's batch, or "w|<question>" for a doubted word, saved through one of its batches. */
-  const save = async (key: string, list: Answer[], word?: { batch: string; question: string }) => {
+  const save = async (key: string, list: Answer[], word?: { batch: string; question: string }): Promise<boolean> => {
     setSaving(key);
     const r = await saveDecision(runId, word?.batch ?? key, list, word?.question);
     setErrors((e) => { const o = { ...e }; if (!r.saved && r.note) o[key] = r.note; else delete o[key]; return o; });
     if (r.saved && r.note) setSavedOnly((s) => ({ ...s, [key]: r.note! }));
     if (r.saved) { clear(key); await reload(); }
     setSaving(null);
+    return r.saved;
   };
   /** A save under `key` that leaves no picks behind: a glossary ruling or a drift ruling. */
-  const send = async (key: string, go: () => Promise<SaveResult>) => {
+  const send = async (key: string, go: () => Promise<SaveResult>): Promise<boolean> => {
     setSaving(key);
     const r = await go();
     setErrors((e) => { const o = { ...e }; if (!r.saved && r.note) o[key] = r.note; else delete o[key]; return o; });
     if (r.saved && r.note) setSavedOnly((s) => ({ ...s, [key]: r.note! }));
     if (r.saved) await reload();
     setSaving(null);
+    return r.saved;
   };
   /** Rule on a form's glossary proposals under `key` ("g|<form>"). */
   const rule = (key: string, rulings: GlossaryRuling[]) => send(key, () => saveRulings(runId, rulings));

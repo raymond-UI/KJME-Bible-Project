@@ -1,7 +1,7 @@
 // One book under review: the text on the left, the rail of checks on the right (a bottom sheet on narrow screens).
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import type { Manifest, ViewerData } from "./types";
-import type { Answers } from "./answers";
+import type { DriftAnswer, GlossaryRuling, Manifest, ViewerData } from "./types";
+import type { Answer, Answers } from "./answers";
 import { RulesContext } from "./components/Rules";
 import { buildModel, type Group, type Model, type Tier, type View } from "./model";
 import { firstOpen, keyAction, messageText, nextOpen, tally, type KeyAction, type Review } from "./review";
@@ -12,8 +12,10 @@ import {
 import { Doc, verseDomId } from "./components/Doc";
 import { DecisionCard, GroupCard, type CardApi } from "./components/Cards";
 import { WordCard } from "./components/Words";
-import { PileHead } from "./components/Judge";
-import { isDrift, isProp, isWord, piled } from "./judged";
+import { BlindContext, PileHead } from "./components/Judge";
+import { CalibHead, CalibStart } from "./components/Calibration";
+import { callLabel, cardKey, drawSample, normAnswers, normDrift, normRulings, type Calib, type Norm } from "./calibrate";
+import { isDrift, isProp, isWord, piled, type Call } from "./judged";
 import { ProposalCard } from "./components/Proposals";
 import { DriftCard } from "./components/Drift";
 import { CollapseButton, CopyFallback, Foot, MiniRail, Progress, SheetHandle, Steps, TierList, type Mode } from "./components/Rail";
@@ -114,13 +116,45 @@ const NO_RULES = {};
 const openCount = (m: Model) => m.decs.filter((x) => x.d.status !== "resolved").length + m.words.filter((x) => x.w.status !== "resolved").length + m.props.length + m.drifts.filter((x) => x.f.status !== "resolved").length;
 const callCount = (m: Model) => m.decs.length + m.words.length + m.props.length + m.drifts.length;
 
+const callCard = (c: Call, api: CardApi) =>
+  isWord(c) ? <WordCard key={c.key} x={c} api={api} /> : isProp(c) ? <ProposalCard key={c.key} x={c} api={api} /> : isDrift(c) ? <DriftCard key={c.key} x={c} api={api} /> : <DecisionCard key={c.key} x={c} api={api} />;
+
+type CalibState = ReturnType<typeof useCalib>;
+
+/** The decisions list: the judge's piles, or while calibrating, only the sample with the judge hidden. */
+function Calls({ model, api, cal }: { model: Model; api: CardApi; cal: CalibState }) {
+  const piles = piled(model.decs, model.words, model.props, model.drifts);
+  const all = piles.flatMap((p) => p.calls);
+  if (cal.calib) {
+    const by = new Map(all.map((c) => [c.key, c]));
+    return (
+      <BlindContext.Provider value={!cal.finished}>
+        <CalibHead c={cal.calib} stop={cal.stop} />
+        {cal.calib.keys.map((k) => by.get(k)).filter((c): c is Call => !!c).map((c) => callCard(c, api))}
+      </BlindContext.Provider>
+    );
+  }
+  const open = piles.filter((p) => p.pile !== "done").flatMap((p) => p.calls);
+  return (
+    <>
+      {api.live && <CalibStart start={() => cal.start(open)} />}
+      {piles.map(({ pile, calls }) => (
+        <Fragment key={pile}>
+          <PileHead pile={pile} calls={calls} api={api} />
+          {calls.map((c) => callCard(c, api))}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 /** The rail of checks: a side panel, a collapsed button, or a bottom sheet on narrow screens. */
-function Rail({ nav, model, api, railc, setRail, listRef, copied, left, doneEdits, flagged, changed, copy, children }: {
-  nav: ReturnType<typeof useNav>; model: Model; api: CardApi; railc: boolean; setRail: (c: boolean) => void;
+function Rail({ nav, model, api, cal, railc, setRail, listRef, copied, left, doneEdits, flagged, changed, copy, children }: {
+  nav: ReturnType<typeof useNav>; model: Model; api: CardApi; cal: CalibState; railc: boolean; setRail: (c: boolean) => void;
   listRef: RefObject<HTMLDivElement | null>; copied: boolean;
   left: number; doneEdits: number; flagged: number; changed: number; copy: () => void; children: ReactNode;
 }) {
-  const { groups, items, decs, words } = model, { active, mode, tier } = nav;
+  const { groups, items } = model, { active, mode, tier } = nav;
   const card = (g: Group) => <GroupCard key={g.key} gr={g} api={api} />;
   const expand = () => { setRail(false); setTimeout(() => scrollCard(active, listRef.current), 50); };
   const openSheet = (e: { target: EventTarget }) => { if (narrow() && !(e.target as Element).closest("button")) nav.setSheetOpen(true); };
@@ -135,18 +169,43 @@ function Rail({ nav, model, api, railc, setRail, listRef, copied, left, doneEdit
       </div>
       <div className="list" id="list" ref={listRef}>
         {mode === "calls"
-          ? piled(decs, words, model.props, model.drifts).map(({ pile, calls }) => (
-            <Fragment key={pile}>
-              <PileHead pile={pile} calls={calls} api={api} />
-              {calls.map((c) => (isWord(c) ? <WordCard key={c.key} x={c} api={api} /> : isProp(c) ? <ProposalCard key={c.key} x={c} api={api} /> : isDrift(c) ? <DriftCard key={c.key} x={c} api={api} /> : <DecisionCard key={c.key} x={c} api={api} />))}
-            </Fragment>
-          ))
+          ? <Calls model={model} api={api} cal={cal} />
           : <TierList tier={tier} groups={groups} active={active} status={api.status} left={left} flagged={flagged} showDone={nav.showDone} toggleDone={() => nav.setShowDone((s) => !s)} card={card} />}
         {children}
       </div>
       <Foot mode={mode} decisions={callCount(model)} open={openCount(model)} flagged={flagged} changed={changed} copied={copied} copy={copy} showCalls={() => nav.pickMode("calls")} />
     </aside>
   );
+}
+
+/** The calibration sample, kept in the browser per run, and noting each answer the person saves to it. */
+function useCalib(runId: string) {
+  const [calib, setCalib] = useStored<Calib | null>("calib:" + runId, null);
+  const finished = !!calib && calib.keys.every((k) => calib.mine[k]);
+  const start = (open: Call[]) => setCalib(drawSample(runId, open, callLabel));
+  const stop = () => setCalib(null);
+  const note = (saveKey: string, norm: Norm) => {
+    const k = cardKey(saveKey);
+    if (calib && calib.keys.includes(k)) setCalib({ ...calib, mine: { ...calib.mine, [k]: { norm, at: Date.now() } } });
+  };
+  return { calib, finished, start, stop, note };
+}
+
+/** The saves the cards make, noting each one in the calibration sample once the run holds it. */
+function noted(dec: ReturnType<typeof useDecisions>, model: Model, cal: CalibState) {
+  if (!cal.calib) return {};
+  const then = async (ok: Promise<boolean>, key: string, norm: () => Norm) => { const saved = await ok; if (saved) cal.note(key, norm()); return saved; };
+  return {
+    save: (key: string, list: Answer[], word?: { batch: string; question: string }) => then(dec.save(key, list, word), key, () => normAnswers(list)),
+    rule: (key: string, list: GlossaryRuling[]) => then(dec.rule(key, list), key, () => normRulings(list)),
+    drift: (key: string, group: string, list: DriftAnswer[]) => then(dec.drift(key, group, list), key, () => normDrift(model.drifts.find((x) => x.key === key)!.f, list)),
+  };
+}
+
+/** Saving the cards' answers, and the calibration sample that notes them. */
+function useSaves(runId: string, reload: () => Promise<void>, model: Model) {
+  const dec = useDecisions(runId, reload), cal = useCalib(runId);
+  return { dec, cal, saves: noted(dec, model, cal) };
 }
 
 /** The open menu or sheet, and what the glossary is showing. */
@@ -212,6 +271,8 @@ function cardHandlers(model: Model, rv: ReviewState, nav: Nav, openGloss: (q: st
   };
 }
 
+const viewSetter = (setView: (v: View) => void, close: () => void) => (v: View) => { setView(v); close(); };
+
 /** The rail folds away on wide screens only. */
 const shellClass = (railc: boolean, isNarrow: boolean) => (railc && !isNarrow ? "shell railc" : "shell");
 
@@ -225,7 +286,7 @@ export function Viewer({ data, manifest, code, switchBook, live, reload }: {
   const model = useMemo(() => buildModel(data), [data]);
   const R = data.run;
   const rv = useReview(R.id, model.ordered), { status, review } = rv;
-  const dec = useDecisions(R.id, reload), { answers } = dec;
+  const { dec, cal, saves } = useSaves(R.id, reload, model), { answers } = dec;
   const set = useSettings(), { view, focus, mech, railc, setRail } = set;
   const nav = useNav(model, review, setRail), { active } = nav;
   const ov = useOverlays(), { overlay, close } = ov;
@@ -237,10 +298,10 @@ export function Viewer({ data, manifest, code, switchBook, live, reload }: {
   const t = tally(model, review, answers);
   const copy = () => cp.copy(messageOf(data, review, t, answers));
   const api: CardApi = {
-    ...act, data, model, active, status, ...dec, live, copy: cp.copy,
+    ...act, data, model, active, status, ...dec, ...saves, live, copy: cp.copy,
     ...cardHandlers(model, rv, nav, ov.openGloss),
   };
-  const setView = (v: View) => { set.setView(v); close(); };
+  const setView = viewSetter(set.setView, close);
   const jump = act.jump;
 
   return (
@@ -251,7 +312,7 @@ export function Viewer({ data, manifest, code, switchBook, live, reload }: {
           <Doc data={data} model={model} view={view} mech={mech} focus={focus} active={active} status={status} onPick={act.onPick} />
         </div>
         <Rail
-          nav={nav} model={model} api={api} railc={railc} setRail={setRail} listRef={nav.list} copied={cp.copied}
+          nav={nav} model={model} api={api} cal={cal} railc={railc} setRail={setRail} listRef={nav.list} copied={cp.copied}
           left={t.left} doneEdits={t.doneEdits} flagged={t.flagged.length} changed={t.changed.length} copy={copy}
         >
           {cp.fallback !== null && <CopyFallback text={cp.fallback} />}
