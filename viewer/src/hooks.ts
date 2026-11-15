@@ -61,6 +61,8 @@ function useAnswers(runId: string) {
   return {
     answers,
     pick: (batch: string, q: Question, p: Pick) => setAnswers({ ...answers, [batch]: { ...answers[batch], [questionKey(q)]: savedPick(q, p) } }),
+    pickAll: (batch: string, picks: [Question, Pick][]) =>
+      setAnswers({ ...answers, [batch]: { ...answers[batch], ...Object.fromEntries(picks.map(([q, p]) => [questionKey(q), savedPick(q, p)])) } }),
     clear: (batch: string) => { const a = { ...answers }; delete a[batch]; setAnswers(a); },
   };
 }
@@ -87,7 +89,7 @@ function useSave(runId: string, clear: (batch: string) => void, reload: () => Pr
 export function useDecisions(runId: string, reload: () => Promise<void>) {
   const ans = useAnswers(runId);
   const sv = useSave(runId, ans.clear, reload);
-  return { answers: ans.answers, pickAnswer: ans.pick, saving: sv.saving, saveErrors: sv.errors, savedOnly: sv.savedOnly, save: sv.save };
+  return { answers: ans.answers, pickAnswer: ans.pick, pickAll: ans.pickAll, saving: sv.saving, saveErrors: sv.errors, savedOnly: sv.savedOnly, save: sv.save };
 }
 
 /** Copy to the clipboard, or show the text to copy by hand when the clipboard is blocked. */

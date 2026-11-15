@@ -1,5 +1,5 @@
 // One book under review: the text on the left, the rail of checks on the right (a bottom sheet on narrow screens).
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Manifest, ViewerData } from "./types";
 import type { Answers } from "./answers";
 import { RulesContext } from "./components/Rules";
@@ -12,6 +12,8 @@ import {
 import { Doc, verseDomId } from "./components/Doc";
 import { DecisionCard, GroupCard, type CardApi } from "./components/Cards";
 import { WordCard } from "./components/Words";
+import { PileHead } from "./components/Judge";
+import { isWord, piled } from "./judged";
 import { CollapseButton, CopyFallback, Foot, MiniRail, Progress, SheetHandle, Steps, TierList, type Mode } from "./components/Rail";
 import { BooksPop, GlossarySheet, MoreMenu, RunPop, TopBar, ViewMenu, type GlossFilter, type Overlay } from "./components/Chrome";
 
@@ -131,7 +133,12 @@ function Rail({ nav, model, api, railc, setRail, listRef, copied, left, doneEdit
       </div>
       <div className="list" id="list" ref={listRef}>
         {mode === "calls"
-          ? <>{decs.map((x) => <DecisionCard key={x.key} x={x} api={api} />)}{words.map((x) => <WordCard key={x.key} x={x} api={api} />)}</>
+          ? piled(decs, words).map(({ pile, calls }) => (
+            <Fragment key={pile}>
+              <PileHead pile={pile} calls={calls} api={api} />
+              {calls.map((c) => (isWord(c) ? <WordCard key={c.key} x={c} api={api} /> : <DecisionCard key={c.key} x={c} api={api} />))}
+            </Fragment>
+          ))
           : <TierList tier={tier} groups={groups} active={active} status={api.status} left={left} flagged={flagged} showDone={nav.showDone} toggleDone={() => nav.setShowDone((s) => !s)} card={card} />}
         {children}
       </div>

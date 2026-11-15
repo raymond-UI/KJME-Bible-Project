@@ -6,6 +6,8 @@ import { groupLabel, who, type DecisionItem, type Group, type Item, type Model }
 import type { Status } from "./Doc";
 import { Diff, HowDecided, PlainRuns, Reason, Snippet } from "./bits";
 import { Prose } from "./Rules";
+import { JudgeNote } from "./Judge";
+import { judgeHeldPick } from "../judged";
 
 export interface CardApi {
   data: ViewerData;
@@ -27,7 +29,9 @@ export interface CardApi {
   undo: (key: string) => void;
   setNote: (key: string, text: string) => void;
   pickAnswer: (batch: string, q: Question, p: Pick) => void;
-  save: (key: string, answers: Answer[], word?: { batch: string; question: string }) => void;
+  /** Several picks in one passage at once (the judge's answer, used). */
+  pickAll: (batch: string, picks: [Question, Pick][]) => void;
+  save: (key: string, answers: Answer[], word?: { batch: string; question: string }) => Promise<void>;
   copy: (text: string) => void;
   jump: (vid: string) => void;
   gloss: (id: string) => void;
@@ -249,8 +253,10 @@ function OpenWithoutWords({ d, run }: { d: PassageDecision; run: string }) {
 
 function OpenBody({ d, api }: { d: PassageDecision; api: CardApi }) {
   if (!d.questions.length) return <OpenWithoutWords d={d} run={api.data.run.id} />;
+  const useJudge = () => api.pickAll(d.batch, d.questions.flatMap((q) => { const p = judgeHeldPick(d, q); return p ? [[q, p] as [Question, Pick]] : []; }));
   return (
     <>
+      <JudgeNote c={{ key: `d|${d.batch}`, d }} use={useJudge} />
       {d.questions.map((q, qi) => <QuestionBlock key={qi} d={d} q={q} qi={qi} api={api} />)}
       <Settled d={d} api={api} />
       <SaveBar d={d} api={api} />

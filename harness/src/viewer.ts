@@ -10,6 +10,7 @@ import type { SourceVerse } from "./source.js";
 import { choicesFor, chosenIndex, split, type Comment, type Drafted } from "./answer.js";
 import { touches, type Disputed } from "./hold.js";
 import { ruleBook } from "./rules.js";
+import { pileOf, type PreAnswer } from "./answering.js";
 import { bookOfRun, manifestClash } from "./runscope.js";
 
 interface Layer { start: number; end: number; cls: string; ch?: string }
@@ -259,6 +260,13 @@ function around(text: string, wording: string | null): [string, string, string] 
   return i < 0 ? [text, "", ""] : [text.slice(0, i), text.slice(i, i + wording!.length), text.slice(i + wording!.length)];
 }
 
+/** The judge's pre-answers by kind and item: what a card offers the person, never what it saves. */
+function judgedOf(answers: PreAnswer[]): Map<string, any> {
+  const m = new Map<string, any>();
+  for (const a of answers) m.set(`${a.kind}|${a.item}`, { answer: a.answer, reason: a.reason, rule: a.rule, confidence: a.confidence, pile: pileOf(a) });
+  return m;
+}
+
 export function buildViewerData(store: Store, source: Map<string, SourceVerse>) {
   const accepted: Record<string, any> = existsSync(store.path("accepted.json")) ? readJson(store.path("accepted.json")) : {};
   const decisions = store.all("decisions");
@@ -365,7 +373,9 @@ export function buildViewerData(store: Store, source: Map<string, SourceVerse>) 
   }
   decisionsOut.sort((a, b) => a.batch.localeCompare(b.batch, undefined, { numeric: true }));
 
-  const words = wordsFor(escById, accepted, source);
+  const judged = judgedOf(store.all("judge_answers"));
+  for (const d of decisionsOut) d.judge = d.status === "open" ? judged.get(`held|${d.batch}`) ?? null : null;
+  const words = wordsFor(escById, accepted, source).map((w) => ({ ...w, judge: w.status === "open" ? judged.get(`word|${w.id}`) ?? null : null }));
 
   return {
     decisions: decisionsOut,

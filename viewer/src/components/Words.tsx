@@ -5,6 +5,8 @@ import type { WordQuestion, WordVerse } from "../types";
 import { changeAll, keepAll, verseKey, wordAnswers, wordLine, wordParts, type WordPicks } from "../words";
 import type { WordItem } from "../model";
 import { CallCard, type CardApi } from "./Cards";
+import { JudgeNote } from "./Judge";
+import { judgeWordPicks } from "../judged";
 
 type Way = "keep" | "change" | "verse" | null;
 
@@ -77,6 +79,11 @@ function OpenWord({ w, api }: { w: WordQuestion; api: CardApi }) {
   return (
     <>
       <p className="ctx2">{w.verses[0]!.question}</p>
+      <JudgeNote c={{ key: `w|${w.id}`, w }} use={() => {
+        const p = judgeWordPicks(w);
+        if (w.verses.every((v) => p[verseKey(v)] === null)) setWay("keep");
+        else { setPerVerse(p); setWay("verse"); }
+      }} />
       <Everywhere w={w} way={way} setWay={setWay} byForm={byForm} setForm={(f, t) => setByForm({ ...byForm, [f]: t })} />
       {way === "verse"
         ? w.verses.map((v) => <VerseAnswer key={verseKey(v)} v={v} pick={perVerse[verseKey(v)]} set={(p) => setPerVerse({ ...perVerse, [verseKey(v)]: p })} api={api} />)

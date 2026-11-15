@@ -7,7 +7,9 @@ import type { WordQuestion, WordVerse } from "./types";
 export type WordPicks = Record<string, string | null>;
 
 const formOf = (v: WordVerse) => v.kjv.toLowerCase();
-export const verseKey = (v: WordVerse) => `${v.verse}|${formOf(v)}`;
+/** The key a verse's pick is kept under: the verse and the form of the word in it. */
+export const pickKey = (verse: string, kjv: string) => `${verse}|${kjv.toLowerCase()}`;
+export const verseKey = (v: WordVerse) => pickKey(v.verse, v.kjv);
 
 /** Every verse kept. */
 export const keepAll = (w: WordQuestion): WordPicks => Object.fromEntries(w.verses.map((v) => [verseKey(v), null]));

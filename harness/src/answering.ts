@@ -14,10 +14,10 @@ export interface Evidence { dictionary: string[]; original: string[] }
 export interface JVerse { id: string; ref: string; kjv: string; text?: string }
 
 export interface WordItem { kind: "word"; id: string; forms: string[]; question: string; verses: (JVerse & { form: string })[] }
-export interface Choice { wording: string | null; reads: string }
+interface HeldChoice { wording: string | null; reads: string }
 export interface HeldItem {
   kind: "held"; id: string; why: string; verses: JVerse[];
-  questions: { verse: string; ref: string; kjv: string; choices: Choice[]; recommended: number }[];
+  questions: { verse: string; ref: string; kjv: string; choices: HeldChoice[]; recommended: number }[];
 }
 export interface Proposal { id: string; sense: string; update: string; applies_when?: string; not_when?: string; examples: string[] }
 export interface GlossaryItem {
@@ -46,7 +46,7 @@ export const pileOf = (a: Pick<PreAnswer, "sure" | "agrees">): Pile => (!a.sure 
 const line = (v: JVerse, n?: number) => `${n === undefined ? "" : `[${n}] `}${v.ref}\n  KJV: ${v.kjv}${v.text ? `\n  Now: ${v.text}` : ""}`;
 const lookups = (e: Evidence) =>
   `<lookups>\n${e.dictionary.length ? e.dictionary.join("\n") : "(no dictionary entry)"}\n\n${e.original.join("\n\n")}\n</lookups>`;
-const tail = `"reason": "two sentences at most, citing verses as chapter:verse, never by their [n]", "rule": "the one-line rule your answer follows, which could decide other cases like it, or null", "confidence": 0.0-1.0 (how sure you are a careful editor would rule the same; under ${SURE} means a person should look closely)`;
+const tail = `"reason": "two sentences at most, citing verses as chapter:verse and choices by their wording, never by number", "rule": "the one-line rule your answer follows, which could decide other cases like it, or null", "confidence": 0.0-1.0 (how sure you are a careful editor would rule the same; under ${SURE} means a person should look closely)`;
 const keepOr = (w: string | null, kjv: string) => (w === null ? `keep "${kjv}"` : `"${w}"`);
 
 function wordPrompt(w: WordItem, e: Evidence): string {

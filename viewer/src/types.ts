@@ -55,6 +55,13 @@ export interface Choice {
 /** One disputed KJV span in one verse, and every distinct answer to it. `chosen` is the answer a decided passage took, or -1. */
 export interface Question { verse: string; ref: string; kjv: string; choices: Choice[]; chosen: number }
 
+/** Where the judge's answer puts an item: sure and agrees with the translators, sure and disagrees, or unsure. */
+export type Pile = "confirm" | "look" | "review";
+/** The blind judge's pre-answer for an open item. Shown and offered to the person, never saved by itself. */
+export interface Judged<A> { answer: A; reason: string; rule: string | null; confidence: number; pile: Pile }
+/** The judge's answer to one held question: a listed choice by position, or its own wording (`choice` null). */
+export interface HeldPick { verse_id: string; kjv: string; choice: number | null; wording: string | null }
+
 /** An escalated passage: the disputed words as questions, and the edits that stand whatever the answers. */
 export interface PassageDecision {
   batch: string; status: string; resolved_by: string | null; resolution: string | null;
@@ -62,6 +69,7 @@ export interface PassageDecision {
   question: string; context: string; why: string; rerun: string; technical: string; trigger: string;
   questions: Question[];
   settled: ChangePair[];
+  judge?: Judged<HeldPick[]> | null;
 }
 
 /** One verse a doubted word is in: the accepted text split around the word, and what the translator asked. */
@@ -71,6 +79,7 @@ export interface WordVerse { verse: string; ref: string; batch: string; kjv: str
 export interface WordQuestion {
   id: string; key: string; status: string; forms: string[]; escalations: string[]; verses: WordVerse[];
   answer: { kjv: string; wording: string | null }[] | null;
+  judge?: Judged<{ verse_id: string; kjv: string; wording: string | null }[]> | null;
 }
 
 export interface GlossaryEntry {
