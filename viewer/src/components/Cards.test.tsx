@@ -15,7 +15,7 @@ const model = buildModel(data);
 const noop = () => {};
 const api = (o: Partial<CardApi> = {}): CardApi => ({
   data, model, active: null, status: () => null, note: () => "", answers: {}, live: true, saving: null, saveErrors: {}, savedOnly: {}, focusNote: 0,
-  open: noop, approve: noop, flag: noop, undo: noop, setNote: noop, pickAnswer: noop, pickAll: noop, save: async () => {}, rule: async () => {}, copy: noop, jump: noop, gloss: noop, ...o,
+  open: noop, approve: noop, flag: noop, undo: noop, setNote: noop, pickAnswer: noop, pickAll: noop, save: async () => {}, rule: async () => {}, drift: async () => {}, copy: noop, jump: noop, gloss: noop, ...o,
 });
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 const card = (key: string, o: Partial<CardApi> = {}) => html(<GroupCard gr={model.groupBy.get(key)!} api={api({ active: key, ...o })} />);

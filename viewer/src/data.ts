@@ -1,5 +1,5 @@
 // Where the data comes from: a standalone build inlines it; the web app fetches data/index.json and one file per book.
-import type { GlossaryRuling, Manifest, ViewerData } from "./types";
+import type { DriftAnswer, GlossaryRuling, Manifest, ViewerData } from "./types";
 import type { Answer } from "./answers";
 import { readReply, type SaveResult } from "./save";
 
@@ -56,12 +56,17 @@ export async function saveDecision(run: string, batch: string, answers: Answer[]
 }
 
 /** Rule on a form's proposed glossary entries through the dev server. */
-export async function saveRulings(run: string, rulings: GlossaryRuling[]): Promise<SaveResult> {
+async function post(path: string, run: string, body: object): Promise<SaveResult> {
   try {
-    const r = await fetch("api/glossary", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ run, rulings }) });
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ run, ...body }) });
     return readReply(run, r.status, await r.text());
   } catch (e) { return { saved: false, note: `Could not reach the server: ${(e as Error).message}` }; }
 }
+
+export const saveRulings = (run: string, rulings: GlossaryRuling[]) => post("api/glossary", run, { rulings });
+
+/** Rule on a drift group: how its form reads in each verse the card shows. */
+export const saveDrift = (run: string, group: string, answers: DriftAnswer[]) => post("api/drift", run, { group, answers });
 
 /** localStorage under the "kjme:" prefix, the same keys the single-file viewer used. */
 export const store = {

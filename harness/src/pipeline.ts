@@ -1,6 +1,6 @@
 // Stages 3 to 9 for each batch (PIPELINE.md), run chapter by chapter.
 import { Agents, StopRun } from "./agents.js";
-import { materialize, mechanicalRaw, changeKey, type Candidate, type CheckReport } from "./checks.js";
+import { materialize, mechanicalRaw, changeKey, type Candidate, type CheckReport, type RawVerse } from "./checks.js";
 import { planBatches, type BatchPlan } from "./batching.js";
 import { pretagVerse, c11, type PretaggedVerse, type Tables, type Locked } from "./pretag.js";
 import { chapterVerses } from "./source.js";
@@ -10,7 +10,8 @@ import type { Reference } from "./reference.js";
 import type { SourceVerse } from "./source.js";
 import type { Store } from "./store.js";
 import { existsSync } from "node:fs";
-import { provisional, type Disputed, type FinalReview } from "./hold.js";
+import { provisional, rawChange, type Disputed, type FinalReview } from "./hold.js";
+import { readsAs, reword, type DriftAnswer } from "./drift.js";
 import { applyAnswers, type Answer } from "./answer.js";
 import { lowConfidence, normalizeTrigger, uncertainChanges, type Asked } from "./escalation.js";
 import { keptDoubts, Questions, triageDoubts } from "./doubts.js";
@@ -507,7 +508,12 @@ function checkedAnswers(ctx: PipelineCtx, b: string, base: Candidate["verses"], 
   const kjv = new Map(verses.map((v) => [v.id, ctx.source.get(v.id)!.text]));
   const a = applyAnswers(base, kjv, answers, by);
   if (a.errors.length) throw new Error(a.errors.join("; "));
-  const m = materialize({ verses: a.verses }, { id: `${b}.human`, batch_id: b, author: "human", attempt: 1 }, verses, ctx.tables, ctx.glossary);
+  return checkedVerses(ctx, b, verses, a.verses);
+}
+
+/** A person's text for a batch, checked and recorded as the human's candidate; a hard failure refuses it. */
+function checkedVerses(ctx: PipelineCtx, b: string, verses: PretaggedVerse[], raw: RawVerse[]): Candidate {
+  const m = materialize({ verses: raw }, { id: `${b}.human`, batch_id: b, author: "human", attempt: 1 }, verses, ctx.tables, ctx.glossary);
   const hard = m.report.results.filter((r) => r.severity === "hard" && !r.passed);
   if (hard.length) throw new Error(hard.map((r) => `${r.verse_id ?? b} ${r.check}: ${r.detail}`).join("; "));
   m.candidate.eligible = true;
@@ -551,6 +557,53 @@ export function answerQuestion(ctx: PipelineCtx, questionId: string, answers: An
   }
   ctx.questions?.answer(questionId, answers, by);
   return { batches: [...new Set(open.map((e) => e.batch_id as string))], ruled };
+}
+
+/** The latest consistency record for a drift group. */
+function driftRecord(ctx: PipelineCtx, groupId: string): any {
+  const rec = ctx.store.all("consistency").filter((r) => r.group?.id === groupId).pop();
+  if (!rec) throw new Error(`no consistency group ${groupId}`);
+  return rec;
+}
+
+/** One batch's verses with the drift answers written in, or the reasons they cannot be. */
+function reworded(ctx: PipelineCtx, ids: string[], accepted: Record<string, any>, form: string, answers: DriftAnswer[], by: string): { raw: RawVerse[]; errors: string[] } {
+  const errors: string[] = [];
+  const raw = ids.map((id) => {
+    const v = accepted[id], a = answers.find((x) => x.verse_id === id), kjv = ctx.source.get(id)!.text;
+    if (!a || readsAs(kjv, v, form, a.wording)) return { id, text: v.text, changes: v.changes.filter((c: any) => !c.auto).map(rawChange) };
+    const r = reword(kjv, v, form, a.wording, by);
+    if (typeof r === "string") { errors.push(r); return { id, text: v.text, changes: [] }; }
+    return r;
+  });
+  return { raw, errors };
+}
+
+/**
+ * A person's ruling on a drift group: how the form reads in each verse shown. Verses that already read so are left
+ * alone; the rest are rewritten, checked and accepted batch by batch, all or none. Returns the batches changed.
+ */
+export function ruleDrift(ctx: PipelineCtx, groupId: string, answers: DriftAnswer[], by: string): string[] {
+  const rec = driftRecord(ctx, groupId), form = rec.group.kjv_form as string;
+  const shown = new Set<string>(rec.group.verses.map((v: any) => v.verse_id));
+  const stray = answers.filter((a) => !shown.has(a.verse_id)).map((a) => a.verse_id);
+  if (stray.length) throw new Error(`not in ${groupId}: ${stray.join(", ")}`);
+  const accepted: Record<string, any> = readJson(ctx.store.path("accepted.json"));
+  const batches = latest(ctx.store.all("batches"));
+  const touched = [...new Set(answers.filter((a) => !readsAs(ctx.source.get(a.verse_id)!.text, accepted[a.verse_id], form, a.wording)).map((a) => accepted[a.verse_id].batch_id as string))];
+  const planned = touched.map((b) => {
+    const ids: string[] = batches.find((x) => x.id === b)!.verse_ids;
+    const r = reworded(ctx, ids, accepted, form, answers, by);
+    if (r.errors.length) throw new Error(r.errors.join("; "));
+    return { b, cand: checkedVerses(ctx, b, storedVerses(ctx, b), r.raw) };
+  });
+  for (const { b, cand } of planned) {
+    const decisionId = newId("D");
+    ctx.store.add("decisions", { id: decisionId, batch_id: b, decided_by: by, outcome: "select", winner: cand.id, final_verses: cand.verses, rationale: `Consistency ruling on ${groupId}.`, confidence: 1, supersedes: accepted[cand.verses[0]!.id]?.decision_id ?? null, at: now() });
+    applyAccepted(ctx, b, decisionId, cand.verses, []);
+  }
+  ctx.store.add("consistency", { ...rec, status: "ruled", ruling: answers, ruled_by: by, at: now() });
+  return touched;
 }
 
 /** Glossary rulings for a word's answers: edition-wide for a form answered alike everywhere, per verse otherwise. */

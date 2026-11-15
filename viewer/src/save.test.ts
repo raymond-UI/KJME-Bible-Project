@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { listenHost, readReply, ruleArgs, sameOrigin, saveReply, staleRun, validRule, validSave } from "./save";
+import { driftArgs, listenHost, readReply, ruleArgs, sameOrigin, saveReply, staleRun, validDrift, validRule, validSave } from "./save";
 
 test("a save names a run, a batch and answers", () => {
   expect(validSave({ run: "main-rut-1", batch: "RUT.1.b01", answers: [] })).toBe(true);
@@ -48,4 +48,14 @@ test("glossary rulings name entries by id and a known verdict, and become one ha
   expect(validRule({ ...ok, rulings: [{ id: "--by", verdict: "approve" }] })).toBe(false);
   expect(validRule({ ...ok, rulings: [{ id: "g-a", verdict: "maybe" }] })).toBe(false);
   expect(ruleArgs(ok)).toEqual(["glossary-rule", "--run", "main-GEN", "--rulings", JSON.stringify(ok.rulings)]);
+});
+
+test("a drift ruling names a run, a group with its punctuation, and a wording or null per verse", () => {
+  const ok = { run: "main-GEN", group: "G-GEN-said-unto-him-,-behold", answers: [{ verse_id: "GEN.24.3", wording: "to" }, { verse_id: "GEN.1.9", wording: null }] };
+  expect(validDrift(ok)).toBe(true);
+  expect(validDrift({ ...ok, group: "--run" })).toBe(false);
+  expect(validDrift({ ...ok, group: "G-has space" })).toBe(false);
+  expect(validDrift({ ...ok, answers: [{ verse_id: "GEN.1.9", wording: " " }] })).toBe(false);
+  expect(validDrift({ ...ok, answers: [] })).toBe(false);
+  expect(driftArgs(ok)).toEqual(["drift-rule", "--run", "main-GEN", "--group", ok.group, "--answers", JSON.stringify(ok.answers)]);
 });

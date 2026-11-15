@@ -2,8 +2,8 @@
 // item first; the person sees its answer, its reason and how sure it is, and rules. A judged answer is never saved
 // unless the person uses it, one card at a time or in bulk on the pile where the judge is sure and agrees.
 import { answerFor, type Answer, type Pick } from "./answers";
-import type { DecisionItem, ProposalItem, WordItem } from "./model";
-import type { GlossaryProposal, GlossaryRuling, Judged, PassageDecision, Pile, Question, WordQuestion } from "./types";
+import type { DecisionItem, DriftItem, ProposalItem, WordItem } from "./model";
+import type { DriftAnswer, DriftGroup, GlossaryProposal, GlossaryRuling, Judged, PassageDecision, Pile, Question, WordQuestion } from "./types";
 import { pickKey, wordAnswers, type WordPicks } from "./words";
 
 export const PILES: [Pile, string, string][] = [
@@ -13,18 +13,21 @@ export const PILES: [Pile, string, string][] = [
 ];
 
 /** A card in the decisions list: a held passage, a doubted word, or a form's proposed glossary entries. */
-export type Call = { key: string; d: PassageDecision } | { key: string; w: WordQuestion } | { key: string; g: GlossaryProposal };
+export type Call = { key: string; d: PassageDecision } | { key: string; w: WordQuestion } | { key: string; g: GlossaryProposal } | { key: string; f: DriftGroup };
 /** A card whose answer is wordings, saved through the run: a held passage or a doubted word. */
 type Worded = DecisionItem | WordItem;
 export const isWord = (c: Call): c is WordItem => "w" in c;
 export const isProp = (c: Call): c is ProposalItem => "g" in c;
-export const judgeOf = (c: Call): Judged<unknown> | null | undefined => (isWord(c) ? c.w.judge : isProp(c) ? c.g.judge : c.d.judge);
-// A ruled proposal leaves the export, so every proposal card is open.
-const isOpen = (c: Call) => isProp(c) || (isWord(c) ? c.w.status : c.d.status) !== "resolved";
+export const isDrift = (c: Call): c is DriftItem => "f" in c;
+/** The item a card holds, whatever its kind: its status and the judge's answer. */
+const itemOf = (c: Call): { status?: string; judge?: Judged<unknown> | null } => ("w" in c ? c.w : "g" in c ? c.g : "f" in c ? c.f : c.d);
+export const judgeOf = (c: Call): Judged<unknown> | null | undefined => itemOf(c).judge;
+// A ruled proposal leaves the export, so a proposal has no status and is always open.
+const isOpen = (c: Call) => itemOf(c).status !== "resolved";
 
 /** Open cards by the judge's pile, then open cards it has not judged, then decided ones. */
-export function piled(decs: DecisionItem[], words: WordItem[], props: ProposalItem[] = []): { pile: Pile | "unjudged" | "done"; calls: Call[] }[] {
-  const all: Call[] = [...decs, ...words, ...props];
+export function piled(decs: DecisionItem[], words: WordItem[], props: ProposalItem[] = [], drifts: DriftItem[] = []): { pile: Pile | "unjudged" | "done"; calls: Call[] }[] {
+  const all: Call[] = [...decs, ...words, ...props, ...drifts];
   const at = (p: Pile | "unjudged" | "done") => all.filter((c) =>
     p === "done" ? !isOpen(c) : isOpen(c) && (p === "unjudged" ? !judgeOf(c) : judgeOf(c)?.pile === p));
   return (["confirm", "look", "review", "unjudged", "done"] as const).map((pile) => ({ pile, calls: at(pile) })).filter((x) => x.calls.length);
@@ -57,8 +60,14 @@ export function judgeRulings(g: GlossaryProposal): GlossaryRuling[] | null {
   return out.every(Boolean) ? (out as GlossaryRuling[]) : null;
 }
 
+/** The judge's wording for every verse a drift group shows, or null when it skipped one. */
+export function judgeDrift(f: DriftGroup): DriftAnswer[] | null {
+  const out = f.verses.map((v) => f.judge?.answer.verses.find((a) => a.verse_id === v.id));
+  return out.every(Boolean) ? (out as DriftAnswer[]) : null;
+}
+
 /** Whether the judge gave a complete answer the person could use as it stands. */
-export const judgeReady = (c: Call): boolean => (isProp(c) ? !!judgeRulings(c.g) : !!judgeAnswers(c));
+export const judgeReady = (c: Call): boolean => (isProp(c) ? !!judgeRulings(c.g) : isDrift(c) ? !!judgeDrift(c.f) : !!judgeAnswers(c));
 
 /** What saving the judge's answer sends, or null when it leaves something unanswered. */
 export function judgeAnswers(c: Worded): Answer[] | null {
@@ -81,9 +90,31 @@ function rulingSummary(g: GlossaryProposal): string {
   }).join("; ");
 }
 
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The verses a drift answer would change from how they read now, by the wording it gives them. */
+function driftChanges(f: DriftGroup, answers: DriftAnswer[]): Map<string, string[]> {
+  const by = new Map<string, string[]>();
+  for (const v of f.verses) {
+    const a = answers.find((x) => x.verse_id === v.id), to = a?.wording ?? f.kjv_form;
+    if (!a || same(to, v.parts[1])) continue;
+    by.set(to, [...(by.get(to) ?? []), v.ref.replace(/^.* /, "")]);
+  }
+  return by;
+}
+
+function driftSummary(f: DriftGroup): string {
+  const list = judgeDrift(f);
+  if (!list) return "No complete answer";
+  const by = driftChanges(f, list);
+  if (!by.size) return "Leave every verse as it reads";
+  return [...by].map(([to, refs]) => `“${to}” in ${refs.join(", ")}`).join("; ");
+}
+
 /** The judge's answer in a line: "Keep everywhere", or each distinct answer with where it applies. */
 export function judgeSummary(c: Call): string {
   if (isProp(c)) return rulingSummary(c.g);
+  if (isDrift(c)) return driftSummary(c.f);
   const list = judgeAnswers(c);
   if (!list) return "No complete answer";
   if (list.every((a) => a.wording === null)) return isWord(c) ? "Keep everywhere" : "Keep the KJV words";

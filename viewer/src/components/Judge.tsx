@@ -1,7 +1,7 @@
 // The blind judge's answer on an open card, and the pile headers of the decisions list. The person rules: the
 // judge's answer goes into the card only when they use it, and the bulk confirm asks twice.
 import { useState } from "react";
-import { isProp, isWord, judgeAnswers, judgeOf, judgeReady, judgeRulings, judgeSummary, PILES, sureness, type Call } from "../judged";
+import { isDrift, isProp, isWord, judgeAnswers, judgeDrift, judgeOf, judgeReady, judgeRulings, judgeSummary, PILES, sureness, type Call } from "../judged";
 import type { Pile } from "../types";
 import type { CardApi } from "./Cards";
 
@@ -19,15 +19,18 @@ export function JudgeNote({ c, use }: { c: Call; use: () => void }) {
   );
 }
 
+/** Save one card's judged answer as the person's, if the judge gave a complete one. */
+async function confirmOne(c: Call, api: CardApi) {
+  if (isProp(c)) { const r = judgeRulings(c.g); return r && api.rule(c.key, r); }
+  if (isDrift(c)) { const a = judgeDrift(c.f); return a && api.drift(c.key, c.f.id, a); }
+  const list = judgeAnswers(c);
+  if (!list) return;
+  return isWord(c) ? api.save(c.key, list, { batch: c.w.verses[0]!.batch, question: c.w.id }) : api.save(c.d.batch, list);
+}
+
 /** Save each card's judged answer in turn, through the harness, as the person's. */
 async function confirmAll(calls: Call[], api: CardApi) {
-  for (const c of calls) {
-    if (isProp(c)) { const r = judgeRulings(c.g); if (r) await api.rule(c.key, r); continue; }
-    const list = judgeAnswers(c);
-    if (!list) continue;
-    if (isWord(c)) await api.save(c.key, list, { batch: c.w.verses[0]!.batch, question: c.w.id });
-    else await api.save(c.d.batch, list);
-  }
+  for (const c of calls) await confirmOne(c, api);
 }
 
 /** A pile's name and what to do with it; on the sure-and-agrees pile, confirming every card at once. */

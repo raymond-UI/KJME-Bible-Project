@@ -1,8 +1,9 @@
 // Hooks behind the viewer: saved settings, review and choices, copying, scrolling, the keyboard and menus.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { Group } from "./model";
-import type { GlossaryRuling, Question } from "./types";
-import { saveDecision, saveRulings, store } from "./data";
+import type { DriftAnswer, GlossaryRuling, Question } from "./types";
+import { saveDecision, saveDrift, saveRulings, store } from "./data";
+import type { SaveResult } from "./save";
 import { questionKey, savedPick, type Answer, type Answers, type Pick } from "./answers";
 import { seedRules, statusIn, withMark, type Mark, type Review } from "./review";
 import type { Overlay } from "./components/Chrome";
@@ -82,23 +83,27 @@ function useSave(runId: string, clear: (batch: string) => void, reload: () => Pr
     if (r.saved) { clear(key); await reload(); }
     setSaving(null);
   };
-  /** Rule on a form's glossary proposals under `key` ("g|<form>"). */
-  const rule = async (key: string, rulings: GlossaryRuling[]) => {
+  /** A save under `key` that leaves no picks behind: a glossary ruling or a drift ruling. */
+  const send = async (key: string, go: () => Promise<SaveResult>) => {
     setSaving(key);
-    const r = await saveRulings(runId, rulings);
+    const r = await go();
     setErrors((e) => { const o = { ...e }; if (!r.saved && r.note) o[key] = r.note; else delete o[key]; return o; });
     if (r.saved && r.note) setSavedOnly((s) => ({ ...s, [key]: r.note! }));
     if (r.saved) await reload();
     setSaving(null);
   };
-  return { saving, errors, savedOnly, save, rule };
+  /** Rule on a form's glossary proposals under `key` ("g|<form>"). */
+  const rule = (key: string, rulings: GlossaryRuling[]) => send(key, () => saveRulings(runId, rulings));
+  /** Rule on a drift group under `key` ("f|<group>"). */
+  const drift = (key: string, group: string, answers: DriftAnswer[]) => send(key, () => saveDrift(runId, group, answers));
+  return { saving, errors, savedOnly, save, rule, drift };
 }
 
 /** Answering escalated passages: the reader's picks and saving them, as the decision cards take them. */
 export function useDecisions(runId: string, reload: () => Promise<void>) {
   const ans = useAnswers(runId);
   const sv = useSave(runId, ans.clear, reload);
-  return { answers: ans.answers, pickAnswer: ans.pick, pickAll: ans.pickAll, saving: sv.saving, saveErrors: sv.errors, savedOnly: sv.savedOnly, save: sv.save, rule: sv.rule };
+  return { answers: ans.answers, pickAnswer: ans.pick, pickAll: ans.pickAll, saving: sv.saving, saveErrors: sv.errors, savedOnly: sv.savedOnly, save: sv.save, rule: sv.rule, drift: sv.drift };
 }
 
 /** Copy to the clipboard, or show the text to copy by hand when the clipboard is blocked. */

@@ -1,7 +1,7 @@
 // Dev server: the app with hot reload, the exported book data from public/, and saving decisions through the harness.
 // Saving runs the harness on this machine, so it is only offered to this machine (KJME_ALLOW_LAN=1 opens it to the LAN).
 import index from "./index.html";
-import { listenHost, resolveArgs, ruleArgs, sameOrigin, saveReply, staleRun, validRule, validSave, type ResolveBody, type RuleBody } from "./src/save";
+import { driftArgs, listenHost, resolveArgs, ruleArgs, sameOrigin, saveReply, staleRun, validDrift, validRule, validSave, type DriftBody, type ResolveBody, type RuleBody } from "./src/save";
 
 const port = Number(process.env.PORT ?? 3000);
 const HARNESS = `${import.meta.dir}/../harness`;
@@ -60,26 +60,34 @@ async function resolveDecision(req: Request): Promise<Response> {
   return new Response(r.body, { status: r.status });
 }
 
-/** A bad rulings request, or one for a run the viewer no longer holds. */
-async function ruleRefusal(body: unknown): Promise<Response | null> {
-  if (!validRule(body)) return new Response("Send {run, rulings: [{id, verdict, applies_when}]}.", { status: 400 });
+/** A ruling the harness runs as one command: how to check its body, and the command it becomes. */
+interface Ruling<B extends { run: string }> { valid: (b: unknown) => b is B; args: (b: B) => string[]; shape: string }
+
+/** A bad ruling request, or one for a run the viewer no longer holds. */
+async function rulingRefusal<B extends { run: string }>(r: Ruling<B>, body: unknown): Promise<Response | null> {
+  if (!r.valid(body)) return new Response(`Send ${r.shape}.`, { status: 400 });
   const held = (await manifestBooks()).some((b) => b.run === body.run);
   return held ? null : new Response(`The viewer no longer holds run ${body.run}. Reload the page and answer again.`, { status: 409 });
 }
 
-async function ruleAndExport(body: RuleBody): Promise<{ status: number; body: string }> {
-  const err = await harness(ruleArgs(body));
-  return saveReply(err, err ? null : await harness(["export-viewer", "--run", body.run]));
+async function runAndExport(args: string[], run: string): Promise<{ status: number; body: string }> {
+  const err = await harness(args);
+  return saveReply(err, err ? null : await harness(["export-viewer", "--run", run]));
 }
 
-/** Rule on proposed glossary entries, then re-export the book of the run the page shows. */
-async function ruleGlossary(req: Request): Promise<Response> {
+/** A route that runs one ruling through the harness, then re-exports the book of the run the page shows. */
+const rulingRoute = <B extends { run: string }>(r: Ruling<B>) => async (req: Request): Promise<Response> => {
   const body = await req.json().catch(() => null);
-  const refused = foreign(req) ?? (await ruleRefusal(body));
+  const refused = foreign(req) ?? (await rulingRefusal(r, body));
   if (refused) return refused;
-  const r = await serial(() => ruleAndExport(body as RuleBody));
-  return new Response(r.body, { status: r.status });
-}
+  const out = await serial(() => runAndExport(r.args(body as B), (body as B).run));
+  return new Response(out.body, { status: out.status });
+};
+
+/** Rule on proposed glossary entries. */
+const ruleGlossary = rulingRoute<RuleBody>({ valid: validRule, args: ruleArgs, shape: "{run, rulings: [{id, verdict, applies_when}]}" });
+/** Rule on a drift group: how its form reads in each verse. */
+const ruleDrift = rulingRoute<DriftBody>({ valid: validDrift, args: driftArgs, shape: "{run, group, answers: [{verse_id, wording}]}" });
 
 const server: Bun.Server<undefined> = Bun.serve({
   port,
@@ -89,6 +97,7 @@ const server: Bun.Server<undefined> = Bun.serve({
     "/api/live": (req): Response => Response.json({ send: allowed(req) }),
     "/api/resolve": { POST: resolveDecision },
     "/api/glossary": { POST: ruleGlossary },
+    "/api/drift": { POST: ruleDrift },
     "/data/*": async (req) => {
       const name = decodeURIComponent(new URL(req.url).pathname.slice("/data/".length));
       if (!/^[\w.-]+\.json$/.test(name)) return new Response("Not found", { status: 404 });

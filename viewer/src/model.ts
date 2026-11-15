@@ -1,5 +1,5 @@
 // Review model: groups identical edits so one check covers every place, and orders them into tiers.
-import type { Change, GlossaryEntry, GlossaryProposal, PassageDecision, Verse, ViewerData, WordQuestion } from "./types";
+import type { Change, DriftGroup, GlossaryEntry, GlossaryProposal, PassageDecision, Verse, ViewerData, WordQuestion } from "./types";
 
 export type Tier = "meaning" | "words" | "rule";
 export type Color = "meaning" | "archaic" | "minor";
@@ -31,6 +31,7 @@ export interface Group { key: string; tier: Tier; items: Item[]; c: Change; cat:
 export interface DecisionItem { key: string; d: PassageDecision }
 export interface WordItem { key: string; w: WordQuestion }
 export interface ProposalItem { key: string; g: GlossaryProposal }
+export interface DriftItem { key: string; f: DriftGroup }
 
 export interface Model {
   byId: Map<string, Verse>;
@@ -47,6 +48,8 @@ export interface Model {
   words: WordItem[];
   /** Proposed glossary entries, one card per form. */
   props: ProposalItem[];
+  /** Consistency drift groups, one card per form. */
+  drifts: DriftItem[];
 }
 
 /** Which check a change belongs to: routine forms and ratified rules are one check each; other edits group by wording. */
@@ -82,7 +85,8 @@ export function buildModel(data: ViewerData): Model {
   const words = (data.words ?? []).map((w) => ({ key: "w|" + w.id, w }))
     .sort((a, b) => Number(a.w.status === "resolved") - Number(b.w.status === "resolved") || b.w.verses.length - a.w.verses.length);
   const props = (data.proposals ?? []).map((g) => ({ key: "g|" + g.id, g }));
-  return { byId, gloss, items, itemBy, groups, groupBy, ordered, decs, decBy, words, props };
+  const drifts = (data.drifts ?? []).map((f) => ({ key: "f|" + f.id, f }));
+  return { byId, gloss, items, itemBy, groups, groupBy, ordered, decs, decBy, words, props, drifts };
 }
 
 export const groupLabel = (gr: Group) => (gr.key === "routine" ? "Routine forms" : CAT[gr.cat] ?? gr.cat);

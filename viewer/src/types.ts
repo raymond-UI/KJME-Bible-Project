@@ -95,6 +95,19 @@ export interface GlossaryProposal {
   judge?: Judged<JudgedRuling[]> | null;
 }
 
+/** How a drift group's form should read in one verse: `wording` null keeps the KJV word. */
+export interface DriftAnswer { verse_id: string; wording: string | null }
+
+/** A KJV form rendered more than one way in the book: a sample of its verses, each as it reads now. */
+export interface DriftGroup {
+  id: string; kjv_form: string; total: number; status: string;
+  /** The verses the consistency pass would patch, and what to. */
+  patched: Record<string, string | null>;
+  ruling: DriftAnswer[] | null;
+  verses: { id: string; ref: string; kjv: string; parts: [string, string, string] }[];
+  judge?: Judged<{ verdict: string; verses: DriftAnswer[]; changes: string[] }> | null;
+}
+
 export interface GlossaryEntry {
   id: string; kjv_form: string; forms: string[]; sense: string; update: string; category: string;
   status: string; uses: number; examples: string[]; notes: string; seed: boolean;
@@ -114,6 +127,8 @@ export interface ViewerData {
   words?: WordQuestion[];
   /** Proposed glossary entries awaiting a ruling. Older exports have none. */
   proposals?: GlossaryProposal[];
+  /** Consistency drift groups. Older exports have none. */
+  drifts?: DriftGroup[];
   run: RunSummary;
   book: string;
   chapters: number[];

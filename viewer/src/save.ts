@@ -23,6 +23,17 @@ export const validRule = (b: any): b is RuleBody =>
 /** The harness command that writes the rulings into the shared glossary. */
 export const ruleArgs = ({ run, rulings }: RuleBody): string[] => ["glossary-rule", "--run", run, "--rulings", JSON.stringify(rulings)];
 
+/** A person's ruling on a drift group: how its form reads in each verse it shows. */
+export interface DriftBody { run: string; group: string; answers: { verse_id: string; wording: string | null }[] }
+// Group ids carry the form's words and punctuation ("G-GEN-said-unto-him-,-behold"); they go to the harness as one argument, never through a shell.
+const GROUP = /^G-\S{1,160}$/;
+export const validDrift = (b: any): b is DriftBody =>
+  !!b && ID.test(String(b.run)) && GROUP.test(String(b.group)) && Array.isArray(b.answers) && b.answers.length > 0 &&
+  b.answers.every((a: any) => a && ID.test(String(a.verse_id)) && (a.wording === null || (typeof a.wording === "string" && a.wording.trim() !== "")));
+
+/** The harness command that rewrites the group's verses as the person ruled. */
+export const driftArgs = ({ run, group, answers }: DriftBody): string[] => ["drift-rule", "--run", run, "--group", group, "--answers", JSON.stringify(answers)];
+
 /** Why a save from a page built on another run must be refused, or null (A1-8): the viewer holds one run per book. */
 export function staleRun(books: { code: string; run: string }[], { run, batch }: ResolveBody): string | null {
   const have = books.find((b) => b.code === batch.split(".")[0]);

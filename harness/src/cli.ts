@@ -15,7 +15,8 @@ import { Unpriced } from "./llm.js";
 import { bindRun, missingRun, runTarget } from "./runscope.js";
 import { AnthropicGateway, ClaudeCodeGateway, MockGateway, OpenRouterGateway } from "./llm.js";
 import { mockRespond } from "./mock.js";
-import { runBook, acceptedMap, holdOpenEscalations, openEscalation, answeredCandidate, acceptResolution, answerQuestion, openConflicts, settleConflict, type PipelineCtx } from "./pipeline.js";
+import { runBook, acceptedMap, holdOpenEscalations, openEscalation, answeredCandidate, acceptResolution, answerQuestion, ruleDrift, openConflicts, settleConflict, type PipelineCtx } from "./pipeline.js";
+import { driftAnswersArg } from "./drift.js";
 import { consistencyPass } from "./consistency.js";
 import { writeReport } from "./report.js";
 import { exportViewer } from "./viewer.js";
@@ -189,6 +190,15 @@ function answerQuestionCmd(opts: Record<string, string | boolean>) {
   console.log(`Answered ${opts.question} in ${r.batches.length} batch(es); glossary ${r.ruled.join(", ")} (by ${by}).`);
 }
 
+/** drift-rule: a person's ruling on a consistency drift group, how its form reads in each verse shown. */
+function driftRuleCmd(opts: Record<string, string | boolean>) {
+  const { ctx, store, source } = context(opts);
+  const by = byOf(opts, ctx.config);
+  const changed = ruleDrift(ctx, String(opts.group), driftAnswersArg(opts.answers), by);
+  writeReport(store, source);
+  console.log(`Ruled ${opts.group}: ${changed.length ? `rewrote ${changed.join(", ")}` : "every verse already reads so"} (by ${by}).`);
+}
+
 /** Glossary conflicts: list the open ones, or settle one with --id and --pick existing|proposed. */
 function conflictsCmd(opts: Record<string, string | boolean>) {
   const { ctx, store } = context(opts);
@@ -348,6 +358,7 @@ async function main() {
     case "glossary-import": return glossaryImport(opts);
     case "glossary-review": return glossaryReview(opts);
     case "glossary-rule": return glossaryRule(opts);
+    case "drift-rule": return driftRuleCmd(opts);
     case "bakeoff": {
       // Compare translator models on chosen passages: --batches a,b --from <pilot run id>
       const bcfg = readJson(resolve(String(opts.config ?? join(HARNESS, "bakeoff.config.json"))));
@@ -378,6 +389,9 @@ async function main() {
   answer-question --question <id> --answers '[{verse_id, kjv, wording}]' [--by <name>]
                               answer a doubted word once, for every verse: wording null keeps it. A form answered
                               alike everywhere is ruled edition-wide, one answered differently by verse per verse
+  drift-rule --group <id> --answers '[{verse_id, wording}]' [--by <name>]
+                              rule how a drift group's form reads in each verse shown: wording null keeps
+                              the KJV word; verses that already read so are left alone
   conflicts [--id <escalation id> --pick existing|proposed [--by <name>]]   list or settle glossary conflicts
   hold                        rebuild open escalations' provisional text: undisputed edits kept, disputed words held
   consistency [--book RUT]    re-run the consistency pass

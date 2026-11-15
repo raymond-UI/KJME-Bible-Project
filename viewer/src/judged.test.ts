@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import { judgeAnswers, judgeHeldPick, judgeReady, judgeRulings, judgeSummary, piled } from "./judged";
+import { judgeAnswers, judgeDrift, judgeHeldPick, judgeReady, judgeRulings, judgeSummary, piled } from "./judged";
 import { draftRulings } from "./components/Proposals";
-import type { GlossaryProposal, PassageDecision, Question, WordQuestion } from "./types";
+import { draftDrift, readings } from "./components/Drift";
+import type { DriftGroup, GlossaryProposal, PassageDecision, Question, WordQuestion } from "./types";
 
 const verse = (id: string, kjv: string) => ({ verse: id, ref: id, batch: "GEN.30.b06", kjv, question: "donkey?", status: "open", parts: ["", kjv, ""] as [string, string, string] });
 const word = (o: Partial<WordQuestion> = {}): WordQuestion => ({
@@ -69,4 +70,27 @@ test("a person's glossary draft saves only when every entry is ruled", () => {
   expect(draftRulings(g, { "g-unto-besides": { verdict: "approve", when: "x" }, "g-unto-for": { verdict: "narrow", when: " " } })).toBeNull();
   expect(draftRulings(g, { "g-unto-besides": { verdict: "approve", when: "x" }, "g-unto-for": { verdict: "reject", when: "" } }))
     .toEqual([{ id: "g-unto-besides", verdict: "approve" }, { id: "g-unto-for", verdict: "reject" }]);
+});
+
+const dv = (id: string, now: string) => ({ id, ref: `Genesis ${id}`, kjv: "said unto them", parts: ["said ", now, " them"] as [string, string, string] });
+const drift = (o: Partial<DriftGroup> = {}): DriftGroup => ({
+  id: "G-GEN-unto", kjv_form: "unto", total: 9, status: "open", patched: {}, ruling: null,
+  verses: [dv("1:9", "to"), dv("24:3", "for"), dv("26:1", "to")], ...o,
+});
+
+test("the judge's drift answer is usable only when it words every verse, and says what would change", () => {
+  const f = drift({ judge: judged({ verdict: "drift", changes: ["24:3"], verses: [{ verse_id: "1:9", wording: "to" }, { verse_id: "24:3", wording: "to" }, { verse_id: "26:1", wording: "To" }] }) });
+  expect(judgeSummary({ key: "f|G-GEN-unto", f })).toBe("“to” in 24:3");
+  expect(judgeReady({ key: "f|G-GEN-unto", f: drift({ judge: judged({ verdict: "drift", changes: [], verses: [{ verse_id: "1:9", wording: "to" }] }) }) })).toBe(false);
+  const right = drift({ judge: judged({ verdict: "right", changes: [], verses: ["1:9", "24:3", "26:1"].map((id, i) => ({ verse_id: id, wording: i === 1 ? "for" : "to" })) }) });
+  expect(judgeSummary({ key: "f|G-GEN-unto", f: right })).toBe("Leave every verse as it reads");
+  expect(judgeDrift(right)).toHaveLength(3);
+  expect(piled([], [], [], [{ key: "f|a", f }, { key: "f|b", f: drift({ status: "resolved" }) }]).map((p) => p.pile)).toEqual(["look", "done"]);
+});
+
+test("a person's drift draft reads each verse as it stands unless changed, and the KJV form keeps it", () => {
+  const f = drift();
+  expect(readings(f)).toEqual(["to", "for"]);
+  expect(draftDrift(f, { "24:3": "Unto " })).toEqual([{ verse_id: "1:9", wording: "to" }, { verse_id: "24:3", wording: null }, { verse_id: "26:1", wording: "to" }]);
+  expect(draftDrift(f, { "26:1": " " })).toBeNull();
 });

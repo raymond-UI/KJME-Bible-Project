@@ -10,7 +10,8 @@ import type { SourceVerse } from "./source.js";
 import { choicesFor, chosenIndex, split, type Comment, type Drafted } from "./answer.js";
 import { touches, type Disputed } from "./hold.js";
 import { ruleBook } from "./rules.js";
-import { glossaryItems, pileOf, type PreAnswer } from "./answering.js";
+import { driftItem, glossaryItems, pileOf, type PreAnswer } from "./answering.js";
+import { placeNow } from "./drift.js";
 import { bookOfRun, manifestClash } from "./runscope.js";
 
 interface Layer { start: number; end: number; cls: string; ch?: string }
@@ -267,6 +268,35 @@ function judgedOf(answers: PreAnswer[]): Map<string, any> {
   return m;
 }
 
+/** Proposed glossary entries a person has not ruled on, grouped by form, with the form's other entries beside them. */
+function proposalsFor(entries: any[], source: Map<string, SourceVerse>, judged: Map<string, any>) {
+  return glossaryItems(entries).map((g) => ({
+    id: g.id, kjv_form: g.kjv_form, existing: g.existing, judge: judged.get(`glossary|${g.id}`) ?? null,
+    entries: g.entries.map((e) => ({ ...e, examples: e.examples.map((id) => ({ id, ref: ref(id), kjv: source.get(id)?.text ?? null })) })),
+  }));
+}
+
+/** A verse as it reads now, split around where the form sits: [before, the form's wording now, after]. */
+function driftParts(kjv: string, text: string, form: string): [string, string, string] {
+  const p = placeNow(kjv, text, form);
+  return p ? [text.slice(0, p.start), text.slice(p.start, p.end), text.slice(p.end)] : [text, "", ""];
+}
+
+/** Consistency drift groups, sampled as the judge saw them, each verse as it reads now. */
+function driftsFor(records: any[], accepted: Record<string, any>, source: Map<string, SourceVerse>, judged: Map<string, any>) {
+  return latestBy(records, (r: any) => r.group.id).map((rec: any) => {
+    const it = driftItem(rec), open = rec.status !== "ruled";
+    return {
+      id: it.id, kjv_form: it.kjv_form, total: it.total, status: open ? "open" : "resolved", patched: it.patched,
+      ruling: rec.ruling ?? null, judge: open ? judged.get(`drift|${it.id}`) ?? null : null,
+      verses: it.verses.map((v) => {
+        const kjv = source.get(v.id)?.text ?? v.kjv;
+        return { id: v.id, ref: ref(v.id), kjv, parts: driftParts(kjv, accepted[v.id]?.text ?? v.text ?? "", it.kjv_form) };
+      }),
+    };
+  });
+}
+
 export function buildViewerData(store: Store, source: Map<string, SourceVerse>) {
   const accepted: Record<string, any> = existsSync(store.path("accepted.json")) ? readJson(store.path("accepted.json")) : {};
   const decisions = store.all("decisions");
@@ -376,16 +406,14 @@ export function buildViewerData(store: Store, source: Map<string, SourceVerse>) 
   const judged = judgedOf(store.all("judge_answers"));
   for (const d of decisionsOut) d.judge = d.status === "open" ? judged.get(`held|${d.batch}`) ?? null : null;
   const words = wordsFor(escById, accepted, source).map((w) => ({ ...w, judge: w.status === "open" ? judged.get(`word|${w.id}`) ?? null : null }));
-  // Proposed glossary entries a person has not ruled on, grouped by form, with the form's other entries beside them.
-  const proposals = glossaryItems(glossaryFile.entries ?? []).map((g) => ({
-    id: g.id, kjv_form: g.kjv_form, existing: g.existing, judge: judged.get(`glossary|${g.id}`) ?? null,
-    entries: g.entries.map((e) => ({ ...e, examples: e.examples.map((id) => ({ id, ref: ref(id), kjv: source.get(id)?.text ?? null })) })),
-  }));
+  const proposals = proposalsFor(glossaryFile.entries ?? [], source, judged);
+  const drifts = driftsFor(store.all("consistency"), accepted, source, judged);
 
   return {
     decisions: decisionsOut,
     words,
     proposals,
+    drifts,
     run: {
       id: store.state.run_id, generated: new Date().toISOString(), spend_usd: +spend.toFixed(3),
       verses: verses.length, accepted: verses.filter((v) => v.status === "accepted").length, pending: verses.filter((v) => v.status !== "accepted").length,

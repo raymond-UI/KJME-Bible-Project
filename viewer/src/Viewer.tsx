@@ -13,8 +13,9 @@ import { Doc, verseDomId } from "./components/Doc";
 import { DecisionCard, GroupCard, type CardApi } from "./components/Cards";
 import { WordCard } from "./components/Words";
 import { PileHead } from "./components/Judge";
-import { isProp, isWord, piled } from "./judged";
+import { isDrift, isProp, isWord, piled } from "./judged";
 import { ProposalCard } from "./components/Proposals";
+import { DriftCard } from "./components/Drift";
 import { CollapseButton, CopyFallback, Foot, MiniRail, Progress, SheetHandle, Steps, TierList, type Mode } from "./components/Rail";
 import { BooksPop, GlossarySheet, MoreMenu, RunPop, TopBar, ViewMenu, type GlossFilter, type Overlay } from "./components/Chrome";
 
@@ -34,7 +35,7 @@ function useNav(model: Model, review: Review, setRail: (c: boolean) => void) {
   /** Open a check or decision, switching the rail to the list it is in. */
   const show = (key: string | null) => {
     setActiveKey(key);
-    if (key?.startsWith("d|") || key?.startsWith("w|") || key?.startsWith("g|")) setMode("calls");
+    if (key?.startsWith("d|") || key?.startsWith("w|") || key?.startsWith("g|") || key?.startsWith("f|")) setMode("calls");
     else if (key) { setMode("review"); setTier(groupBy.get(key)!.tier); }
   };
   const setActive = (key: string | null, from: From) => {
@@ -110,8 +111,8 @@ function Overlays({ overlay, data, model, manifest, code, left, gloss, view, clo
 }
 
 const NO_RULES = {};
-const openCount = (m: Model) => m.decs.filter((x) => x.d.status !== "resolved").length + m.words.filter((x) => x.w.status !== "resolved").length + m.props.length;
-const callCount = (m: Model) => m.decs.length + m.words.length + m.props.length;
+const openCount = (m: Model) => m.decs.filter((x) => x.d.status !== "resolved").length + m.words.filter((x) => x.w.status !== "resolved").length + m.props.length + m.drifts.filter((x) => x.f.status !== "resolved").length;
+const callCount = (m: Model) => m.decs.length + m.words.length + m.props.length + m.drifts.length;
 
 /** The rail of checks: a side panel, a collapsed button, or a bottom sheet on narrow screens. */
 function Rail({ nav, model, api, railc, setRail, listRef, copied, left, doneEdits, flagged, changed, copy, children }: {
@@ -134,10 +135,10 @@ function Rail({ nav, model, api, railc, setRail, listRef, copied, left, doneEdit
       </div>
       <div className="list" id="list" ref={listRef}>
         {mode === "calls"
-          ? piled(decs, words, model.props).map(({ pile, calls }) => (
+          ? piled(decs, words, model.props, model.drifts).map(({ pile, calls }) => (
             <Fragment key={pile}>
               <PileHead pile={pile} calls={calls} api={api} />
-              {calls.map((c) => (isWord(c) ? <WordCard key={c.key} x={c} api={api} /> : isProp(c) ? <ProposalCard key={c.key} x={c} api={api} /> : <DecisionCard key={c.key} x={c} api={api} />))}
+              {calls.map((c) => (isWord(c) ? <WordCard key={c.key} x={c} api={api} /> : isProp(c) ? <ProposalCard key={c.key} x={c} api={api} /> : isDrift(c) ? <DriftCard key={c.key} x={c} api={api} /> : <DecisionCard key={c.key} x={c} api={api} />))}
             </Fragment>
           ))
           : <TierList tier={tier} groups={groups} active={active} status={api.status} left={left} flagged={flagged} showDone={nav.showDone} toggleDone={() => nav.setShowDone((s) => !s)} card={card} />}
