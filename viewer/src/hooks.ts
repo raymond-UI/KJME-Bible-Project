@@ -71,12 +71,13 @@ function useSave(runId: string, clear: (batch: string) => void, reload: () => Pr
   const [errors, setErrors] = useState<Record<string, string>>({});
   /** Passages the run took but the viewer file did not catch up with: what to tell the reader (A1-16c). */
   const [savedOnly, setSavedOnly] = useState<Record<string, string>>({});
-  const save = async (batch: string, list: Answer[]) => {
-    setSaving(batch);
-    const r = await saveDecision(runId, batch, list);
-    setErrors((e) => { const o = { ...e }; if (!r.saved && r.note) o[batch] = r.note; else delete o[batch]; return o; });
-    if (r.saved && r.note) setSavedOnly((s) => ({ ...s, [batch]: r.note! }));
-    if (r.saved) { clear(batch); await reload(); }
+  /** Save under `key`: a passage's batch, or "w|<question>" for a doubted word, saved through one of its batches. */
+  const save = async (key: string, list: Answer[], word?: { batch: string; question: string }) => {
+    setSaving(key);
+    const r = await saveDecision(runId, word?.batch ?? key, list, word?.question);
+    setErrors((e) => { const o = { ...e }; if (!r.saved && r.note) o[key] = r.note; else delete o[key]; return o; });
+    if (r.saved && r.note) setSavedOnly((s) => ({ ...s, [key]: r.note! }));
+    if (r.saved) { clear(key); await reload(); }
     setSaving(null);
   };
   return { saving, errors, savedOnly, save };
@@ -104,7 +105,9 @@ export function useCopy() {
 const changeEl = (active: string) =>
   active.startsWith("d|")
     ? document.querySelector(`.para[data-batch="${CSS.escape(active.slice(2))}"]`)
-    : document.querySelector(`#doc [data-g="${CSS.escape(active)}"]`);
+    : active.startsWith("w|")
+      ? null // a word card lists verses across the book; each one links to its place
+      : document.querySelector(`#doc [data-g="${CSS.escape(active)}"]`);
 
 /** Bring the open check's change into view in the text. */
 export function scrollDoc(active: string | null) {

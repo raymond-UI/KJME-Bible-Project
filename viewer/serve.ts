@@ -1,7 +1,7 @@
 // Dev server: the app with hot reload, the exported book data from public/, and saving decisions through the harness.
 // Saving runs the harness on this machine, so it is only offered to this machine (KJME_ALLOW_LAN=1 opens it to the LAN).
 import index from "./index.html";
-import { listenHost, sameOrigin, saveReply, staleRun, validSave, type ResolveBody } from "./src/save";
+import { listenHost, resolveArgs, sameOrigin, saveReply, staleRun, validSave, type ResolveBody } from "./src/save";
 
 const port = Number(process.env.PORT ?? 3000);
 const HARNESS = `${import.meta.dir}/../harness`;
@@ -27,15 +27,15 @@ async function manifestBooks(): Promise<{ code: string; run: string }[]> {
 
 /** A bad request, or one from a page on a run the viewer no longer holds: the response that refuses it. */
 async function refusal(body: unknown): Promise<Response | null> {
-  if (!validSave(body)) return new Response("Send {run, batch, answers}.", { status: 400 });
+  if (!validSave(body)) return new Response("Send {run, batch, answers} and, for a doubted word, question.", { status: 400 });
   const stale = staleRun(await manifestBooks(), body);
   return stale ? new Response(stale, { status: 409 }) : null;
 }
 
 /** Write the answers into the run, then re-export its book for the viewer; the export is skipped if the resolve failed. */
-async function resolveAndExport({ run, batch, answers }: ResolveBody): Promise<{ status: number; body: string }> {
-  const resolveErr = await harness(["resolve", "--run", run, "--batch", batch, "--answers", JSON.stringify(answers)]);
-  return saveReply(resolveErr, resolveErr ? null : await harness(["export-viewer", "--run", run]));
+async function resolveAndExport(body: ResolveBody): Promise<{ status: number; body: string }> {
+  const resolveErr = await harness(resolveArgs(body));
+  return saveReply(resolveErr, resolveErr ? null : await harness(["export-viewer", "--run", body.run]));
 }
 
 /** One save at a time: two harness processes on one run would overwrite each other's record. */

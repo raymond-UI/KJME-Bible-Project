@@ -143,3 +143,13 @@ test("the step 4 rulings in the seed are well formed and reach translators", () 
   expect(ids("RUT.1.6", "the LORD had visited his people")).toEqual(expect.arrayContaining(["g-visited-keep-rut-1-6"]));
   expect(ids("RUT.1.6", "the LORD had visited his people")).not.toContain("g-visited-cared-for");
 });
+
+test("a word ruled edition-wide adopts the model's matching proposal instead of adding a second entry", () => {
+  const g = new Glossary(tmp(), 3, false);
+  g.propose([prop({ kjv_form: "ass", update: "donkey", sense: "animal", applies_when: "the animal" })], "D-1");
+  const [id] = g.rule([{ verse_id: "GEN.44.13", kjv: "ass", wording: "donkey" }], "Raymond", "Q-ass", true);
+  expect(id).toBe("g-ass-donkey");
+  expect(g.get(id!)).toMatchObject({ status: "ratified", ratified_by: "Raymond" });
+  expect(g.get(id!)!.verses).toBeUndefined();
+  expect(g.entries.filter((e) => e.kjv_form === "ass")).toHaveLength(1);
+});

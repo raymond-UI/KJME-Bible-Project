@@ -91,3 +91,15 @@ test("rekey merges questions whose words share a root, and three notes across fo
   expect(ids.get("Q-asses")).toBe("Q-ass");
   expect(ids.get("Q-a-stranger")).toBe("Q-stranger");
 });
+
+test("an answered word's KEEP ruling is edition-wide, closes its question and settles later doubts on any form", () => {
+  const qs = new Questions(join(dir(), "q.json")), g = glossary();
+  const ass = (verse_id: string, kjv: string) => ({ verse_id, kjv, question: "donkey?" });
+  const [t] = triageDoubts([ass("GEN.12.14", "ass")], { others: [cand("translator-clarity", [{ kjv: "ass", update: "donkey" }])], reviewNotes: [] }, g, qs, at);
+  g.rule([{ verse_id: "GEN.12.14", kjv: "ass", wording: null }, { verse_id: "GEN.12.14", kjv: "asses", wording: null }], "Raymond", t!.question_id!, true);
+  qs.answer(t!.question_id!, [{ verse_id: "GEN.12.14", kjv: "ass", wording: null }], "Raymond");
+  expect(qs.open("ass")).toBeUndefined();
+  expect(qs.questions["ass"]).toMatchObject({ status: "answered", answer: { by: "Raymond" } });
+  expect(g.entries.every((e) => e.verses === undefined)).toBe(true);
+  expect(triageDoubts([ass("GEN.24.35", "asses")], none, g, qs, at)[0]!.verdict).toBe("settled");
+});

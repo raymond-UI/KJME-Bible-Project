@@ -171,6 +171,9 @@ details.dd[open] > summary::after { content: "−" }
 .obj b { font-weight: 600; color: var(--ink) }
 .otherw { flex: 1; min-width: 0; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 4px 0; font: 400 15px/1.35 var(--serif); color: var(--ink) }
 .otherw:focus { outline: none; border-bottom-color: var(--brand) }
+.row .forms { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px }
+.qv .r.lnk { padding: 0; border: 0; background: none; cursor: pointer }
+.qv .r.lnk:hover { color: var(--brand) }
 .setl { display: flex; align-items: baseline; gap: 2px }
 .act.sv { background: var(--brand); border-color: var(--brand); color: var(--bg) }
 .act.sv:disabled { opacity: .45; cursor: default }

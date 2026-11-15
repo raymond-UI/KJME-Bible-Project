@@ -15,7 +15,7 @@ import { Unpriced } from "./llm.js";
 import { bindRun, missingRun, runTarget } from "./runscope.js";
 import { AnthropicGateway, ClaudeCodeGateway, MockGateway, OpenRouterGateway } from "./llm.js";
 import { mockRespond } from "./mock.js";
-import { runBook, acceptedMap, holdOpenEscalations, openEscalation, answeredCandidate, acceptResolution, openConflicts, settleConflict, type PipelineCtx } from "./pipeline.js";
+import { runBook, acceptedMap, holdOpenEscalations, openEscalation, answeredCandidate, acceptResolution, answerQuestion, openConflicts, settleConflict, type PipelineCtx } from "./pipeline.js";
 import { consistencyPass } from "./consistency.js";
 import { writeReport } from "./report.js";
 import { exportViewer } from "./viewer.js";
@@ -169,6 +169,15 @@ function resolveCmd(opts: Record<string, string | boolean>) {
   console.log(`Resolved ${esc.batch_id} with ${cand.id} (by ${by}).`);
 }
 
+/** A person's answer to one doubted word, for every verse it lists: --question <id> --answers '[{verse_id, kjv, wording}]'. */
+function answerQuestionCmd(opts: Record<string, string | boolean>) {
+  const { ctx, store, source } = context(opts);
+  const by = String(opts.by ?? editorOf(ctx.config));
+  const r = answerQuestion(ctx, String(opts.question), JSON.parse(String(opts.answers)), by);
+  writeReport(store, source);
+  console.log(`Answered ${opts.question} in ${r.batches.length} batch(es); glossary ${r.ruled.join(", ")} (by ${by}).`);
+}
+
 /** Glossary conflicts: list the open ones, or settle one with --id and --pick existing|proposed. */
 function conflictsCmd(opts: Record<string, string | boolean>) {
   const { ctx, store } = context(opts);
@@ -272,6 +281,7 @@ async function main() {
       return;
     }
     case "resolve": return resolveCmd(opts);
+    case "answer-question": return answerQuestionCmd(opts);
     case "conflicts": return conflictsCmd(opts);
     case "hold": {
       // Rebuild the provisional text of open escalations from the record: undisputed edits kept, disputed words held.
@@ -353,6 +363,9 @@ async function main() {
   resolve --batch <id> --select <candidate id|recommended|provisional> [--by <name>] [--note <text>]
   resolve --batch <id> --answers '<json>' [--by <name>]
                               answer an escalation's questions: [{verse_id, kjv, wording}], wording null keeps the KJV
+  answer-question --question <id> --answers '[{verse_id, kjv, wording}]' [--by <name>]
+                              answer a doubted word once, for every verse: wording null keeps it. A form answered
+                              alike everywhere is ruled edition-wide, one answered differently by verse per verse
   conflicts [--id <escalation id> --pick existing|proposed [--by <name>]]   list or settle glossary conflicts
   hold                        rebuild open escalations' provisional text: undisputed edits kept, disputed words held
   consistency [--book RUT]    re-run the consistency pass

@@ -64,6 +64,15 @@ export interface PassageDecision {
   settled: ChangePair[];
 }
 
+/** One verse a doubted word is in: the accepted text split around the word, and what the translator asked. */
+export interface WordVerse { verse: string; ref: string; batch: string; kjv: string; question: string; status: string; parts: [string, string, string] }
+
+/** A doubted word, asked once for every verse it is in. `answer` is the person's, once resolved. */
+export interface WordQuestion {
+  id: string; key: string; status: string; forms: string[]; escalations: string[]; verses: WordVerse[];
+  answer: { kjv: string; wording: string | null }[] | null;
+}
+
 export interface GlossaryEntry {
   id: string; kjv_form: string; forms: string[]; sense: string; update: string; category: string;
   status: string; uses: number; examples: string[]; notes: string; seed: boolean;
@@ -79,6 +88,8 @@ export interface RunSummary {
 
 export interface ViewerData {
   decisions: PassageDecision[];
+  /** Doubted words, one card each. Older exports have none. */
+  words?: WordQuestion[];
   run: RunSummary;
   book: string;
   chapters: number[];

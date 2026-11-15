@@ -201,18 +201,29 @@ export class Glossary {
   /**
    * A human's answers, entered as ratified rulings so the same question is not asked again in that verse. A ruling
    * covers the verse it answered, not the edition: an answer on one verse must not open the word everywhere. It
-   * joins a ruling already made for the same form and rendering; other entries are left as they are.
+   * joins a ruling already made for the same form and rendering; other entries are left as they are. `edition`
+   * makes the ruling apply everywhere: a person's answer to a word's question, which lists every verse it is in.
    */
-  rule(answers: Ruling[], by: string, decisionId: string): string[] {
+  rule(answers: Ruling[], by: string, decisionId: string, edition = false): string[] {
     const ids: string[] = [];
     for (const a of answers) {
       const update = a.wording ?? "KEEP";
-      const e = this.entries.find((x) => personRuled(x) && sameRendering(x, a.kjv, update)) ?? this.addRuling(a, update, decisionId, by);
-      joinVerse(e, a.verse_id);
+      const e = this.entries.find((x) => personRuled(x) && sameRendering(x, a.kjv, update))
+        ?? (edition ? this.adoptProposal(a.kjv, update, by) : undefined) ?? this.addRuling(a, update, decisionId, by);
+      // An answer to a word's question rules the word everywhere, not one verse.
+      if (edition) delete e.verses;
+      else joinVerse(e, a.verse_id);
       ids.push(e.id);
     }
     if (ids.length) { this.version++; this.save(); }
     return ids;
+  }
+
+  /** A model's open entry with this rendering, ratified by the person who ruled the word edition-wide. */
+  private adoptProposal(kjv: string, update: string, by: string): GlossaryEntry | undefined {
+    const e = this.entries.find((x) => x.status !== "rejected" && x.status !== "ratified" && sameRendering(x, kjv, update));
+    if (e) { e.status = "ratified"; e.ratified_by = by; e.held = null; }
+    return e;
   }
 
   private addRuling(a: Ruling, update: string, decisionId: string, by: string): GlossaryEntry {

@@ -3,8 +3,16 @@
 /** A run or batch id: letters, digits, "_", "." and "-", starting with a letter or digit and never "..", so it can't be a path or a flag. */
 const ID = /^(?!.*\.\.)[A-Za-z0-9][\w.-]*$/;
 
-export interface ResolveBody { run: string; batch: string; answers: unknown[] }
-export const validSave = (b: any): b is ResolveBody => !!b && ID.test(String(b.run)) && ID.test(String(b.batch)) && Array.isArray(b.answers);
+/** One passage's answers, or with `question` one doubted word's answers for every verse it is in (`batch` is one of them). */
+export interface ResolveBody { run: string; batch: string; answers: unknown[]; question?: string }
+export const validSave = (b: any): b is ResolveBody =>
+  !!b && ID.test(String(b.run)) && ID.test(String(b.batch)) && Array.isArray(b.answers) && (b.question === undefined || ID.test(String(b.question)));
+
+/** The harness command that writes a save into the run. */
+export const resolveArgs = ({ run, batch, answers, question }: ResolveBody): string[] =>
+  question
+    ? ["answer-question", "--run", run, "--question", question, "--answers", JSON.stringify(answers)]
+    : ["resolve", "--run", run, "--batch", batch, "--answers", JSON.stringify(answers)];
 
 /** Why a save from a page built on another run must be refused, or null (A1-8): the viewer holds one run per book. */
 export function staleRun(books: { code: string; run: string }[], { run, batch }: ResolveBody): string | null {

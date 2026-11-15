@@ -12,7 +12,11 @@ export type Verdict = "settled" | "attached" | "opened" | "noted";
 export interface Triaged { doubt: Doubt; key: string; verdict: Verdict; backing: string[]; question_id?: string }
 
 export interface QVerse { run: string; batch_id: string; verse_id: string; question?: string; backing: string[]; at: string }
-export interface Question { id: string; key: string; status: "open" | "answered"; opened: QVerse | null; verses: QVerse[]; noted: QVerse[] }
+export interface Question {
+  id: string; key: string; status: "open" | "answered"; opened: QVerse | null; verses: QVerse[]; noted: QVerse[];
+  /** A person's answer, per verse: null keeps the word. */
+  answer?: { verses: { verse_id: string; kjv: string; wording: string | null }[]; by: string; at: string };
+}
 
 /** What the batch offers as backing: the other translators' texts and doubts, and the final reviews' notes. */
 export interface Evidence { others: Candidate[]; reviewNotes: string[] }
@@ -105,6 +109,14 @@ export class Questions {
     Object.values(out).forEach(settleMerged);
     this.questions = out;
     return ids;
+  }
+  /** Record a person's answer; the question is closed, and the glossary ruling settles later doubts on the word. */
+  answer(id: string, verses: { verse_id: string; kjv: string; wording: string | null }[], by: string): void {
+    const q = Object.values(this.questions).find((x) => x.id === id);
+    if (!q) return;
+    q.status = "answered";
+    q.answer = { verses, by, at: now() };
+    this.save();
   }
   /** Add a verse to the question on these words, making the question if there is none. */
   record(key: string, v: QVerse, as: "opened" | "attached" | "noted"): Question {

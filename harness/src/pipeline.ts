@@ -496,12 +496,16 @@ export function openEscalation(store: Store, batch: string): any {
 
 /** A human's answers written into an escalation's provisional text and checked. Throws if a span is gone or a check fails. */
 export function answeredCandidate(ctx: PipelineCtx, esc: any, answers: Answer[], by: string): Candidate {
-  const b = esc.batch_id;
   const prov = latest(ctx.store.all("candidates")).find((c) => c.id === esc.provisional_candidate);
-  if (!prov) throw new Error(`${b} has no provisional text: run "hold" first`);
+  if (!prov) throw new Error(`${esc.batch_id} has no provisional text: run "hold" first`);
+  return checkedAnswers(ctx, esc.batch_id, prov.verses, answers, by);
+}
+
+/** Answers written into a batch's text (provisional or accepted), checked and recorded as the human's candidate. */
+function checkedAnswers(ctx: PipelineCtx, b: string, base: Candidate["verses"], answers: Answer[], by: string): Candidate {
   const verses = storedVerses(ctx, b);
   const kjv = new Map(verses.map((v) => [v.id, ctx.source.get(v.id)!.text]));
-  const a = applyAnswers(prov.verses, kjv, answers, by);
+  const a = applyAnswers(base, kjv, answers, by);
   if (a.errors.length) throw new Error(a.errors.join("; "));
   const m = materialize({ verses: a.verses }, { id: `${b}.human`, batch_id: b, author: "human", attempt: 1 }, verses, ctx.tables, ctx.glossary);
   const hard = m.report.results.filter((r) => r.severity === "hard" && !r.passed);
@@ -520,6 +524,42 @@ export function acceptResolution(ctx: PipelineCtx, esc: any, cand: Candidate, by
   const ruled = answers?.length ? ctx.glossary.rule(answers, by, decisionId) : [];
   if (ruled.length) ctx.store.add("events", { id: newId("ev"), type: "glossary_ruled", batch_id: esc.batch_id, decision_id: decisionId, entries: ruled, by, at: now() });
   applyAccepted(ctx, esc.batch_id, decisionId, cand.verses, []);
+}
+
+/**
+ * A person's answer to a doubted word's question, one wording per verse (null keeps it). A form answered the same
+ * way in every verse is ruled edition-wide, so it is not asked about again; a form answered differently by verse
+ * (another sense) is ruled per verse. A KEEP resolves the escalation as it is; a change is written into the
+ * batch's accepted text and checked like any human answer.
+ */
+export function answerQuestion(ctx: PipelineCtx, questionId: string, answers: Answer[], by: string): { batches: string[]; ruled: string[] } {
+  const open = latest(ctx.store.all("escalations")).filter((e) => e.trigger === "doubt_question" && e.question_id === questionId && e.status === "open");
+  if (!open.length) throw new Error(`no open escalation for question ${questionId}`);
+  const answerOf = (d: Disputed) => answers.find((a) => a.verse_id === d.verse_id && a.kjv.toLowerCase() === d.kjv.toLowerCase());
+  const missing = open.flatMap((e) => e.disputed as Disputed[]).filter((d) => !answerOf(d));
+  if (missing.length) throw new Error(`no answer for ${missing.map((d) => `${d.verse_id} "${d.kjv}"`).join(", ")}`);
+  const ruled = ruleWord(ctx, answers, by, questionId);
+  const accepted: Record<string, any> = readJson(ctx.store.path("accepted.json"));
+  for (const esc of open) {
+    const mine: Answer[] = esc.disputed.map((d: Disputed) => answerOf(d)!);
+    if (mine.every((a) => a.wording === null)) {
+      ctx.store.add("escalations", { ...esc, status: "resolved", resolved_by: by, resolution: "KEEP", answers: mine, resolved_at: now() });
+      continue;
+    }
+    const base = latest(ctx.store.all("batches")).find((x) => x.id === esc.batch_id)!.verse_ids.map((id: string) => accepted[id]);
+    acceptResolution(ctx, esc, checkedAnswers(ctx, esc.batch_id, base, mine, by), by, `Answer to ${questionId}.`, mine);
+  }
+  ctx.questions?.answer(questionId, answers, by);
+  return { batches: [...new Set(open.map((e) => e.batch_id as string))], ruled };
+}
+
+/** Glossary rulings for a word's answers: edition-wide for a form answered alike everywhere, per verse otherwise. */
+function ruleWord(ctx: PipelineCtx, answers: Answer[], by: string, questionId: string): string[] {
+  const byForm = new Map<string, Answer[]>();
+  for (const a of answers) byForm.set(a.kjv.toLowerCase(), [...(byForm.get(a.kjv.toLowerCase()) ?? []), a]);
+  const uniform = [...byForm.values()].filter((as) => new Set(as.map((a) => a.wording)).size === 1);
+  const mixed = [...byForm.values()].filter((as) => !uniform.includes(as)).flat();
+  return [...ctx.glossary.rule(uniform.map((as) => as[0]!), by, questionId, true), ...ctx.glossary.rule(mixed, by, questionId)];
 }
 
 /** Open glossary_conflict escalations. */

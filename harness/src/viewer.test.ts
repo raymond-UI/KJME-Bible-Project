@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { droppedSubject, lookupSummary } from "./viewer.js";
+import { droppedSubject, lookupSummary, wordsFor } from "./viewer.js";
 
 test("lookup summaries read dictionary entries and verse hits alike", () => {
   const dict = { results: [{ source: "webster-1828.json", entries: [{ headword: "DIFFERENCE", text: "The state of being unlike." }] }] };
@@ -26,4 +26,16 @@ test("a number mark may sit on a command's verb when the change dropped its subj
   const m = { start: text.indexOf("remember"), end: text.indexOf("remember") + 8 };
   expect(droppedSubject([{ kjv: { text: "remember ye" }, update: { start: m.start, end: m.end } }], m)).toBe(true);
   expect(droppedSubject([{ kjv: { text: "remember" }, update: { start: m.start, end: m.end } }], m)).toBe(false);
+});
+
+test("doubted words export one card per question, open while any verse is, and an answered verse marks its new wording", () => {
+  const src = new Map([["GEN.30.43", { text: "and camels, and asses." }], ["GEN.44.13", { text: "loaded every man his ass," }]]) as any;
+  const esc = (id: string, batch: string, verse: string, kjv: string, more = {}) => ({ id, batch_id: batch, trigger: "doubt_question", question_id: "Q-ass", status: "open", question: `${verse} "${kjv}" was kept, but a translator doubted it: donkey?`, disputed: [{ verse_id: verse, kjv }], ...more });
+  const accepted = { "GEN.30.43": { text: "and camels, and donkeys." }, "GEN.44.13": { text: "loaded every man his ass," } };
+  const es = [esc("E1", "GEN.30.b10", "GEN.30.43", "asses", { status: "resolved", answers: [{ verse_id: "GEN.30.43", kjv: "asses", wording: "donkeys" }] }), esc("E2", "GEN.44.b03", "GEN.44.13", "ass"), { id: "E3", trigger: "no_eligible", batch_id: "GEN.1.b01" }];
+  const [w, ...rest] = wordsFor(es, accepted, src);
+  expect(rest).toEqual([]);
+  expect(w).toMatchObject({ id: "Q-ass", status: "open", forms: ["asses", "ass"], escalations: ["E1", "E2"] });
+  expect(w!.verses.map((v) => v.parts)).toEqual([["and camels, and ", "donkeys", "."], ["loaded every man his ", "ass", ","]]);
+  expect(w!.verses[0]!.question).toBe("donkey?");
 });

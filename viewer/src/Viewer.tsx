@@ -11,6 +11,7 @@ import {
 } from "./hooks";
 import { Doc, verseDomId } from "./components/Doc";
 import { DecisionCard, GroupCard, type CardApi } from "./components/Cards";
+import { WordCard } from "./components/Words";
 import { CollapseButton, CopyFallback, Foot, MiniRail, Progress, SheetHandle, Steps, TierList, type Mode } from "./components/Rail";
 import { BooksPop, GlossarySheet, MoreMenu, RunPop, TopBar, ViewMenu, type GlossFilter, type Overlay } from "./components/Chrome";
 
@@ -30,7 +31,7 @@ function useNav(model: Model, review: Review, setRail: (c: boolean) => void) {
   /** Open a check or decision, switching the rail to the list it is in. */
   const show = (key: string | null) => {
     setActiveKey(key);
-    if (key?.startsWith("d|")) setMode("calls");
+    if (key?.startsWith("d|") || key?.startsWith("w|")) setMode("calls");
     else if (key) { setMode("review"); setTier(groupBy.get(key)!.tier); }
   };
   const setActive = (key: string | null, from: From) => {
@@ -106,7 +107,8 @@ function Overlays({ overlay, data, model, manifest, code, left, gloss, view, clo
 }
 
 const NO_RULES = {};
-const openCount = (decs: Model["decs"]) => decs.filter((x) => x.d.status !== "resolved").length;
+const openCount = (m: Model) => m.decs.filter((x) => x.d.status !== "resolved").length + m.words.filter((x) => x.w.status !== "resolved").length;
+const callCount = (m: Model) => m.decs.length + m.words.length;
 
 /** The rail of checks: a side panel, a collapsed button, or a bottom sheet on narrow screens. */
 function Rail({ nav, model, api, railc, setRail, listRef, copied, left, doneEdits, flagged, changed, copy, children }: {
@@ -114,7 +116,7 @@ function Rail({ nav, model, api, railc, setRail, listRef, copied, left, doneEdit
   listRef: RefObject<HTMLDivElement | null>; copied: boolean;
   left: number; doneEdits: number; flagged: number; changed: number; copy: () => void; children: ReactNode;
 }) {
-  const { groups, items, decs } = model, { active, mode, tier } = nav;
+  const { groups, items, decs, words } = model, { active, mode, tier } = nav;
   const card = (g: Group) => <GroupCard key={g.key} gr={g} api={api} />;
   const expand = () => { setRail(false); setTimeout(() => scrollCard(active, listRef.current), 50); };
   const openSheet = (e: { target: EventTarget }) => { if (narrow() && !(e.target as Element).closest("button")) nav.setSheetOpen(true); };
@@ -124,16 +126,16 @@ function Rail({ nav, model, api, railc, setRail, listRef, copied, left, doneEdit
       <MiniRail left={left} expand={expand} />
       <div className="sh" onClick={openSheet}>
         <CollapseButton railc={railc} collapse={() => setRail(true)} />
-        <Progress mode={mode} left={left} done={doneEdits} total={items.length} open={openCount(decs)} back={() => nav.pickMode("review")} />
+        <Progress mode={mode} left={left} done={doneEdits} total={items.length} open={openCount(model)} back={() => nav.pickMode("review")} />
         {mode === "review" ? <Steps groups={groups} tier={tier} status={api.status} pick={nav.pickTier} /> : <div className="steps" id="steps"></div>}
       </div>
       <div className="list" id="list" ref={listRef}>
         {mode === "calls"
-          ? decs.map((x) => <DecisionCard key={x.key} x={x} api={api} />)
+          ? <>{decs.map((x) => <DecisionCard key={x.key} x={x} api={api} />)}{words.map((x) => <WordCard key={x.key} x={x} api={api} />)}</>
           : <TierList tier={tier} groups={groups} active={active} status={api.status} left={left} flagged={flagged} showDone={nav.showDone} toggleDone={() => nav.setShowDone((s) => !s)} card={card} />}
         {children}
       </div>
-      <Foot mode={mode} decisions={decs.length} open={openCount(decs)} flagged={flagged} changed={changed} copied={copied} copy={copy} showCalls={() => nav.pickMode("calls")} />
+      <Foot mode={mode} decisions={callCount(model)} open={openCount(model)} flagged={flagged} changed={changed} copied={copied} copy={copy} showCalls={() => nav.pickMode("calls")} />
     </aside>
   );
 }

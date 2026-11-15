@@ -7,7 +7,7 @@ import { readJson } from "./util.js";
 import { reference as ref, USFM_NAME } from "./books.js";
 import type { Store } from "./store.js";
 import type { SourceVerse } from "./source.js";
-import { choicesFor, chosenIndex, type Comment, type Drafted } from "./answer.js";
+import { choicesFor, chosenIndex, split, type Comment, type Drafted } from "./answer.js";
 import { touches, type Disputed } from "./hold.js";
 import { ruleBook } from "./rules.js";
 import { bookOfRun, manifestClash } from "./runscope.js";
@@ -219,6 +219,46 @@ export function lookupSummary(r: any): string {
   return JSON.stringify(r).slice(0, 400);
 }
 
+/** A batch's own escalation: not a glossary conflict, and not a doubted word, which is asked once per word. */
+const onBatch = (e: any) => e.trigger !== "glossary_conflict" && e.trigger !== "doubt_question";
+
+/**
+ * Doubted words, one card per question: every verse the run has it in, as the accepted text reads, split around
+ * the word. Answered from the card, once, for every verse; a resolved card carries the answer it got.
+ */
+export function wordsFor(escById: any[], accepted: Record<string, any>, source: Map<string, SourceVerse>) {
+  const byQ = new Map<string, any[]>();
+  for (const e of escById.filter((x: any) => x.trigger === "doubt_question" && x.question_id)) byQ.set(e.question_id, [...(byQ.get(e.question_id) ?? []), e]);
+  return [...byQ].map(([id, es]) => {
+    const verses = es.flatMap((e) => (e.disputed ?? []).map((d: Disputed) => wordVerse(e, d, accepted, source)));
+    verses.sort((a, b) => a.verse.localeCompare(b.verse, undefined, { numeric: true }));
+    const answers = es.flatMap((e) => e.answers ?? []);
+    return {
+      id, key: id.replace(/^Q-/, "").replace(/-/g, " "), status: es.some((e) => e.status === "open") ? "open" : "resolved",
+      forms: [...new Set(verses.map((v) => v.kjv.toLowerCase()))],
+      escalations: es.map((e) => e.id), verses,
+      answer: answers.length ? [...new Map(answers.map((a: any) => [a.kjv.toLowerCase(), { kjv: a.kjv.toLowerCase(), wording: a.wording }])).values()] : null,
+    };
+  });
+}
+
+/** One verse of a doubted word: the accepted text split around it, and what the translator asked. */
+function wordVerse(e: any, d: Disputed, accepted: Record<string, any>, source: Map<string, SourceVerse>) {
+  const text = accepted[d.verse_id]?.text ?? "";
+  const kjv = source.get(d.verse_id)?.text ?? "";
+  const question = String(e.question ?? "").replace(/^.*?a translator doubted it: /, "");
+  return { verse: d.verse_id, ref: ref(d.verse_id), batch: e.batch_id, kjv: d.kjv, question, status: e.status, parts: split(kjv, text, d.kjv) ?? around(text, answered(e, d)) };
+}
+
+/** The wording a person gave this verse, once the accepted text has it in place of the word. */
+const answered = (e: any, d: Disputed): string | null => (e.answers ?? []).find((a: any) => a.verse_id === d.verse_id && a.kjv === d.kjv)?.wording ?? null;
+
+/** The text split around a wording it has, or whole when it has none. */
+function around(text: string, wording: string | null): [string, string, string] {
+  const i = wording ? text.toLowerCase().indexOf(wording.toLowerCase()) : -1;
+  return i < 0 ? [text, "", ""] : [text.slice(0, i), text.slice(i, i + wording!.length), text.slice(i + wording!.length)];
+}
+
 export function buildViewerData(store: Store, source: Map<string, SourceVerse>) {
   const accepted: Record<string, any> = existsSync(store.path("accepted.json")) ? readJson(store.path("accepted.json")) : {};
   const decisions = store.all("decisions");
@@ -287,8 +327,8 @@ export function buildViewerData(store: Store, source: Map<string, SourceVerse>) 
       id: c.id, author: c.author, eligible: d?.eligible?.includes(c.id) ?? null, passed_checks: c.eligible ?? null,
       verses: Object.fromEntries(c.verses.filter((x: any) => verseIds.includes(x.id)).map((x: any) => [x.id, { text: x.text, runs: inlineOnly(source.get(x.id)!.text, x.text) }])),
     }));
-    const esc = openEsc.filter((e: any) => e.batch_id === bid && e.trigger !== "glossary_conflict").pop()
-      ?? escById.filter((e: any) => e.batch_id === bid && e.status === "resolved" && e.trigger !== "glossary_conflict").pop() ?? null;
+    const esc = openEsc.filter((e: any) => e.batch_id === bid && onBatch(e)).pop()
+      ?? escById.filter((e: any) => e.batch_id === bid && e.status === "resolved" && onBatch(e)).pop() ?? null;
     batches[bid] = {
       id: bid, verses: verseIds,
       decision: d ? { id: d.id, outcome: d.outcome, winner: d.winner, winner_author: winnerAuthor, decided_by: d.decided_by, confidence: d.confidence, rationale: d.rationale, debate: d.debate, eligible: d.eligible, supersedes: d.supersedes ?? null, at: d.at } : null,
@@ -325,13 +365,16 @@ export function buildViewerData(store: Store, source: Map<string, SourceVerse>) 
   }
   decisionsOut.sort((a, b) => a.batch.localeCompare(b.batch, undefined, { numeric: true }));
 
+  const words = wordsFor(escById, accepted, source);
+
   return {
     decisions: decisionsOut,
+    words,
     run: {
       id: store.state.run_id, generated: new Date().toISOString(), spend_usd: +spend.toFixed(3),
       verses: verses.length, accepted: verses.filter((v) => v.status === "accepted").length, pending: verses.filter((v) => v.status !== "accepted").length,
       batches: Object.keys(batches).length, debated: Object.values(batches).filter((b: any) => b.decision?.debate?.ran).length,
-      open_escalations: openEsc.filter((e: any) => e.trigger !== "glossary_conflict").length, glossary_conflicts: openEsc.filter((e: any) => e.trigger === "glossary_conflict").length,
+      open_escalations: openEsc.filter(onBatch).length, open_words: words.filter((w) => w.status === "open").length, glossary_conflicts: openEsc.filter((e: any) => e.trigger === "glossary_conflict").length,
       changes: verses.reduce((s, v) => s + v.changes.filter((c: any) => !c.auto).length, 0), mechanical: verses.reduce((s, v) => s + v.changes.filter((c: any) => c.auto).length, 0),
       wins, verification: { checked: verses.length, issues: issuesAll },
     },

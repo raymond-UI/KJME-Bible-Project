@@ -1,5 +1,5 @@
 // Rail cards: one per group of identical edits, and one per passage decision.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { Choice, PassageDecision, Question, ViewerData } from "../types";
 import { answersFor, decisionLine, partsFor, pickOf, storedPick, type Answer, type Answers, type Pick } from "../answers";
 import { groupLabel, who, type DecisionItem, type Group, type Item, type Model } from "../model";
@@ -27,7 +27,7 @@ export interface CardApi {
   undo: (key: string) => void;
   setNote: (key: string, text: string) => void;
   pickAnswer: (batch: string, q: Question, p: Pick) => void;
-  save: (batch: string, answers: Answer[]) => void;
+  save: (key: string, answers: Answer[], word?: { batch: string; question: string }) => void;
   copy: (text: string) => void;
   jump: (vid: string) => void;
   gloss: (id: string) => void;
@@ -268,16 +268,26 @@ function DecisionBody({ x, api }: { x: DecisionItem; api: CardApi }) {
   );
 }
 
-export function DecisionCard({ x, api }: { x: DecisionItem; api: CardApi }) {
-  const on = api.active === x.key, d = x.d, done = d.status === "resolved";
+/** A card the person answers (a passage or a doubted word): a header that opens it, and its body when open. */
+export function CallCard({ k, done, api, sum, where, children }: { k: string; done: boolean; api: CardApi; sum: ReactNode; where: ReactNode; children: () => ReactNode }) {
+  const on = api.active === k;
   return (
-    <div className={`card${on ? " on" : ""}${done ? " ok" : ""}`} data-card={x.key}>
-      <button className="card-h" aria-expanded={on} onClick={() => api.open(x.key)}>
+    <div className={`card${on ? " on" : ""}${done ? " ok" : ""}`} data-card={k}>
+      <button className="card-h" aria-expanded={on} onClick={() => api.open(k)}>
         {done ? <span className="chk">✓</span> : <span className="dot c-call"></span>}
-        <span className="sum">{d.questions.length ? <b>{quoted(d)}</b> : d.question}</span>
-        <span className="ref">{d.focus}</span>
+        <span className="sum">{sum}</span>
+        <span className="ref">{where}</span>
       </button>
-      {on && <DecisionBody x={x} api={api} />}
+      {on && children()}
     </div>
+  );
+}
+
+export function DecisionCard({ x, api }: { x: DecisionItem; api: CardApi }) {
+  const d = x.d;
+  return (
+    <CallCard k={x.key} done={d.status === "resolved"} api={api} sum={d.questions.length ? <b>{quoted(d)}</b> : d.question} where={d.focus}>
+      {() => <DecisionBody x={x} api={api} />}
+    </CallCard>
   );
 }
