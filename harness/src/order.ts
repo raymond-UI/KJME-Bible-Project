@@ -44,8 +44,11 @@ function invertedVerb(tokens: Token[], i: number): boolean {
   return !(before?.word && BEFORE_A_NOUN.has(before.norm)) && !verbFollows(tokens[i + 1]);
 }
 
-/** A capitalised word in mid-sentence is a name ("O LORD thou"), not a verb. */
-const isName = (tokens: Token[], i: number) => i > 0 && /^[A-Z]/.test(tokens[i]!.text) && !/[.?!:;]/.test(tokens[i - 1]!.text);
+/** Words that open quoted speech, which the KJV starts with a capital after a comma: "Saying, Say ye". */
+const SPEECH = new Set("saying said saith say says spake answered answering cried crying asked commanded wrote written".split(" "));
+/** A capitalised word in mid-sentence is a name ("O LORD thou"), not a verb, unless it opens quoted speech. */
+const isName = (tokens: Token[], i: number) => i > 0 && /^[A-Z]/.test(tokens[i]!.text) && !/[.?!:;]/.test(tokens[i - 1]!.text) &&
+  !(tokens[i - 1]!.text === "," && SPEECH.has(tokens[i - 2]?.norm ?? ""));
 
 /** Each subject pronoun that follows its full verb directly: "call ye", "remember ye", "goest thou". */
 export function inversions(tokens: Token[]): Inversion[] {

@@ -19,6 +19,7 @@ test("a subject pronoun after its full verb is found, and told apart as a questi
   expect(found("why then call ye me Naomi, seeing the LORD hath testified against me?")).toEqual(["question: call ye"]);
   expect(found("But, beloved, remember ye the words which were spoken")).toEqual(["command: remember ye"]);
   expect(found("return thou after thy sister in law.")).toEqual(["command: return thou"]);
+  expect(found("Saying, Say ye, His disciples came by night")).toEqual(["command: Say ye"]);
   expect(found("Knowest thou not this?")).toEqual(["question: Knowest thou"]);
 });
 
@@ -206,4 +207,20 @@ test("MAT.6.9 is pinned: the draft says 'which are', and only the glossary's whi
   const v = verse("MAT.6.9", kjv);
   expect(v.mechanical.text).toContain("Our Father which are in heaven");
   expect(v.mechanical.text).toContain("Hallowed be your name.");
+});
+
+test("a capital word inside a glossary form that changes is not a name (C9)", () => {
+  const g = new Glossary(join(mkdtempSync(join(tmpdir(), "kjme-")), "g.json"), 3);
+  g.addSeeds([
+    { id: "g-holyghost-holyspirit", kjv_form: "Holy Ghost", sense: "the Holy Spirit", update: "Holy Spirit", category: "shifted_meaning", status: "ratified" },
+    { id: "g-unto-to", kjv_form: "unto", sense: "to", update: "to", category: "archaic_word", status: "ratified" },
+  ] as any);
+  const run = (id: string, kjv: string, text: string) => {
+    const v = pretagVerse({ id, book: id.slice(0, 3), chapter: 1, verse: 1, text: kjv, italics: [], paragraph_start: false }, tables, NONE, g);
+    return materialize({ verses: [{ id, text, changes: [] }] }, { id: "t", batch_id: "b", author: "t", attempt: 1 }, [v], tables, g)
+      .report.results.filter((x) => x.check === "C9");
+  };
+  expect(run("ROM.5.5", "by the Holy Ghost which is given", "by the Holy Spirit which is given")).toEqual([]);
+  expect(run("GEN.12.7", "and said, Unto thy seed will I give", "and said, To your seed will I give")).toEqual([]);
+  expect(run("GEN.12.4", "and Lot went with him", "and Lit went with him").length).toBe(1);
 });

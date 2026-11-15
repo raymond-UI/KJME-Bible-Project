@@ -104,6 +104,20 @@ function placeKjv(tokens: Token[], phrase: string, hs: { a: [number, number] }[]
   return all.find((r) => inOpenHunk(r, hs, cover)) ?? all[0] ?? null;
 }
 
+/** A capital word inside a glossary form that changes ("Holy Ghost", "Unto" opening a quote) is not a name (C9). */
+// A number inside any glossary form, or a capital word inside a glossary form that changes, is not checked by C9.
+function glossaryExempt(v: PretaggedVerse, i: number, end: number, isNum: boolean, glossary: Glossary): boolean {
+  return isNum ? v.pretag.some((p) => p.tag === "glossary" && p.i === i) : inChangingGlossaryForm(v, i, end, glossary);
+}
+
+function inChangingGlossaryForm(v: PretaggedVerse, i: number, end: number, glossary: Glossary): boolean {
+  return v.pretag.some((p) => {
+    if (p.tag !== "glossary" || p.i > i || end > p.end) return false;
+    const g = glossary.get(p.glossary_id!);
+    return !!g && g.status !== "rejected" && g.update !== "KEEP";
+  });
+}
+
 export function materialize(
   raw: { verses: RawVerse[]; glossary_proposals?: any[]; notes?: string; doubts?: any[] },
   meta: { id: string; batch_id: string; author: string; attempt: number },
@@ -269,7 +283,7 @@ export function materialize(
       if (!isName && !isNum) return;
       const j = al.aToB[i];
       if (j >= 0 && U[j].text === t.text) return;
-      if (isNum && v.pretag.some((p) => p.tag === "glossary" && p.i === i)) return;
+      if (glossaryExempt(v, i, t.end, isNum, glossary)) return;
       const hi = inHunk.get(i);
       const bText = hi !== undefined ? U.slice(hs[hi].b[0], hs[hi].b[1]).map((x) => x.text) : [];
       if (!bText.includes(t.text)) fail("C9", v.id, `${isNum ? "number" : "name"} "${t.text}" changed`);

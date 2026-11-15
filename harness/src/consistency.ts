@@ -28,6 +28,20 @@ export function sampleGroup(renderings: Map<string, string[]>, max = GROUP_MAX):
   return { ids, total: all.length };
 }
 
+const padded = (t: string) => " " + tokenize(t).map((x) => x.norm).join(" ") + " ";
+
+/** Kept occurrences: the KJV form appears in a verse but was not changed there. A wider change ("unto Abram" ->
+ * "to Abram") changed the form too, so it is not kept. */
+function markKept(key: string, m: Map<string, string[]>, verses: any[], kjvText: (id: string) => string): void {
+  const k = " " + key + " ";
+  for (const v of verses) {
+    if (!padded(kjvText(v.id)).includes(k)) continue;
+    if ([...m.values()].some((ids) => ids.includes(v.id))) continue;
+    if ((v.changes ?? []).some((c: any) => padded(c.kjv.text).includes(k) && !padded(c.update.text).includes(k))) continue;
+    m.set("(kept)", [...(m.get("(kept)") ?? []), v.id]);
+  }
+}
+
 export async function consistencyPass(ctx: PipelineCtx, book: string): Promise<number> {
   const p = ctx.store.path("accepted.json");
   if (!existsSync(p)) return 0;
@@ -42,15 +56,7 @@ export async function consistencyPass(ctx: PipelineCtx, book: string): Promise<n
     m.set(u, [...(m.get(u) ?? []), v.id]);
     renderings.set(key, m);
   }
-  // Kept occurrences: the KJV form appears but was not changed in that verse.
-  for (const [key, m] of renderings) {
-    for (const v of verses) {
-      const kt = tokenize(ctx.source.get(v.id)!.text).map((t) => t.norm).join(" ");
-      if (!(" " + kt + " ").includes(" " + key + " ")) continue;
-      const changedHere = [...m.values()].some((ids) => ids.includes(v.id));
-      if (!changedHere) m.set("(kept)", [...(m.get("(kept)") ?? []), v.id]);
-    }
-  }
+  for (const [key, m] of renderings) markKept(key, m, verses, (id) => ctx.source.get(id)!.text);
   const groups = [...renderings].filter(([, m]) => m.size > 1);
   let n = 0;
   for (const [key, m] of groups) {
