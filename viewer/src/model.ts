@@ -1,5 +1,5 @@
 // Review model: groups identical edits so one check covers every place, and orders them into tiers.
-import type { Change, GlossaryEntry, PassageDecision, Verse, ViewerData, WordQuestion } from "./types";
+import type { Change, GlossaryEntry, GlossaryProposal, PassageDecision, Verse, ViewerData, WordQuestion } from "./types";
 
 export type Tier = "meaning" | "words" | "rule";
 export type Color = "meaning" | "archaic" | "minor";
@@ -30,6 +30,7 @@ export interface Item { key: string; v: Verse; c: Change; group: string }
 export interface Group { key: string; tier: Tier; items: Item[]; c: Change; cat: string; color: Color; gloss: GlossaryEntry | null }
 export interface DecisionItem { key: string; d: PassageDecision }
 export interface WordItem { key: string; w: WordQuestion }
+export interface ProposalItem { key: string; g: GlossaryProposal }
 
 export interface Model {
   byId: Map<string, Verse>;
@@ -44,6 +45,8 @@ export interface Model {
   decBy: Map<string, DecisionItem>;
   /** Doubted words, one card each, open ones first. */
   words: WordItem[];
+  /** Proposed glossary entries, one card per form. */
+  props: ProposalItem[];
 }
 
 /** Which check a change belongs to: routine forms and ratified rules are one check each; other edits group by wording. */
@@ -78,7 +81,8 @@ export function buildModel(data: ViewerData): Model {
   const decBy = new Map(decs.map((x) => [x.key, x]));
   const words = (data.words ?? []).map((w) => ({ key: "w|" + w.id, w }))
     .sort((a, b) => Number(a.w.status === "resolved") - Number(b.w.status === "resolved") || b.w.verses.length - a.w.verses.length);
-  return { byId, gloss, items, itemBy, groups, groupBy, ordered, decs, decBy, words };
+  const props = (data.proposals ?? []).map((g) => ({ key: "g|" + g.id, g }));
+  return { byId, gloss, items, itemBy, groups, groupBy, ordered, decs, decBy, words, props };
 }
 
 export const groupLabel = (gr: Group) => (gr.key === "routine" ? "Routine forms" : CAT[gr.cat] ?? gr.cat);

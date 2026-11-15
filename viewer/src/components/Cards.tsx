@@ -1,6 +1,6 @@
 // Rail cards: one per group of identical edits, and one per passage decision.
 import { useEffect, useRef, type ReactNode } from "react";
-import type { Choice, PassageDecision, Question, ViewerData } from "../types";
+import type { Choice, GlossaryRuling, PassageDecision, Question, ViewerData } from "../types";
 import { answersFor, decisionLine, partsFor, pickOf, storedPick, type Answer, type Answers, type Pick } from "../answers";
 import { groupLabel, who, type DecisionItem, type Group, type Item, type Model } from "../model";
 import type { Status } from "./Doc";
@@ -32,6 +32,8 @@ export interface CardApi {
   /** Several picks in one passage at once (the judge's answer, used). */
   pickAll: (batch: string, picks: [Question, Pick][]) => void;
   save: (key: string, answers: Answer[], word?: { batch: string; question: string }) => Promise<void>;
+  /** Rule on a form's proposed glossary entries. */
+  rule: (key: string, rulings: GlossaryRuling[]) => Promise<void>;
   copy: (text: string) => void;
   jump: (vid: string) => void;
   gloss: (id: string) => void;

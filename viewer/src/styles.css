@@ -385,3 +385,5 @@ p.done-l { margin: 0 }
 .judge .acts { margin-top: 8px }
 .pile .grp i { font-style: normal; color: var(--muted); margin-left: 4px }
 .pile .acts { margin: 0 6px 8px }
+.gp { margin: 0; font: 400 15px/1.45 var(--serif) }
+.gp b { font-weight: 600 }

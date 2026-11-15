@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { Glossary, reviewArgs, reviewLine, sharedGlossary, type GlossaryEntry } from "./glossary.js";
+import { applyRulings, Glossary, reviewArgs, reviewLine, rulingsArg, sharedGlossary, type GlossaryEntry } from "./glossary.js";
 
 const e = (id: string, update: string): GlossaryEntry => ({ id, kjv_form: "of", sense: id, update, category: "syntax", status: "proposed" });
 
@@ -115,6 +115,25 @@ test("glossary-review needs one verdict and a person's name", () => {
   expect(() => reviewArgs({ approve: "g-a", reject: "g-b", by: "R" })).toThrow(/not both/);
   expect(() => reviewArgs({ approve: "g-a" })).toThrow(/--by/);
   expect(() => reviewArgs({ approve: true, by: "R" })).toThrow(/--approve/);
+});
+
+test("glossary-rule takes each entry once, and a narrowing must say where it applies", () => {
+  expect(rulingsArg('[{"id":"g-a","verdict":"approve","applies_when":"x"},{"id":"g-b","verdict":"narrow","applies_when":" with wives "}]'))
+    .toEqual([{ id: "g-a", verdict: "approve" }, { id: "g-b", verdict: "narrow", applies_when: "with wives" }]);
+  expect(() => rulingsArg([{ id: "g-a", verdict: "narrow" }])).toThrow(/applies_when/);
+  expect(() => rulingsArg([{ id: "g-a", verdict: "maybe" }])).toThrow(/verdict/);
+  expect(() => rulingsArg([{ id: "g-a", verdict: "reject" }, { id: "g-a", verdict: "approve" }])).toThrow(/twice/);
+  expect(() => rulingsArg([])).toThrow(/--rulings/);
+});
+
+test("a narrowed approval ratifies the entry only where the person says", () => {
+  const g = new Glossary(tmp(), 3, false);
+  const e = g.review(g.propose([prop()], "D-1").added[0]!, "approve", "Raymond", false, "speaking to a person");
+  expect(e).toMatchObject({ status: "ratified", ratified_by: "Raymond", applies_when: "speaking to a person" });
+  expect(e.notes).toContain("narrowed by Raymond");
+  // A ruled entry is no longer open, so a second ruling on it changes nothing.
+  expect(() => applyRulings(g, [{ id: e.id, verdict: "reject" }], "Raymond")).toThrow(/not open/);
+  expect(g.get(e.id)!.status).toBe("ratified");
 });
 
 test("glossary-review opens only a shared glossary, and says when a ruling is scoped", () => {

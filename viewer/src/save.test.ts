@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { listenHost, readReply, sameOrigin, saveReply, staleRun, validSave } from "./save";
+import { listenHost, readReply, ruleArgs, sameOrigin, saveReply, staleRun, validRule, validSave } from "./save";
 
 test("a save names a run, a batch and answers", () => {
   expect(validSave({ run: "main-rut-1", batch: "RUT.1.b01", answers: [] })).toBe(true);
@@ -39,4 +39,13 @@ test("a resolve that worked with an export that failed reads as saved, with what
   expect(r.note).toContain("export-viewer --run main-rut");
   expect(readReply("main-rut", 500, "run hold first")).toEqual({ saved: false, note: "run hold first" });
   expect(readReply("main-rut", 409, "")).toEqual({ saved: false, note: "The server said 409." });
+});
+
+test("glossary rulings name entries by id and a known verdict, and become one harness command", () => {
+  const ok = { run: "main-GEN", rulings: [{ id: "g-unto-besides", verdict: "narrow", applies_when: "with wives" }] };
+  expect(validRule(ok)).toBe(true);
+  expect(validRule({ ...ok, rulings: [] })).toBe(false);
+  expect(validRule({ ...ok, rulings: [{ id: "--by", verdict: "approve" }] })).toBe(false);
+  expect(validRule({ ...ok, rulings: [{ id: "g-a", verdict: "maybe" }] })).toBe(false);
+  expect(ruleArgs(ok)).toEqual(["glossary-rule", "--run", "main-GEN", "--rulings", JSON.stringify(ok.rulings)]);
 });

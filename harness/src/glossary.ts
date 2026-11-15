@@ -59,6 +59,38 @@ export function reviewArgs(opts: Record<string, string | boolean>): { verdict: "
   return { verdict: opts.approve ? "approve" : "reject", ids: String(list).split(",").map((x) => x.trim()).filter(Boolean), by: String(opts.by) };
 }
 
+/** A person's ruling on one proposed entry: approve it, reject it, or approve it only where `applies_when` says. */
+export interface GlossaryRuling { id: string; verdict: "approve" | "reject" | "narrow"; applies_when?: string }
+
+const VERDICTS = ["approve", "reject", "narrow"];
+
+/** One ruling, checked: an entry id, a known verdict, and for a narrowing the place it applies. */
+function oneRuling(r: any): GlossaryRuling {
+  if (typeof r?.id !== "string" || !r.id) throw new Error("each ruling needs an entry id");
+  if (!VERDICTS.includes(r.verdict)) throw new Error(`entry ${r.id}: verdict must be approve, reject or narrow`);
+  if (r.verdict !== "narrow") return { id: r.id, verdict: r.verdict };
+  const when = String(r.applies_when ?? "").trim();
+  if (!when) throw new Error(`entry ${r.id}: narrowing needs applies_when`);
+  return { id: r.id, verdict: "narrow", applies_when: when };
+}
+
+/** glossary-rule's --rulings: each entry once, a known verdict, and a narrowing that says where it applies. */
+export function rulingsArg(raw: unknown): GlossaryRuling[] {
+  const list = typeof raw === "string" ? JSON.parse(raw) : raw;
+  if (!Array.isArray(list) || !list.length) throw new Error("give --rulings '[{id, verdict: approve|reject|narrow, applies_when}]'");
+  const out = list.map(oneRuling);
+  const twice = out.find((r, i) => out.findIndex((x) => x.id === r.id) !== i);
+  if (twice) throw new Error(`entry ${twice.id} is ruled twice`);
+  return out;
+}
+
+/** Apply a person's rulings, all or none: every entry must still be an open proposal. */
+export function applyRulings(g: Glossary, rulings: GlossaryRuling[], by: string): GlossaryEntry[] {
+  const closed = rulings.filter((r) => g.get(r.id)?.status !== "proposed").map((r) => r.id);
+  if (closed.length) throw new Error(`not open proposals: ${closed.join(", ")}`);
+  return rulings.map((r) => g.review(r.id, r.verdict === "reject" ? "reject" : "approve", by, false, r.applies_when));
+}
+
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
 /** Written by a model in a run (created_in is the decision id, "D-..."), not by a person in the seed, the pre-pass, a hand edit or a ruling. */
 const modelMade = (e: GlossaryEntry) => !!e.created_in?.startsWith("D-") && !e.ratified_by;
@@ -239,11 +271,14 @@ export class Glossary {
    * A person's verdict on an entry: approve it (ratified) or reject it. `edition` drops a verse scope, so a ruling
    * made on one verse applies everywhere; only a person decides that.
    */
-  review(id: string, verdict: "approve" | "reject", by: string, edition = false): GlossaryEntry {
+  review(id: string, verdict: "approve" | "reject", by: string, edition = false, when?: string): GlossaryEntry {
     const e = this.get(id);
     if (!e) throw new Error(`glossary entry ${id} not found`);
     if (verdict === "reject") { e.status = "rejected"; e.notes = [e.notes, `rejected by ${by}`].filter(Boolean).join("; "); }
-    else { e.status = "ratified"; e.ratified_by = by; e.held = null; if (edition) delete e.verses; }
+    else {
+      e.status = "ratified"; e.ratified_by = by; e.held = null; if (edition) delete e.verses;
+      if (when) { e.applies_when = when; e.notes = [e.notes, `narrowed by ${by}`].filter(Boolean).join("; "); }
+    }
     this.version++; this.save();
     return e;
   }

@@ -82,6 +82,19 @@ export interface WordQuestion {
   judge?: Judged<{ verse_id: string; kjv: string; wording: string | null }[]> | null;
 }
 
+/** A person's ruling on one proposed glossary entry; narrow approves it only where `applies_when` says. */
+export interface GlossaryRuling { id: string; verdict: "approve" | "reject" | "narrow"; applies_when?: string }
+/** The judge's ruling, which may also be "review": it would not rule either way. */
+export interface JudgedRuling { id: string; verdict: GlossaryRuling["verdict"] | "review"; applies_when?: string }
+
+/** Proposed glossary entries for one KJV form that no person has ruled on, with the form's other entries beside them. */
+export interface GlossaryProposal {
+  id: string; kjv_form: string;
+  entries: { id: string; sense: string; update: string; applies_when?: string; not_when?: string; examples: { id: string; ref: string; kjv: string | null }[] }[];
+  existing: { id: string; sense: string; update: string; status: string }[];
+  judge?: Judged<JudgedRuling[]> | null;
+}
+
 export interface GlossaryEntry {
   id: string; kjv_form: string; forms: string[]; sense: string; update: string; category: string;
   status: string; uses: number; examples: string[]; notes: string; seed: boolean;
@@ -99,6 +112,8 @@ export interface ViewerData {
   decisions: PassageDecision[];
   /** Doubted words, one card each. Older exports have none. */
   words?: WordQuestion[];
+  /** Proposed glossary entries awaiting a ruling. Older exports have none. */
+  proposals?: GlossaryProposal[];
   run: RunSummary;
   book: string;
   chapters: number[];

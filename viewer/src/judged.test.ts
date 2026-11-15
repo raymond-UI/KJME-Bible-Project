@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
-import { judgeAnswers, judgeHeldPick, judgeSummary, piled } from "./judged";
-import type { PassageDecision, Question, WordQuestion } from "./types";
+import { judgeAnswers, judgeHeldPick, judgeReady, judgeRulings, judgeSummary, piled } from "./judged";
+import { draftRulings } from "./components/Proposals";
+import type { GlossaryProposal, PassageDecision, Question, WordQuestion } from "./types";
 
 const verse = (id: string, kjv: string) => ({ verse: id, ref: id, batch: "GEN.30.b06", kjv, question: "donkey?", status: "open", parts: ["", kjv, ""] as [string, string, string] });
 const word = (o: Partial<WordQuestion> = {}): WordQuestion => ({
@@ -45,4 +46,27 @@ test("open cards sort by the judge's pile, then the unjudged, then the decided",
     [{ key: "w|a", w: word({ judge: judged([], "confirm") }) }, { key: "w|b", w: word() }],
   );
   expect(piles.map((p) => [p.pile, p.calls.map((c) => c.key)])).toEqual([["confirm", ["w|a"]], ["review", ["d|a"]], ["unjudged", ["w|b"]], ["done", ["d|b"]]]);
+});
+
+const prop = (answer: any, pile: "confirm" | "look" | "review" = "confirm"): GlossaryProposal => ({
+  id: "G-unto", kjv_form: "unto", existing: [],
+  entries: [{ id: "g-unto-besides", sense: "in addition", update: "besides", examples: [] }, { id: "g-unto-for", sense: "as", update: "for", examples: [] }],
+  judge: answer && judged(answer, pile),
+});
+
+test("the judge's glossary rulings are usable only when it rules on every entry, and a narrowing says where", () => {
+  const g = prop([{ id: "g-unto-besides", verdict: "narrow", applies_when: " with wives " }, { id: "g-unto-for", verdict: "reject" }]);
+  expect(judgeRulings(g)).toEqual([{ id: "g-unto-besides", verdict: "narrow", applies_when: "with wives" }, { id: "g-unto-for", verdict: "reject" }]);
+  expect(judgeSummary({ key: "g|G-unto", g })).toBe("Narrow “unto” → “besides”: with wives; Reject “unto” → “for”");
+  expect(judgeReady({ key: "g|G-unto", g: prop([{ id: "g-unto-besides", verdict: "approve" }, { id: "g-unto-for", verdict: "review" }]) })).toBe(false);
+  expect(judgeRulings(prop([{ id: "g-unto-besides", verdict: "narrow" }, { id: "g-unto-for", verdict: "approve" }]))).toBeNull();
+  expect(piled([], [], [{ key: "g|G-unto", g }]).map((p) => p.pile)).toEqual(["confirm"]);
+});
+
+test("a person's glossary draft saves only when every entry is ruled", () => {
+  const g = prop(null);
+  expect(draftRulings(g, { "g-unto-besides": { verdict: "approve", when: "x" } })).toBeNull();
+  expect(draftRulings(g, { "g-unto-besides": { verdict: "approve", when: "x" }, "g-unto-for": { verdict: "narrow", when: " " } })).toBeNull();
+  expect(draftRulings(g, { "g-unto-besides": { verdict: "approve", when: "x" }, "g-unto-for": { verdict: "reject", when: "" } }))
+    .toEqual([{ id: "g-unto-besides", verdict: "approve" }, { id: "g-unto-for", verdict: "reject" }]);
 });

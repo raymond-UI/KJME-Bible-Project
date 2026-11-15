@@ -14,6 +14,15 @@ export const resolveArgs = ({ run, batch, answers, question }: ResolveBody): str
     ? ["answer-question", "--run", run, "--question", question, "--answers", JSON.stringify(answers)]
     : ["resolve", "--run", run, "--batch", batch, "--answers", JSON.stringify(answers)];
 
+/** A person's rulings on proposed glossary entries, for the run the page shows. */
+export interface RuleBody { run: string; rulings: { id: string; verdict: string; applies_when?: string }[] }
+export const validRule = (b: any): b is RuleBody =>
+  !!b && ID.test(String(b.run)) && Array.isArray(b.rulings) && b.rulings.length > 0 &&
+  b.rulings.every((r: any) => r && ID.test(String(r.id)) && ["approve", "reject", "narrow"].includes(r.verdict) && (r.applies_when === undefined || typeof r.applies_when === "string"));
+
+/** The harness command that writes the rulings into the shared glossary. */
+export const ruleArgs = ({ run, rulings }: RuleBody): string[] => ["glossary-rule", "--run", run, "--rulings", JSON.stringify(rulings)];
+
 /** Why a save from a page built on another run must be refused, or null (A1-8): the viewer holds one run per book. */
 export function staleRun(books: { code: string; run: string }[], { run, batch }: ResolveBody): string | null {
   const have = books.find((b) => b.code === batch.split(".")[0]);

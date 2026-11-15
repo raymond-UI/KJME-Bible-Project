@@ -10,7 +10,7 @@ import type { SourceVerse } from "./source.js";
 import { choicesFor, chosenIndex, split, type Comment, type Drafted } from "./answer.js";
 import { touches, type Disputed } from "./hold.js";
 import { ruleBook } from "./rules.js";
-import { pileOf, type PreAnswer } from "./answering.js";
+import { glossaryItems, pileOf, type PreAnswer } from "./answering.js";
 import { bookOfRun, manifestClash } from "./runscope.js";
 
 interface Layer { start: number; end: number; cls: string; ch?: string }
@@ -376,10 +376,16 @@ export function buildViewerData(store: Store, source: Map<string, SourceVerse>) 
   const judged = judgedOf(store.all("judge_answers"));
   for (const d of decisionsOut) d.judge = d.status === "open" ? judged.get(`held|${d.batch}`) ?? null : null;
   const words = wordsFor(escById, accepted, source).map((w) => ({ ...w, judge: w.status === "open" ? judged.get(`word|${w.id}`) ?? null : null }));
+  // Proposed glossary entries a person has not ruled on, grouped by form, with the form's other entries beside them.
+  const proposals = glossaryItems(glossaryFile.entries ?? []).map((g) => ({
+    id: g.id, kjv_form: g.kjv_form, existing: g.existing, judge: judged.get(`glossary|${g.id}`) ?? null,
+    entries: g.entries.map((e) => ({ ...e, examples: e.examples.map((id) => ({ id, ref: ref(id), kjv: source.get(id)?.text ?? null })) })),
+  }));
 
   return {
     decisions: decisionsOut,
     words,
+    proposals,
     run: {
       id: store.state.run_id, generated: new Date().toISOString(), spend_usd: +spend.toFixed(3),
       verses: verses.length, accepted: verses.filter((v) => v.status === "accepted").length, pending: verses.filter((v) => v.status !== "accepted").length,

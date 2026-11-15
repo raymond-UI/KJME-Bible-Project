@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { loadEnv, readJson } from "./util.js";
 import { loadOsis, bookChapters } from "./source.js";
 import { Questions } from "./doubts.js";
-import { Glossary, glossaryFile, reviewArgs, reviewLine, sharedGlossary } from "./glossary.js";
+import { applyRulings, Glossary, glossaryFile, reviewArgs, reviewLine, rulingsArg, sharedGlossary } from "./glossary.js";
 import { Reference } from "./reference.js";
 import { Store } from "./store.js";
 import { Agents, BudgetExceeded, StopRun } from "./agents.js";
@@ -150,12 +150,23 @@ function pickedCandidate(store: Store, esc: any, pick: string) {
 
 /** The release's first editor, who answers escalations unless --by names someone else. */
 const editorOf = (config: any): string => config.release?.editors?.[0] ?? "human-editor";
+/** --by, else the release's first editor. */
+const byOf = (opts: Record<string, string | boolean>, config: any): string => (typeof opts.by === "string" ? opts.by : editorOf(config));
 
 /** The candidate a resolution accepts: the passage rewritten with --answers, else the --select'ed one. */
 function resolution(ctx: any, store: Store, esc: any, opts: Record<string, string | boolean>, by: string) {
   const answers = opts.answers ? JSON.parse(String(opts.answers)) : undefined;
   const cand = answers ? answeredCandidate(ctx, esc, answers, by) : pickedCandidate(store, esc, String(opts.select ?? "recommended"));
   return { answers, cand };
+}
+
+/** glossary-rule: a person's rulings on proposed entries in the shared glossary, as the viewer sends them. */
+function glossaryRule(opts: Record<string, string | boolean>): void {
+  const config = readJson(configFor(opts));
+  const shared = sharedGlossary(config);
+  const rulings = rulingsArg(opts.rulings);
+  const g = Glossary.open(resolve(HARNESS, shared.path), join(SYSTEM, shared.seed), shared.ratifyAfter, false);
+  for (const e of applyRulings(g, rulings, byOf(opts, config))) console.log(reviewLine(e));
 }
 
 /** Human decision on an escalated batch: --select <candidate id|recommended|provisional>, or --answers '<json>'. */
@@ -336,6 +347,7 @@ async function main() {
     case "glossary-survey": return glossarySurvey(opts);
     case "glossary-import": return glossaryImport(opts);
     case "glossary-review": return glossaryReview(opts);
+    case "glossary-rule": return glossaryRule(opts);
     case "bakeoff": {
       // Compare translator models on chosen passages: --batches a,b --from <pilot run id>
       const bcfg = readJson(resolve(String(opts.config ?? join(HARNESS, "bakeoff.config.json"))));
@@ -377,6 +389,9 @@ async function main() {
   glossary-review --approve <id,id> | --reject <id,id> --by <name> [--edition] --config main.config.json
                               a person's verdict on shared glossary entries; --edition widens a ruling
                               made on one verse to the whole edition
+  glossary-rule --rulings '[{id, verdict: approve|reject|narrow, applies_when}]' [--by <name>]
+                              a person's rulings on proposed shared glossary entries; narrow approves an
+                              entry only where applies_when says
   export-viewer [--run <id> | --dir <path>] [--out <dir>] [--replace]
                               copy a run's viewer data into the web app (../viewer/public/data); --replace
                               lets a different run take over a book already there

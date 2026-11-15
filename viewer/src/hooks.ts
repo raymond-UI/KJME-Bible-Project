@@ -1,8 +1,8 @@
 // Hooks behind the viewer: saved settings, review and choices, copying, scrolling, the keyboard and menus.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { Group } from "./model";
-import type { Question } from "./types";
-import { saveDecision, store } from "./data";
+import type { GlossaryRuling, Question } from "./types";
+import { saveDecision, saveRulings, store } from "./data";
 import { questionKey, savedPick, type Answer, type Answers, type Pick } from "./answers";
 import { seedRules, statusIn, withMark, type Mark, type Review } from "./review";
 import type { Overlay } from "./components/Chrome";
@@ -82,14 +82,23 @@ function useSave(runId: string, clear: (batch: string) => void, reload: () => Pr
     if (r.saved) { clear(key); await reload(); }
     setSaving(null);
   };
-  return { saving, errors, savedOnly, save };
+  /** Rule on a form's glossary proposals under `key` ("g|<form>"). */
+  const rule = async (key: string, rulings: GlossaryRuling[]) => {
+    setSaving(key);
+    const r = await saveRulings(runId, rulings);
+    setErrors((e) => { const o = { ...e }; if (!r.saved && r.note) o[key] = r.note; else delete o[key]; return o; });
+    if (r.saved && r.note) setSavedOnly((s) => ({ ...s, [key]: r.note! }));
+    if (r.saved) await reload();
+    setSaving(null);
+  };
+  return { saving, errors, savedOnly, save, rule };
 }
 
 /** Answering escalated passages: the reader's picks and saving them, as the decision cards take them. */
 export function useDecisions(runId: string, reload: () => Promise<void>) {
   const ans = useAnswers(runId);
   const sv = useSave(runId, ans.clear, reload);
-  return { answers: ans.answers, pickAnswer: ans.pick, pickAll: ans.pickAll, saving: sv.saving, saveErrors: sv.errors, savedOnly: sv.savedOnly, save: sv.save };
+  return { answers: ans.answers, pickAnswer: ans.pick, pickAll: ans.pickAll, saving: sv.saving, saveErrors: sv.errors, savedOnly: sv.savedOnly, save: sv.save, rule: sv.rule };
 }
 
 /** Copy to the clipboard, or show the text to copy by hand when the clipboard is blocked. */

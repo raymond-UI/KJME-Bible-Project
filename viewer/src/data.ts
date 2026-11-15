@@ -1,5 +1,5 @@
 // Where the data comes from: a standalone build inlines it; the web app fetches data/index.json and one file per book.
-import type { Manifest, ViewerData } from "./types";
+import type { GlossaryRuling, Manifest, ViewerData } from "./types";
 import type { Answer } from "./answers";
 import { readReply, type SaveResult } from "./save";
 
@@ -51,6 +51,14 @@ export async function canSave(): Promise<boolean> {
 export async function saveDecision(run: string, batch: string, answers: Answer[], question?: string): Promise<SaveResult> {
   try {
     const r = await fetch("api/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ run, batch, answers, question }) });
+    return readReply(run, r.status, await r.text());
+  } catch (e) { return { saved: false, note: `Could not reach the server: ${(e as Error).message}` }; }
+}
+
+/** Rule on a form's proposed glossary entries through the dev server. */
+export async function saveRulings(run: string, rulings: GlossaryRuling[]): Promise<SaveResult> {
+  try {
+    const r = await fetch("api/glossary", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ run, rulings }) });
     return readReply(run, r.status, await r.text());
   } catch (e) { return { saved: false, note: `Could not reach the server: ${(e as Error).message}` }; }
 }

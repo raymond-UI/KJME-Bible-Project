@@ -1,7 +1,7 @@
 // Dev server: the app with hot reload, the exported book data from public/, and saving decisions through the harness.
 // Saving runs the harness on this machine, so it is only offered to this machine (KJME_ALLOW_LAN=1 opens it to the LAN).
 import index from "./index.html";
-import { listenHost, resolveArgs, sameOrigin, saveReply, staleRun, validSave, type ResolveBody } from "./src/save";
+import { listenHost, resolveArgs, ruleArgs, sameOrigin, saveReply, staleRun, validRule, validSave, type ResolveBody, type RuleBody } from "./src/save";
 
 const port = Number(process.env.PORT ?? 3000);
 const HARNESS = `${import.meta.dir}/../harness`;
@@ -38,18 +38,46 @@ async function resolveAndExport(body: ResolveBody): Promise<{ status: number; bo
   return saveReply(resolveErr, resolveErr ? null : await harness(["export-viewer", "--run", body.run]));
 }
 
+/** Why a save from another machine or another site's page is refused, or null. */
+function foreign(req: Request): Response | null {
+  if (!allowed(req)) return new Response("Saving is only open to this machine.", { status: 403 });
+  if (!sameOrigin(req.headers.get("origin"), req.headers.get("host"))) return new Response("Saving is only open to pages served here.", { status: 403 });
+  return null;
+}
+
 /** One save at a time: two harness processes on one run would overwrite each other's record. */
 let queue: Promise<unknown> = Promise.resolve();
 const serial = <T>(f: () => Promise<T>): Promise<T> => { const p = queue.then(f, f); queue = p.catch(() => {}); return p; };
 
 /** Resolve one escalated passage with the reader's answers, then re-export its book. */
 async function resolveDecision(req: Request): Promise<Response> {
-  if (!allowed(req)) return new Response("Saving is only open to this machine.", { status: 403 });
-  if (!sameOrigin(req.headers.get("origin"), req.headers.get("host"))) return new Response("Saving is only open to pages served here.", { status: 403 });
+  const away = foreign(req);
+  if (away) return away;
   const body = await req.json().catch(() => null);
   const refused = await refusal(body);
   if (refused) return refused;
   const r = await serial(() => resolveAndExport(body as ResolveBody));
+  return new Response(r.body, { status: r.status });
+}
+
+/** A bad rulings request, or one for a run the viewer no longer holds. */
+async function ruleRefusal(body: unknown): Promise<Response | null> {
+  if (!validRule(body)) return new Response("Send {run, rulings: [{id, verdict, applies_when}]}.", { status: 400 });
+  const held = (await manifestBooks()).some((b) => b.run === body.run);
+  return held ? null : new Response(`The viewer no longer holds run ${body.run}. Reload the page and answer again.`, { status: 409 });
+}
+
+async function ruleAndExport(body: RuleBody): Promise<{ status: number; body: string }> {
+  const err = await harness(ruleArgs(body));
+  return saveReply(err, err ? null : await harness(["export-viewer", "--run", body.run]));
+}
+
+/** Rule on proposed glossary entries, then re-export the book of the run the page shows. */
+async function ruleGlossary(req: Request): Promise<Response> {
+  const body = await req.json().catch(() => null);
+  const refused = foreign(req) ?? (await ruleRefusal(body));
+  if (refused) return refused;
+  const r = await serial(() => ruleAndExport(body as RuleBody));
   return new Response(r.body, { status: r.status });
 }
 
@@ -60,6 +88,7 @@ const server: Bun.Server<undefined> = Bun.serve({
     "/": index,
     "/api/live": (req): Response => Response.json({ send: allowed(req) }),
     "/api/resolve": { POST: resolveDecision },
+    "/api/glossary": { POST: ruleGlossary },
     "/data/*": async (req) => {
       const name = decodeURIComponent(new URL(req.url).pathname.slice("/data/".length));
       if (!/^[\w.-]+\.json$/.test(name)) return new Response("Not found", { status: 404 });
