@@ -23,7 +23,8 @@ export interface CallResult {
   usage: { input: number; output: number; cache_read: number; cache_write: number };
   cost_usd: number; tool_calls: number; turns: number;
 }
-export interface Gateway { name: string; call(req: CallRequest): Promise<CallResult> }
+/** `subscription`: the reported cost is an estimate on a flat plan, kept apart from the API budget. */
+export interface Gateway { name: string; subscription?: boolean; call(req: CallRequest): Promise<CallResult> }
 
 // USD per million tokens (Anthropic pricing page, checked 2026-11-08). Keep in sync with tools/preflight.py.
 const ANTHROPIC_PRICES: Record<string, { in: number; cw: number; cr: number; out: number }> = {
@@ -273,6 +274,8 @@ export class MockGateway implements Gateway {
  */
 export class ClaudeCodeGateway implements Gateway {
   name = "claude-code";
+  // fallow-ignore-next-line unused-class-member
+  subscription = true;
   private bridge: { url: string; handlers: Map<string, { onTool: ToolHandler; left: number; used: number }> } | null = null;
   private workdir: string | null = null;
   constructor(private cfg: any) {}

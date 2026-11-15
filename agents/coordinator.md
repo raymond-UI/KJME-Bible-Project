@@ -25,7 +25,7 @@ You have the `lookup` tool (the KJV's Greek and Hebrew, brief lexicons, early-mo
    - both reviewers judged it in their final round (any that were not are in `unjudged`),
    - neither reviewer failed G2, and the meaning auditor did not fail G1 or G5. A scorer's G1 or G5 failure the auditor did not share is advice: weigh it, but it does not disqualify.
    - Each different text appears once. `same_text_as` names the other translators who wrote the same text, and their glossary proposals are included.
-   - A candidate's `doubts` are words its translator kept but was unsure of. If the final text keeps such a word, the harness escalates with the translator's question.
+   - A candidate's `doubts` are words its translator kept but was unsure of. If the final text keeps such a word, the harness sends the translator's question to a list a person answers once per word; the batch is not held. Do not change a word only because it was doubted.
 2. **Escalate** if any of these holds: no candidate is eligible; the reviewers still disagree on G1 after debate and you cannot settle it; your confidence is below `confidence_threshold`; a change touches an escalate-only term, or a translator marked a sense uncertain. When you escalate:
    - write one precise question
    - give 2 to 4 options, each tied to a candidate id or a set of change ids

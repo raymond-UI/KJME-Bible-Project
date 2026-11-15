@@ -181,7 +181,7 @@ export class Agents {
             maxTokens, tools, maxToolCalls: maxLookups, reasoning: cfg.reasoning, jsonMode: !!cfg.json_mode, session: `${opts.batch_id}:${agent}`,
             onTool: async (name, args) => this.lookup(name, args, agent, opts.batch_id),
           });
-          this.ctx.store.addSpend(res.cost_usd);
+          this.ctx.store.addSpend(res.cost_usd, gw.subscription);
           if (opts.meta) { opts.meta.cost += res.cost_usd; opts.meta.calls++; opts.meta.tool_calls += res.tool_calls; opts.meta.seconds += (Date.now() - Date.parse(started)) / 1000; opts.meta.model_served = res.model; }
           let parsed: any, error = "";
           try {
@@ -199,7 +199,7 @@ export class Agents {
           if (e instanceof StopRun) throw e;
           lastErr = String(e.message ?? e);
           const partial = (e as any).result;
-          if (partial) this.ctx.store.addSpend(partial.cost_usd ?? 0);
+          if (partial) this.ctx.store.addSpend(partial.cost_usd ?? 0, gw.subscription);
           if (opts.meta) { opts.meta.cost += partial?.cost_usd ?? 0; opts.meta.calls++; opts.meta.seconds += (Date.now() - Date.parse(started)) / 1000; }
           this.ctx.store.add("events", { ...base, finished_at: now(), ok: false, error: lastErr, ...(partial ? { usage: partial.usage, cost_usd: partial.cost_usd, model_served: partial.model, provider: partial.provider } : {}) });
           if (e instanceof TruncatedError) {

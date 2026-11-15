@@ -10,7 +10,8 @@
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { loadRun, pairJobs, prompt, tally, unblind, type Result, type V } from "../src/compare.js";
-import { askClaude, judgeJson, pool } from "../src/judge.js";
+import { askClaude, judgeJson } from "../src/judge.js";
+import { pool } from "../src/util.js";
 
 const arg = (k: string, d?: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1]! : d; };
 const JUDGE = arg("judge", "claude")!;

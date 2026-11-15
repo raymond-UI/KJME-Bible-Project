@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { loadEnv, readJson } from "./util.js";
 import { loadOsis, bookChapters } from "./source.js";
+import { Questions } from "./doubts.js";
 import { Glossary, glossaryFile, reviewArgs, reviewLine, sharedGlossary } from "./glossary.js";
 import { Reference } from "./reference.js";
 import { Store } from "./store.js";
@@ -105,6 +106,7 @@ function context(opts: Record<string, string | boolean>, create = false) {
     tables: readJson(join(SYSTEM, "data", "archaic-forms.json")),
     locked: readJson(join(SYSTEM, "data", "locked-terms.json")),
     log: (s) => console.log(s),
+    questions: new Questions(glossaryFile(config.questions?.path, HARNESS, store.path("questions.json"), mock)),
   };
   return { ctx, config, store, source, reference, configPath, mock, fresh };
 }
@@ -233,7 +235,7 @@ async function runCmd(opts: Record<string, string | boolean>) {
   const done = await completed(ctx, book, chapters);
   if (done && !opts["skip-consistency"]) console.log(`Consistency pass: ${await consistencyPass(ctx, book)} drift groups judged.`);
   writeReport(store, source);
-  console.log(`Spend: $${store.state.spend_usd.toFixed(3)}. Report: ${store.path("report.md")}  Viewer data: ${store.path("viewer-data.json")}`);
+  console.log(`Spend: $${store.state.spend_usd.toFixed(3)} API, $${(store.state.sub_usd ?? 0).toFixed(3)} subscription (estimate). Report: ${store.path("report.md")}  Viewer data: ${store.path("viewer-data.json")}`);
 }
 
 async function main() {

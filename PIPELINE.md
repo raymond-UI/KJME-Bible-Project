@@ -247,16 +247,23 @@ The coordinator escalates when:
 2. Reviewers still disagree on a G1 gate after debate and the coordinator cannot settle it (`g1_dispute`). The coordinator raises this one; code does not check for it. The auditor's G1 failure already makes a candidate ineligible; the scorer's is advice the coordinator weighs.
 3. The coordinator's `confidence` is below `config.escalation.min_confidence`.
 4. A change touches an `escalate_only` term, or a translator marked a sense as `uncertain`.
-5. The accepted text keeps a word a translator listed in `doubts` (`translator_doubt`).
+5. A translator's doubt on a word the accepted text keeps is backed by something (`doubt_question`, non-blocking, below).
+   A blind judge finds an error in an accepted text a second time (`judge_error`, below).
 6. A merged text fails checks.
 7. A `glossary_conflict` is raised.
 8. Public feedback argues against a G1 decision or a ratified glossary entry (`public_feedback`).
 
-Each escalation carries one fixed `trigger`: `no_eligible`, `g1_dispute`, `low_confidence`, `escalate_only_term`, `uncertain_sense`, `merge_failed_checks`, `merge_new_wording`, `invalid_selection`, `translator_doubt`, `glossary_conflict` or `public_feedback`. The code maps any other name the coordinator gives onto these by meaning, else `coordinator`.
+Each escalation carries one fixed `trigger`: `no_eligible`, `g1_dispute`, `low_confidence`, `escalate_only_term`, `uncertain_sense`, `merge_failed_checks`, `merge_new_wording`, `invalid_selection`, `doubt_question`, `judge_error`, `glossary_conflict` or `public_feedback`. The code maps any other name the coordinator gives onto these by meaning, else `coordinator`.
 
 When the code raises the escalation itself, it still writes a question a human can answer and a `disputed` list:
 - `uncertain_sense`: one question per uncertain change, naming the verse, the KJV words and the proposed update.
-- `translator_doubt`: one question per doubted word the text kept, from the translator's own question. Doubts come from the winner and the candidates with the same text, or for a merge from every eligible candidate.
+- `doubt_question`: a doubt never holds a batch; the batch is accepted. Doubts come from the winner and the candidates with the same text, or for a merge from every eligible candidate, and only count while the text keeps the word. Each goes to one question list shared by every main run (`config.questions.path`), keyed by the doubted words (`harness/src/doubts.ts`):
+  - a person's ratified KEEP entry for the words settles it;
+  - an open question on the same words takes the verse, with no new escalation;
+  - a doubt that is backed opens the question: another translator changed or also doubted the words, a reviewer names them in an objection or on a failed gate (a note that passes the word does not count), or a glossary entry that changes them exists;
+  - otherwise it is noted, and the third note on the same words opens the question with every noted verse in it.
+  A person answers each question once, for every verse it lists. The opening batch carries a non-blocking escalation; every doubt is in `record/doubts.jsonl`.
+- `judge_error`: `bun scripts/judge-gate.ts --run <dir>` has a blind judge read each accepted batch against the KJV. A batch with an error goes back to the queue once, and its translators and coordinator see the findings (`judge_feedback`); resume the run to redo it. An error after that retry escalates the batch.
 - `low_confidence`: built from the coordinator's `doubts`, the words it said it was unsure of. A coordinator that is unsure must name them; with none, the question asks about the text as a whole.
 
 An escalation record contains:

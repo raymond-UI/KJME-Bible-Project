@@ -153,3 +153,16 @@ Replaying the current Ruth 1 and Jude text flags exactly the judge's three be-pe
 - **Who reviewed.** Raymond approved 15 words one by one and agreed with every recommendation, then accepted the rest as recommended after Claude's review pass. `ratified_by` says which: `human:Raymond` or `human:Raymond (accepted Claude's review)`.
 - **Claude's review edits.** Phrase senses spell out the whole phrase ("had knowledge of him" to "learned of him", "polled his head" to "cut his hair", "made obeisance" to "paid homage", "make thyself sick" to "pretend to be sick", "worthy of death" to "deserving of death"). "savour" as taste updates to "taste". MRK.12.44 is unpinned from the "living" sense, and the separate "manner of" sense is dropped.
 - **Where they live.** The shared glossary (earlier copy at `runs/senses-review/main-glossary.before.json`) and `data/glossary.seed.json`. A1-2b is done.
+
+## 2026-11-15 · Wave 1 dry run: doubts per word, and a judge gate
+
+- **Dry run.** One chapter from each of eight books (GEN 12, LEV 10, JOB 11, PSA 9, ISA 32, MAT 28, ROM 5, REV 1): 161 verses, $9.00, 26 escalations. 12 of them were translator doubts on kept words. A blind judge and an open Fable review found 5 bugs (fixed in 98ebc3b), 9 worth asking and 12 not needed.
+- **A doubt no longer holds a batch.** Questions are per word (`runs/main-questions.json`, shared like the glossary). A ruled KEEP entry settles a doubt. It opens a question when something backs it: another translator changed or doubted the word, a reviewer names it in an objection or on a failed gate (not a note that passes it), or a glossary entry changes it. A later doubt on the word joins the open question. Otherwise it is noted, and the third note opens the question. An opened question shows as a non-blocking `doubt_question` escalation.
+- **Judge gate.** `scripts/judge-gate.ts` runs the blind judge on accepted batches. An error sends the batch back once with the findings; an error after the retry escalates it (`judge_error`).
+- **Not built.** Fable's step 2 (retry when the doubted word is an R5 always-fix or a forms-table item) and "an accepted batch elsewhere treats the word the other way".
+
+## 2026-11-15 · Translate first, review in rounds; the auditor on the subscription
+
+- **Plan.** Translate whole books with the system as it stands, then review in rounds (per-word questions, blind judge sweeps, held batches). Genesis is the pilot that measures cost and question counts.
+- **Auditor on the subscription.** In wave 1b the Opus meaning auditor was $8.20 of $9.12. It now runs through the claude-code gateway (headless `claude -p`). Its usage is tallied as `sub_usd`, apart from the API budget, which now covers only the Haiku agents. Temperature cannot be set on that gateway, so the auditor's 0.0 is dropped.
+- **Reviewer backing.** A reviewer's note backs a doubt only when it objects or sits on a failed gate. In the first wave 1b try, notes that passed the word ("keeps the KJV meaning, so no G1 failure") opened questions.

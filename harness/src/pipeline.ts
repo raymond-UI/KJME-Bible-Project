@@ -12,7 +12,8 @@ import type { Store } from "./store.js";
 import { existsSync } from "node:fs";
 import { provisional, type Disputed, type FinalReview } from "./hold.js";
 import { applyAnswers, type Answer } from "./answer.js";
-import { lowConfidence, normalizeTrigger, translatorDoubts, uncertainChanges, type Asked } from "./escalation.js";
+import { lowConfidence, normalizeTrigger, uncertainChanges, type Asked } from "./escalation.js";
+import { keptDoubts, Questions, triageDoubts } from "./doubts.js";
 
 export const TRANSLATORS = ["translator-minimalist", "translator-clarity", "translator-cadence"];
 export const SCORER = "reviewer-scorer", AUDITOR = "reviewer-meaning-auditor";
@@ -21,6 +22,8 @@ const WEIGHTS = { S1: 0.4, S2: 0.3, S3: 0.2, S4: 0.1 };
 export interface PipelineCtx {
   config: any; store: Store; agents: Agents; glossary: Glossary; reference: Reference;
   source: Map<string, SourceVerse>; tables: Tables; locked: Locked; log: (s: string) => void;
+  /** The question list translator doubts go to; shared across runs when the config names one, else the run's own. */
+  questions?: Questions;
 }
 
 export function acceptedMap(store: Store): Map<string, string> {
@@ -57,7 +60,14 @@ export function batchInput(ctx: PipelineCtx, plan: BatchPlan, prev: { batch_id: 
     glossary_version: ctx.glossary.version, glossary,
     config: { plural_you_style: ctx.config.plural_you_style ?? "marker" },
     ...(withRef ? { reference: { original: Object.fromEntries(plan.verses.map((v) => [v.id, ctx.reference.originalCompact(v.id)])) } } : {}),
+    ...judgeFeedback(ctx.store, plan.id),
   };
+}
+
+/** A blind judge found an error in this batch's accepted text: the retry sees what it found. */
+function judgeFeedback(store: Store, batchId: string) {
+  const r = store.all("judge_retries").filter((x) => x.batch_id === batchId).pop();
+  return r ? { judge_feedback: { instruction: "A blind judge found these errors in the text accepted for this batch last time. Fix them unless the rules say otherwise.", findings: r.findings } } : {};
 }
 
 export function candidateView(c: Candidate, report: CheckReport, label: string) {
@@ -289,7 +299,6 @@ export async function processBatch(ctx: PipelineCtx, plan: BatchPlan, prev: { ba
     escalation = { ...asked, trigger, question, options: escalation?.options ?? pool_.map((x) => ({ label: x.c.author, ref: x.c.id })), recommendation: escalation?.recommendation ?? raw.winner ?? null, coordinator_outcome: raw.outcome };
   };
   const byId = new Map(pool_.map((x) => [x.c.id, x]));
-  const doubtsFrom = (ids: string[]) => ids.flatMap((id) => cands.find((x) => x.c.id === id)?.c.doubts ?? []);
 
   if (outcome === "select") {
     const w = byId.get(raw.winner);
@@ -310,7 +319,7 @@ export async function processBatch(ctx: PipelineCtx, plan: BatchPlan, prev: { ba
     else finalVerses = m.candidate.verses;
   }
   if (outcome !== "escalate" && finalVerses) {
-    const late = acceptedEscalation(raw, minConfidence, finalVerses, doubtsFrom(outcome === "select" ? [raw.winner, ...(same[raw.winner] ?? [])] : eligible));
+    const late = acceptedEscalation(raw, minConfidence, finalVerses);
     if (late) escalate(late.trigger, late.asked.question, late.asked);
   }
   if (outcome === "escalate") escalation = { ...(escalation ?? {}), trigger: normalizeTrigger(escalation?.trigger, eligible.length) };
@@ -334,6 +343,7 @@ export async function processBatch(ctx: PipelineCtx, plan: BatchPlan, prev: { ba
     return { status: "escalated", text: prov.candidate.verses.map((v) => v.text).join(" ") };
   }
   applyAccepted(ctx, b, decisionId, finalVerses!, raw.glossary_proposals ?? []);
+  noteDoubts(ctx, b, decisionId, finalVerses!, cands.map((x) => x.c), outcome === "select" ? [raw.winner, ...(same[raw.winner] ?? [])] : eligible, finalReviews);
   ctx.log(`  ${b} accepted (${outcome}${outcome === "select" ? " " + raw.winner : ""}${debated ? ", debated" : ""})`);
   return { status: "accepted", text: finalVerses!.map((v) => v.text).join(" ") };
 }
@@ -394,15 +404,40 @@ interface HoldArgs {
   reviews: FinalReview[]; esc: { disputed?: Disputed[]; focus_verses?: string[]; question?: string }; recommendation?: string | null;
 }
 /**
- * Why an accepted text still goes to a person, in order: the coordinator was not confident, a change is marked
- * uncertain, or the text keeps a word a translator doubted (A2-W5). Null when it can stand.
+ * Why an accepted text still goes to a person, in order: the coordinator was not confident, or a change is marked
+ * uncertain. Null when it can stand. A translator's doubt on a kept word does not hold the batch (noteDoubts).
  */
-export function acceptedEscalation(raw: { confidence?: number; doubts?: unknown[] }, minConfidence: number, verses: Candidate["verses"], translatorDoubtList: unknown[]): { trigger: string; asked: Asked } | null {
+export function acceptedEscalation(raw: { confidence?: number; doubts?: unknown[] }, minConfidence: number, verses: Candidate["verses"]): { trigger: string; asked: Asked } | null {
   if ((raw.confidence ?? 0) < minConfidence) return { trigger: "low_confidence", asked: lowConfidence(raw.confidence, minConfidence, raw.doubts) };
   const unsure = verses.flatMap((v) => v.changes).filter((c) => c.uncertain);
-  if (unsure.length) return { trigger: "uncertain_sense", asked: uncertainChanges(unsure) };
-  const doubted = translatorDoubts(translatorDoubtList, verses);
-  return doubted ? { trigger: "translator_doubt", asked: doubted } : null;
+  return unsure.length ? { trigger: "uncertain_sense", asked: uncertainChanges(unsure) } : null;
+}
+
+/**
+ * A reviewer's notes that raise a concern: the gate notes of a candidate that failed a gate, and the comments that
+ * disagree or offer an alternative. A note on a passing candidate often answers the doubt by keeping the word.
+ */
+export function concernNotes(c: any): string[] {
+  const failed = Object.values(c.gates ?? {}).includes("fail");
+  const objections = (c.change_comments ?? []).filter((x: any) => x.verdict && x.verdict !== "agree");
+  return [...(failed ? c.gate_notes ?? [] : []), ...objections.map((x: any) => `${x.reason ?? ""} ${x.alternative_text ?? ""}`)];
+}
+
+/**
+ * The winning translators' doubts on words the accepted text keeps go to the question list. A doubt that opens a
+ * question is a non-blocking escalation on the batch; the rest are recorded as notes.
+ */
+function noteDoubts(ctx: PipelineCtx, batchId: string, decisionId: string, verses: Candidate["verses"], cands: Candidate[], winners: string[], reviews: { candidates: Record<string, any>; summary?: string }[]): void {
+  const doubts = keptDoubts(cands.filter((c) => winners.includes(c.id)).flatMap((c) => c.doubts ?? []), verses);
+  if (!doubts.length) return;
+  const reviewNotes = reviews.flatMap((r) => Object.values(r.candidates).flatMap(concernNotes));
+  ctx.questions ??= new Questions(ctx.store.path("questions.json"));
+  const out = triageDoubts(doubts, { others: cands.filter((c) => !winners.includes(c.id)), reviewNotes }, ctx.glossary, ctx.questions, { run: ctx.store.state.run_id, batch_id: batchId });
+  for (const t of out) {
+    ctx.store.add("doubts", { batch_id: batchId, decision_id: decisionId, ...t, at: now() });
+    if (t.verdict === "opened") ctx.store.add("escalations", { id: newId("E"), batch_id: batchId, decision_id: decisionId, trigger: "doubt_question", question_id: t.question_id, question: `${t.doubt.verse_id} "${t.doubt.kjv}" was kept, but a translator doubted it: ${t.doubt.question || "should it change?"} (${t.backing.join("; ") || "noted three times"})`, disputed: [{ verse_id: t.doubt.verse_id, kjv: t.doubt.kjv }], focus_verses: [t.doubt.verse_id], status: "open", blocking: false, at: now() });
+  }
+  ctx.log(`  ${batchId} doubts: ${out.map((t) => `"${t.doubt.kjv}" ${t.verdict}`).join(", ")}`);
 }
 
 /** Build, check and record an escalated batch's provisional text, and save it pending a human. Returns the escalation's new fields. */

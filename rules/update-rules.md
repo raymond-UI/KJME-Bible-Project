@@ -129,7 +129,7 @@ Modernize old spellings of the same word. Code applies them from the spelling ta
 
 Keep the KJV wording, and list the word in the candidate's `doubts` with a question a person can answer.
 
-The reviewers see the doubt. If the accepted text keeps the word, the batch escalates with that question (`translator_doubt`).
+The reviewers see the doubt. If the accepted text keeps the word, the question goes to a list a person answers once per word, and the batch is accepted.
 
 ## R12. Reference lookups
 
