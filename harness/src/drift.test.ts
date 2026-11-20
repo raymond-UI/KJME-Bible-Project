@@ -45,3 +45,12 @@ test("drift answers name each verse once; a blank wording keeps the KJV word", (
   expect(() => driftAnswersArg("[]")).toThrow();
   expect(() => driftAnswersArg([{ verse_id: "A", wording: "x" }, { verse_id: "A", wording: null }])).toThrow(/twice/);
 });
+
+test("a form whose change merged with its neighbour's is found by its own change, and can be reworded", () => {
+  const k = "wherefore standest thou without?", t = "why do you stand outside?";
+  const v = verse(t, [change(k, t, "wherefore", "why"), change(k, t, "standest thou", "do you stand"), change(k, t, "without", "outside")]);
+  expect(placeNow(k, t, "wherefore")).toBeNull();
+  expect(readsAs(k, v, "wherefore", "why")).toBe(true);
+  const r = reword(k, v, "wherefore", "for what reason", "Raymond");
+  expect(typeof r === "string" ? r : r.text).toBe("for what reason do you stand outside?");
+});

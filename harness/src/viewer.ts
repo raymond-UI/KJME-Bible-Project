@@ -11,7 +11,7 @@ import { choicesFor, chosenIndex, split, type Comment, type Drafted } from "./an
 import { touches, type Disputed } from "./hold.js";
 import { ruleBook } from "./rules.js";
 import { driftItem, glossaryItems, pileOf, type PreAnswer } from "./answering.js";
-import { placeNow } from "./drift.js";
+import { placeIn } from "./drift.js";
 import { bookOfRun, manifestClash } from "./runscope.js";
 
 interface Layer { start: number; end: number; cls: string; ch?: string }
@@ -277,8 +277,8 @@ function proposalsFor(entries: any[], source: Map<string, SourceVerse>, judged: 
 }
 
 /** A verse as it reads now, split around where the form sits: [before, the form's wording now, after]. */
-function driftParts(kjv: string, text: string, form: string): [string, string, string] {
-  const p = placeNow(kjv, text, form);
+function driftParts(kjv: string, v: { text: string; changes?: any[] }, form: string): [string, string, string] {
+  const p = placeIn(kjv, v, form), text = v.text;
   return p ? [text.slice(0, p.start), text.slice(p.start, p.end), text.slice(p.end)] : [text, "", ""];
 }
 
@@ -291,7 +291,7 @@ function driftsFor(records: any[], accepted: Record<string, any>, source: Map<st
       ruling: rec.ruling ?? null, judge: open ? judged.get(`drift|${it.id}`) ?? null : null,
       verses: it.verses.map((v) => {
         const kjv = source.get(v.id)?.text ?? v.kjv;
-        return { id: v.id, ref: ref(v.id), kjv, parts: driftParts(kjv, accepted[v.id]?.text ?? v.text ?? "", it.kjv_form) };
+        return { id: v.id, ref: ref(v.id), kjv, parts: driftParts(kjv, accepted[v.id] ?? { text: v.text ?? "" }, it.kjv_form) };
       }),
     };
   });

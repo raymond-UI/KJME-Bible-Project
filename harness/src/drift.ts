@@ -37,6 +37,16 @@ export function placeNow(kjvText: string, text: string, span: string): { start: 
 
 const same = (a: string, b: string) => norm(a) === norm(b);
 
+type Placed = { text: string; changes?: { kjv?: { start: number; end: number }; update?: { start: number; end: number } }[] };
+
+/** Where the form sits in an accepted verse: the words its own change put there when it has one (neighbouring
+ * changes can merge into one rewrite the texts alone cannot split), else found by aligning the texts. */
+export function placeIn(kjvText: string, v: Placed, form: string): { start: number; end: number } | null {
+  const s = spanIn(kjvText, form);
+  const own = s && v.changes?.find((c) => c.kjv?.start === s[0] && c.kjv?.end === s[1] && c.update);
+  return own ? { start: own.update!.start, end: own.update!.end } : placeNow(kjvText, v.text, form);
+}
+
 /** The accepted verse with the form reading `wording` (or the KJV word), its change list to match; a string says why not. */
 export function reword(kjvText: string, v: CandVerse, form: string, wording: string | null, by: string): RawVerse | string {
   const own = v.changes.filter((c) => !c.auto);
@@ -47,7 +57,7 @@ export function reword(kjvText: string, v: CandVerse, form: string, wording: str
   const overlaps = own.filter((x) => x.kjv.start < fe && x.kjv.end > fs);
   const wider = overlaps.find((x) => x.kjv.start < fs || x.kjv.end > fe);
   if (wider) return `${v.id}: "${form}" is changed as part of "${wider.kjv.text}"; edit it by hand`;
-  const p = placeNow(kjvText, v.text, form);
+  const p = placeIn(kjvText, v, form);
   if (!p) return `${v.id}: "${form}" is not found in the accepted text`;
   const inside = overlaps, c = inside[0], kjvWord = kjvText.slice(fs, fe);
   const now = v.text.slice(p.start, p.end), next = matchCase(now, wording ?? kjvWord);
@@ -64,7 +74,7 @@ function spanIn(kjvText: string, form: string): [number, number] | null {
 
 /** Whether a verse already reads the form as asked. */
 export function readsAs(kjvText: string, v: CandVerse, form: string, wording: string | null): boolean {
-  const p = placeNow(kjvText, v.text, form);
+  const p = placeIn(kjvText, v, form);
   return !!p && same(v.text.slice(p.start, p.end), wording ?? form);
 }
 
