@@ -4,11 +4,18 @@ import { parseReply, type V } from "./compare.js";
 
 export interface JudgeOpts { bin: string; model: string; effort: string; systemFile: string }
 
+/** The judge's environment: bun loads harness/.env, and an API key there would bill the API, not the subscription. */
+export function subscriptionEnv(from: Record<string, string | undefined> = process.env): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(from)) if (v !== undefined && k !== "ANTHROPIC_API_KEY") env[k] = v;
+  return env;
+}
+
 /** One judge call; the reply text and what it cost. */
 export async function askClaude(o: JudgeOpts, user: string): Promise<{ text: string; cost: number }> {
   const p = Bun.spawn([o.bin, "-p", "--model", o.model, "--effort", o.effort, "--system-prompt-file", o.systemFile, "--output-format", "json",
     "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"],
-  { stdin: new Blob([user]), stdout: "pipe", stderr: "pipe" });
+  { stdin: new Blob([user]), stdout: "pipe", stderr: "pipe", env: subscriptionEnv() });
   const out = await new Response(p.stdout).text();
   await p.exited;
   try { const env = JSON.parse(out); return { text: String(env.result ?? ""), cost: env.total_cost_usd ?? 0 }; } catch { return { text: out, cost: 0 }; }
