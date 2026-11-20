@@ -116,7 +116,7 @@ export class Glossary {
    * a model wrote stays `proposed` until one promotes it. Seed and pre-pass entries were written by a person, so
    * they still become `provisional` (checked by C6) on first use.
    */
-  constructor(private path: string, private ratifyAfter: number, private autoRatify = true) {}
+  constructor(readonly path: string, private ratifyAfter: number, private autoRatify = true) {}
 
   static open(path: string, seedPath: string, ratifyAfter: number, autoRatify = true): Glossary {
     const g = new Glossary(path, ratifyAfter, autoRatify);

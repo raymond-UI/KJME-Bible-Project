@@ -35,7 +35,7 @@
   },
   "agents": {
     "translator-minimalist": {
-      "gateway": "anthropic",
+      "gateway": "claude-code",
       "model": "claude-haiku-5-5",
       "needs_tools": true,
       "max_tokens": 24000,
@@ -44,7 +44,7 @@
       }
     },
     "translator-clarity": {
-      "gateway": "anthropic",
+      "gateway": "claude-code",
       "model": "claude-haiku-5-5",
       "needs_tools": true,
       "max_tokens": 24000,
@@ -53,7 +53,7 @@
       }
     },
     "translator-cadence": {
-      "gateway": "anthropic",
+      "gateway": "claude-code",
       "model": "claude-haiku-5-5",
       "needs_tools": true,
       "max_tokens": 24000,
@@ -62,8 +62,9 @@
       }
     },
     "reviewer-scorer": {
-      "gateway": "anthropic",
+      "gateway": "claude-code",
       "model": "claude-haiku-5-5",
+      "fallback_model": "claude-sonnet-5-5",
       "needs_tools": false,
       "max_tokens": 16000,
       "reasoning": {
@@ -78,13 +79,13 @@
       "max_tokens": 12000
     },
     "coordinator": {
-      "gateway": "anthropic",
+      "gateway": "claude-code",
       "model": "claude-haiku-5-5",
       "needs_tools": true,
       "max_tokens": 12000
     },
     "consistency-editor": {
-      "gateway": "anthropic",
+      "gateway": "claude-code",
       "model": "claude-haiku-5-5",
       "needs_tools": true,
       "max_prompt_tokens": 100000,

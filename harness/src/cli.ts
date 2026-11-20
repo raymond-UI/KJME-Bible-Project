@@ -4,17 +4,17 @@ import { existsSync, rmSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { loadEnv, readJson } from "./util.js";
+import { limiter, loadEnv, readJson, type Limiter } from "./util.js";
 import { loadOsis, bookChapters } from "./source.js";
 import { Questions } from "./doubts.js";
 import { applyRulings, Glossary, glossaryFile, reviewArgs, reviewLine, rulingsArg, sharedGlossary } from "./glossary.js";
 import { Reference } from "./reference.js";
 import { Store } from "./store.js";
-import { Agents, BudgetExceeded, StopRun } from "./agents.js";
+import { BudgetExceeded, StopRun } from "./agents.js";
 import { Unpriced } from "./llm.js";
 import { bindRun, missingRun, runTarget } from "./runscope.js";
-import { AnthropicGateway, ClaudeCodeGateway, MockGateway, OpenRouterGateway } from "./llm.js";
-import { mockRespond } from "./mock.js";
+import { makeCtx, mergedAccepted, openGlossary, refDir } from "./context.js";
+import { bibleArgs, bibleBooks } from "./bible.js";
 import { runBook, acceptedMap, holdOpenEscalations, openEscalation, answeredCandidate, acceptResolution, answerQuestion, ruleDrift, openConflicts, settleConflict, type PipelineCtx } from "./pipeline.js";
 import { driftAnswersArg } from "./drift.js";
 import { consistencyPass } from "./consistency.js";
@@ -73,42 +73,28 @@ const savedConfig = (run: string): string | undefined => {
   return existsSync(st) ? readJson(st).config : undefined;
 };
 
+const ROOTS = { system: SYSTEM, harness: HARNESS };
+const runIdFor = (opts: Record<string, string | boolean>, config: any) => String(opts.run ?? config.run_id ?? "pilot");
+
+function loadSource() {
+  const srcPath = join(HARNESS, "data", "source", "eng-kjv.osis.xml");
+  if (!existsSync(srcPath)) throw new Error("Source text missing. Run: bun src/cli.ts setup");
+  return loadOsis(srcPath);
+}
+
 function context(opts: Record<string, string | boolean>, create = false) {
   loadEnv(join(HARNESS, ".env"));
   needsConfig(opts, create);
   const configPath = configFor(opts);
   const config = readJson(configPath);
-  const runId = String(opts.run ?? config.run_id ?? "pilot");
-  const { store, fresh } = openStore(runId, create);
-  const srcPath = join(HARNESS, "data", "source", "eng-kjv.osis.xml");
-  if (!existsSync(srcPath)) throw new Error("Source text missing. Run: bun src/cli.ts setup");
-  const source = loadOsis(srcPath);
-  const glossaryPath = glossaryFile(config.glossary?.path, HARNESS, store.path("glossary.json"), !!opts.mock);
-  remember(store, configPath, glossaryPath);
-  // A shared glossary binds every later run, so nothing in it ratifies without a human unless the config says so.
-  const autoRatify = config.glossary?.auto_ratify ?? glossaryPath === store.path("glossary.json");
-  const glossary = Glossary.open(glossaryPath, join(SYSTEM, config.glossary?.seed ?? "data/glossary.seed.json"), config.glossary?.ratify_after_uses ?? 3, autoRatify);
-  const refDir = resolve(SYSTEM, config.reference?.path ?? "reference/data");
-  const reference = new Reference(refDir, source, () => acceptedMap(store));
+  const { store, fresh } = openStore(runIdFor(opts, config), create);
+  const source = loadSource();
   const mock = !!opts.mock;
-  const gateways = {
-    openrouter: new OpenRouterGateway(config.inference?.openrouter ?? {}),
-    anthropic: new AnthropicGateway(config.inference?.anthropic ?? {}),
-    // OpenCode Go: one key, two wire formats depending on the model. A flat subscription, so no per-call price.
-    "opencode-anthropic": new AnthropicGateway({ subscription: true, ...(config.inference?.opencode ?? {}), base_url: `${config.inference?.opencode?.base_url ?? "https://opencode.ai/inference/go"}/anthropic/v1`, api_key_env: config.inference?.opencode?.api_key_env ?? "OPENCODE_GO_API_KEY", bearer: true }, "opencode-anthropic"),
-    "opencode-openai": new OpenRouterGateway({ subscription: true, ...(config.inference?.opencode ?? {}), base_url: `${config.inference?.opencode?.base_url ?? "https://opencode.ai/inference/go"}/openai/v1`, api_key_env: config.inference?.opencode?.api_key_env ?? "OPENCODE_GO_API_KEY", openrouter_extras: false }, "opencode-openai"),
-    // Claude Code: pipes each call into a headless `claude -p` on the local login.
-    "claude-code": new ClaudeCodeGateway(config.inference?.["claude-code"] ?? {}),
-    mock: new MockGateway(mockRespond),
-  };
-  const agents = new Agents({ systemRoot: SYSTEM, harnessRoot: HARNESS, config, gateways, store, reference, mock });
-  const ctx: PipelineCtx = {
-    config, store, agents, glossary, reference, source,
-    tables: readJson(join(SYSTEM, "data", "archaic-forms.json")),
-    locked: readJson(join(SYSTEM, "data", "locked-terms.json")),
-    log: (s) => console.log(s),
-    questions: new Questions(glossaryFile(config.questions?.path, HARNESS, store.path("questions.json"), mock)),
-  };
+  const glossary = openGlossary(config, ROOTS, store.path("glossary.json"), mock);
+  remember(store, configPath, glossary.path);
+  const reference = new Reference(refDir(config, ROOTS), source, () => acceptedMap(store));
+  const questions = new Questions(glossaryFile(config.questions?.path, HARNESS, store.path("questions.json"), mock));
+  const ctx = makeCtx({ config, store, source, glossary, reference, questions, mock }, ROOTS);
   return { ctx, config, store, source, reference, configPath, mock, fresh };
 }
 
@@ -268,6 +254,41 @@ async function runCmd(opts: Record<string, string | boolean>) {
   console.log(`Spend: $${store.state.spend_usd.toFixed(3)} API, $${(store.state.sub_usd ?? 0).toFixed(3)} subscription (estimate). Report: ${store.path("report.md")}  Viewer data: ${store.path("viewer-data.json")}`);
 }
 
+type BibleShared = { config: any; configPath: string; source: PipelineCtx["source"]; glossary: Glossary; reference: Reference; questions: Questions; slots: Limiter };
+
+/** One book of a bible run: its own run record and agents, around the shared glossary, reference and question list. */
+async function bibleBook(book: string, store: Store, shared: BibleShared): Promise<boolean> {
+  remember(store, shared.configPath, shared.glossary.path);
+  bindStore(store, book, false);
+  const ctx = { ...makeCtx({ ...shared, store, mock: false }, ROOTS), slots: shared.slots, log: (s: string) => console.log(`[${book}] ${s}`) };
+  const done = await completed(ctx, book, bookChapters(shared.source, book));
+  if (done) console.log(`[${book}] Consistency pass: ${await consistencyPass(ctx, book)} drift groups judged.`);
+  writeReport(store, shared.source);
+  console.log(`[${book}] ${done ? "Done" : "Stopped"}. Spend: $${store.state.spend_usd.toFixed(3)} API, $${(store.state.sub_usd ?? 0).toFixed(3)} subscription (estimate).`);
+  return done;
+}
+
+/** bible: every book in one process (bible.ts). Each book is run `<prefix><BOOK>`; --skip GEN,EXO leaves books out. */
+async function bibleCmd(opts: Record<string, string | boolean>) {
+  loadEnv(join(HARNESS, ".env"));
+  const a = bibleArgs(opts, readJson);
+  const source = loadSource();
+  const books = bibleBooks(source, a.skip);
+  const stores = books.map((b) => openStore(a.prefix + b, true).store);
+  const shared: BibleShared = {
+    config: a.config, configPath: a.configPath, source, slots: limiter(a.slots),
+    glossary: openGlossary(a.config, ROOTS, "", false),
+    questions: new Questions(resolve(HARNESS, a.config.questions.path)),
+    reference: new Reference(refDir(a.config, ROOTS), source, () => mergedAccepted(stores)),
+  };
+  console.log(`KJME bible: ${books.length} books, ${a.slots} chapters at once.`);
+  // One book's error ends that book, not the run: it is left unfinished for the next pass.
+  const done = await Promise.all(books.map((b, i) => bibleBook(b, stores[i]!, shared).catch((e) => { console.log(`[${b}] Error: ${e?.message ?? e}`); return false; })));
+  const left = books.filter((_, i) => !done[i]);
+  console.log(left.length ? `Unfinished: ${left.join(",")}. Re-run the same command to resume.` : "Every book finished.");
+  process.exitCode = left.length ? 2 : 0;
+}
+
 async function main() {
   const { cmd, opts } = args();
   switch (cmd) {
@@ -291,6 +312,7 @@ async function main() {
       return;
     }
     case "run": return runCmd(opts);
+    case "bible": return bibleCmd(opts);
     case "status": {
       const { store } = context(opts);
       const counts: Record<string, number> = {};

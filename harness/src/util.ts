@@ -84,29 +84,47 @@ export function seededShuffle<T>(items: T[], seed: string): T[] {
   return a;
 }
 
-/** Extract the first JSON object from model text (tolerates code fences and leading prose). */
+/** The first JSON object in `body` from `start`, as text, with any closing bracket that matches nothing open dropped
+ * (a model sometimes writes `"summary":"..."]`). Null if the object never closes. */
+function firstObject(body: string, start: number): string | null {
+  const open: string[] = [];
+  let out = "";
+  for (let i = start; i < body.length; i++) {
+    if (body[i] === '"') { const end = stringEnd(body, i); out += body.slice(i, end); i = end - 1; continue; }
+    const ch = closes(open, body[i]!);
+    out += ch;
+    if (ch && !open.length) return out;
+  }
+  return null;
+}
+
+/** The index just past the JSON string opening at `i` (or the end of the text). */
+function stringEnd(body: string, i: number): number {
+  for (let j = i + 1; j < body.length; j++) {
+    if (body[j] === "\\") j++;
+    else if (body[j] === '"') return j + 1;
+  }
+  return body.length;
+}
+
+const PAIR: Record<string, string> = { "}": "{", "]": "[" };
+
+/** One character outside strings, tracked against the open brackets; "" for a closer that matches nothing open. */
+function closes(open: string[], ch: string): string {
+  if (ch === "{" || ch === "[") open.push(ch);
+  else if (PAIR[ch]) { if (open[open.length - 1] !== PAIR[ch]) return ""; open.pop(); }
+  return ch;
+}
+
+/** Extract the first JSON object from model text (tolerates code fences, leading prose and a stray closing bracket). */
 export function extractJson(text: string): unknown {
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
-  const body = fenced ? fenced[1] : text;
+  const body = fenced ? fenced[1]! : text;
   const start = body.indexOf("{");
   if (start < 0) throw new Error("no JSON object in response");
-  let depth = 0, inStr = false, esc = false;
-  for (let i = start; i < body.length; i++) {
-    const ch = body[i];
-    if (inStr) {
-      if (esc) esc = false;
-      else if (ch === "\\") esc = true;
-      else if (ch === '"') inStr = false;
-      continue;
-    }
-    if (ch === '"') inStr = true;
-    else if (ch === "{") depth++;
-    else if (ch === "}") {
-      depth--;
-      if (depth === 0) return JSON.parse(body.slice(start, i + 1));
-    }
-  }
-  throw new Error("unterminated JSON object in response");
+  const obj = firstObject(body, start);
+  if (!obj) throw new Error("unterminated JSON object in response");
+  return JSON.parse(obj);
 }
 
 export async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -120,6 +138,20 @@ export async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Pro
   });
   await Promise.all(workers);
   return results;
+}
+
+/** Runs at most `n` of the functions handed to it at once; the rest wait their turn, first come first served. */
+export type Limiter = <T>(f: () => Promise<T>) => Promise<T>;
+
+export function limiter(n: number): Limiter {
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  return async (f) => {
+    if (active < n) active++;
+    else await new Promise<void>((go) => waiting.push(go));
+    try { return await f(); }
+    finally { const next = waiting.shift(); if (next) next(); else active--; }
+  };
 }
 
 export function loadEnv(path: string): void {

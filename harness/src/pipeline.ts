@@ -4,7 +4,7 @@ import { materialize, mechanicalRaw, changeKey, type Candidate, type CheckReport
 import { planBatches, type BatchPlan } from "./batching.js";
 import { pretagVerse, c11, type PretaggedVerse, type Tables, type Locked } from "./pretag.js";
 import { chapterVerses } from "./source.js";
-import { newId, now, pool, seededShuffle, writeJson, readJson } from "./util.js";
+import { newId, now, pool, seededShuffle, writeJson, readJson, type Limiter } from "./util.js";
 import type { Glossary } from "./glossary.js";
 import type { Reference } from "./reference.js";
 import type { SourceVerse } from "./source.js";
@@ -25,6 +25,8 @@ export interface PipelineCtx {
   source: Map<string, SourceVerse>; tables: Tables; locked: Locked; log: (s: string) => void;
   /** The question list translator doubts go to; shared across runs when the config names one, else the run's own. */
   questions?: Questions;
+  /** Chapter slots shared by several books run in one process; without it a book runs parallel_batches chapters at once. */
+  slots?: Limiter;
 }
 
 export function acceptedMap(store: Store): Map<string, string> {
@@ -362,6 +364,17 @@ function applyAccepted(ctx: PipelineCtx, batchId: string, decisionId: string, ve
 
 // ---------- run ----------
 
+/** Every chapter queued for a shared slot; once one chapter stops the book, its chapters still waiting are skipped. */
+async function slotted(slots: Limiter, chapters: number[], run: (ch: number) => Promise<void>): Promise<void> {
+  let stop: unknown = null;
+  const one = async (ch: number) => {
+    if (stop) return;
+    try { await run(ch); } catch (e) { stop ??= e; }
+  };
+  await Promise.all(chapters.map((ch) => slots(() => one(ch))));
+  if (stop) throw stop;
+}
+
 export async function runBook(ctx: PipelineCtx, book: string, chapters: number[]): Promise<void> {
   const { config, store } = ctx;
   // Batches that fail one after another mean the provider is down or refusing calls, not that the batches are bad:
@@ -395,6 +408,7 @@ export async function runBook(ctx: PipelineCtx, book: string, chapters: number[]
       }
     }
   };
+  if (ctx.slots) return slotted(ctx.slots, chapters, runChapter);
   await pool(chapters, config.parallel_batches ?? 1, runChapter);
 }
 
