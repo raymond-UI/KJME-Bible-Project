@@ -1,7 +1,7 @@
 // Top bar, menus and overlays. Settings live in menus: opened once or twice a session, so they take no permanent space.
-import { useEffect, useRef } from "react";
-import type { Manifest, ViewerData } from "../types";
-import { CANON, VDESC, VIEWS, bookName, type Model, type View } from "../model";
+import { useEffect, useRef, useState } from "react";
+import type { Manifest, ManifestBook, ViewerData } from "../types";
+import { VDESC, VIEWS, bookName, findBooks, type Model, type View } from "../model";
 
 export type Overlay = null | "view" | "more" | "books" | "run" | "gloss";
 
@@ -103,28 +103,39 @@ export function RunPop({ data }: { data: ViewerData }) {
   );
 }
 
-export function BooksPop({ manifest, code, pendingHere, switchBook }: { manifest: Manifest; code: string; pendingHere: number; switchBook: (c: string) => void }) {
-  const ready = new Set(manifest.books.map((b) => b.code));
-  const rest = CANON.map(([t, bs]) => [t, bs.filter(([c]) => !ready.has(c))] as const);
-  const nRest = rest.reduce((n, [, bs]) => n + bs.length, 0);
+function BookCell({ code, name, b, cur, pick }: { code: string; name: string; b?: ManifestBook; cur: boolean; pick: (c: string) => void }) {
+  if (!b) return <span className="bcell off" title="Not run yet">{name}</span>;
+  const open = b.open ?? 0;
+  return (
+    <button className={`bcell${cur ? " cur" : ""}`} aria-current={cur || undefined} title={`${b.verses} verses, ${b.edits} edits${open ? `, ${open} open` : ""}`} onClick={() => pick(code)}>
+      <span className="bn">{name}</span>
+      {open > 0 && <span className="bo" aria-label={`${open} open`}>{open}</span>}
+    </button>
+  );
+}
+
+/** Every book in canon order, filtered as you type; Enter opens the first match. A number beside a book is its open cards. */
+export function BooksPop({ manifest, code, switchBook }: { manifest: Manifest; code: string; switchBook: (c: string) => void }) {
+  const [q, setQ] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    input.current?.focus({ preventScroll: true });
+    input.current?.closest(".bpop")?.querySelector(".bcell.cur")?.scrollIntoView?.({ block: "center" });
+  }, []);
+  const ready = new Map(manifest.books.map((b) => [b.code, b]));
+  const groups = findBooks(q);
+  const first = groups.flatMap(([, bs]) => bs).find(([c]) => ready.has(c));
   return (
     <section className="pop bpop" id="books" aria-label="Books">
-      {manifest.books.map((b) => (
-        <button key={b.code} className={`brow${b.code === code ? " cur" : ""}`} onClick={() => switchBook(b.code)}>
-          <span className="bn">{bookName(b.code, b.book)}</span>
-          <span className="bm">{b.verses} verses · {b.edits} edits{b.code === code ? ` · ${pendingHere} checks left` : ""}</span>
-          {b.code === code && <span className="bc">✓</span>}
-        </button>
+      <input ref={input} className="bq" type="search" placeholder="Find a book" aria-label="Find a book" value={q}
+        onChange={(e) => setQ(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter" && first) switchBook(first[0]); }} />
+      {groups.map(([t, bs]) => (
+        <div key={t}>
+          <div className="bsec">{t === "OT" ? "Old Testament" : "New Testament"}</div>
+          <div className="bcells">{bs.map(([c, n]) => <BookCell key={c} code={c} name={n} b={ready.get(c)} cur={c === code} pick={switchBook} />)}</div>
+        </div>
       ))}
-      <details className="dd bdet">
-        <summary>{nRest} books not run yet</summary>
-        {rest.map(([t, bs]) => bs.length ? (
-          <div key={t}>
-            <div className="bsec" style={{ marginTop: 10 }}>{t === "OT" ? "Old Testament" : "New Testament"}</div>
-            <div className="bgrid">{bs.map(([c, n]) => <span key={c}>{n}</span>)}</div>
-          </div>
-        ) : null)}
-      </details>
+      {!groups.length && <p>No book matches “{q}”.</p>}
     </section>
   );
 }

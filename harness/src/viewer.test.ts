@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { droppedSubject, lookupSummary, wordsFor } from "./viewer.js";
+import { droppedSubject, lookupSummary, openCards, wordsFor } from "./viewer.js";
 
 test("lookup summaries read dictionary entries and verse hits alike", () => {
   const dict = { results: [{ source: "webster-1828.json", entries: [{ headword: "DIFFERENCE", text: "The state of being unlike." }] }] };
@@ -38,4 +38,9 @@ test("doubted words export one card per question, open while any verse is, and a
   expect(w).toMatchObject({ id: "Q-ass", status: "open", forms: ["asses", "ass"], escalations: ["E1", "E2"] });
   expect(w!.verses.map((v) => v.parts)).toEqual([["and camels, and ", "donkeys", "."], ["loaded every man his ", "ass", ","]]);
   expect(w!.verses[0]!.question).toBe("donkey?");
+});
+
+test("a book's open cards count held passages, doubted words and drift groups still open", () => {
+  const s = (status: string) => ({ status });
+  expect(openCards({ decisions: [s("open"), s("resolved")], words: [s("open")], drifts: [s("open"), s("resolved")] })).toBe(3);
 });

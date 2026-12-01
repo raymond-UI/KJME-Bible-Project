@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { confidenceOf, driftItem, glossaryItems, heldItems, pileOf, promptFor, readAnswer, wordItems, type DriftItem, type HeldItem, type WordItem } from "./answering.js";
+import { answerFits, confidenceOf, driftItem, glossaryItems, glossaryJudgePath, glossarySig, heldItems, sigOf, pileOf, promptFor, readAnswer, withGlossaryAnswers, wordItems, type DriftItem, type HeldItem, type WordItem } from "./answering.js";
 
 const source = new Map([["GEN.30.43", { text: "and camels, and asses." }], ["GEN.44.13", { text: "and laded every man his ass" }]]);
 const none = { dictionary: [], original: [] };
@@ -56,6 +56,19 @@ test("glossary proposals group by form, with the form's other entries beside the
   expect(readAnswer(g!, { entries: [{ n: 1, verdict: "maybe" }] }).answer[0].verdict).toBe("review");
 });
 
+test("a glossary answer stops counting once the form's proposals change, so the judge is asked again", () => {
+  const entry = { id: "g-unto-besides", kjv_form: "unto", sense: "in addition", update: "besides", status: "proposed", applies_when: "took unto" };
+  const [g] = glossaryItems([entry]);
+  const a = { kind: "glossary" as const, item: "G-unto", answer: [], reason: "", rule: null, confidence: 1, agrees: true, sure: true, cost: 0, model: "m", at: "", sig: glossarySig(g!) };
+  expect(answerFits(g!, a)).toBe(true);
+  expect(sigOf(g!)).toEqual({ sig: a.sig });
+  expect(answerFits(g!, { ...a, sig: undefined })).toBe(false);
+  const [wider] = glossaryItems([entry, { ...entry, id: "g-unto-for", update: "for" }]);
+  expect(answerFits(wider!, a)).toBe(false);
+  const [reworded] = glossaryItems([{ ...entry, applies_when: "took unto him" }]);
+  expect(answerFits(reworded!, a)).toBe(false);
+});
+
 const v = (id: string, update: string | null) => ({ verse_id: id, kjv_text: "said unto them", accepted_text: "", changes: update ? [{ kjv: "unto", update }] : [] });
 
 test("a drift group is sampled by rendering, keeping every patched verse", () => {
@@ -70,4 +83,11 @@ test("a drift group is sampled by rendering, keeping every patched verse", () =>
 test("confidence is clamped, unreadable confidence is unsure, and piles follow sure and agrees", () => {
   expect([confidenceOf({ confidence: 1.4 }), confidenceOf({ confidence: "x" }), confidenceOf({ confidence: "0.85" })]).toEqual([1, 0, 0.85]);
   expect([pileOf({ sure: true, agrees: true }), pileOf({ sure: true, agrees: false }), pileOf({ sure: false, agrees: true })]).toEqual(["confirm", "look", "review"]);
+});
+
+test("a shared glossary's answers live beside it, and a run's own answers win over them", () => {
+  expect(glossaryJudgePath("runs/main-glossary.json")).toBe("runs/main-glossary.judge.jsonl");
+  const a = (kind: any, item: string, reason: string) => ({ kind, item, reason }) as any;
+  const out = withGlossaryAnswers([a("glossary", "g1", "own")], [a("glossary", "g1", "shared"), a("word", "w1", "stray"), a("glossary", "g2", "shared")]);
+  expect(out.map((x) => `${x.item}:${x.reason}`)).toEqual(["g1:shared", "g2:shared", "g1:own"]);
 });

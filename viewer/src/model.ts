@@ -48,6 +48,8 @@ export interface Model {
   words: WordItem[];
   /** Proposed glossary entries, one card per form. */
   props: ProposalItem[];
+  /** Every open proposal in the shared glossary, whichever book saw it. */
+  allProps: ProposalItem[];
   /** Consistency drift groups, one card per form. */
   drifts: DriftItem[];
 }
@@ -84,9 +86,17 @@ export function buildModel(data: ViewerData): Model {
   const decBy = new Map(decs.map((x) => [x.key, x]));
   const words = (data.words ?? []).map((w) => ({ key: "w|" + w.id, w }))
     .sort((a, b) => Number(a.w.status === "resolved") - Number(b.w.status === "resolved") || b.w.verses.length - a.w.verses.length);
-  const props = (data.proposals ?? []).map((g) => ({ key: "g|" + g.id, g }));
+  // The glossary is shared across the Bible: a book shows the proposals seen in its own verses, and any seen nowhere.
+  const allProps = (data.proposals ?? []).map((g) => ({ key: "g|" + g.id, g }));
+  const props = allProps.filter((x) => proposalHere(x.g, byId));
   const drifts = (data.drifts ?? []).map((f) => ({ key: "f|" + f.id, f }));
-  return { byId, gloss, items, itemBy, groups, groupBy, ordered, decs, decBy, words, props, drifts };
+  return { byId, gloss, items, itemBy, groups, groupBy, ordered, decs, decBy, words, props, allProps, drifts };
+}
+
+/** Whether a proposal belongs in this book: an example verse is here, or it has no examples at all. */
+export function proposalHere(g: GlossaryProposal, here: { has: (id: string) => boolean }): boolean {
+  const ex = g.entries.flatMap((e) => e.examples);
+  return !ex.length || ex.some((x) => here.has(x.id));
 }
 
 export const groupLabel = (gr: Group) => (gr.key === "routine" ? "Routine forms" : CAT[gr.cat] ?? gr.cat);
@@ -121,10 +131,18 @@ export function ruleParts(s: string, known: Record<string, unknown>): { text: st
   return out;
 }
 
-/** The canon, for the book switcher's "not run yet" list. */
-export const CANON: [string, [string, string][]][] = ([
+/** The canon, in order, for the book switcher. */
+const CANON: [string, [string, string][]][] = ([
   ["OT", "GEN Genesis|EXO Exodus|LEV Leviticus|NUM Numbers|DEU Deuteronomy|JOS Joshua|JDG Judges|RUT Ruth|1SA 1 Samuel|2SA 2 Samuel|1KI 1 Kings|2KI 2 Kings|1CH 1 Chronicles|2CH 2 Chronicles|EZR Ezra|NEH Nehemiah|EST Esther|JOB Job|PSA Psalms|PRO Proverbs|ECC Ecclesiastes|SNG Song of Solomon|ISA Isaiah|JER Jeremiah|LAM Lamentations|EZK Ezekiel|DAN Daniel|HOS Hosea|JOL Joel|AMO Amos|OBA Obadiah|JON Jonah|MIC Micah|NAM Nahum|HAB Habakkuk|ZEP Zephaniah|HAG Haggai|ZEC Zechariah|MAL Malachi"],
   ["NT", "MAT Matthew|MRK Mark|LUK Luke|JHN John|ACT Acts|ROM Romans|1CO 1 Corinthians|2CO 2 Corinthians|GAL Galatians|EPH Ephesians|PHP Philippians|COL Colossians|1TH 1 Thessalonians|2TH 2 Thessalonians|1TI 1 Timothy|2TI 2 Timothy|TIT Titus|PHM Philemon|HEB Hebrews|JAS James|1PE 1 Peter|2PE 2 Peter|1JN 1 John|2JN 2 John|3JN 3 John|JUD Jude|REV Revelation"],
 ] as const).map(([t, s]) => [t, s.split("|").map((x) => [x.slice(0, 3), x.slice(4)] as [string, string])]);
+
+/** The canon narrowed to books whose name or code starts a word with the query ("cor", "1 co", "1co"); empty sections drop. */
+export function findBooks(q: string): [string, [string, string][]][] {
+  const t = q.trim().toLowerCase().replace(/\s+/g, " ");
+  if (!t) return CANON;
+  const hit = ([c, n]: [string, string]) => c.toLowerCase().startsWith(t.replace(/ /g, "")) || ` ${n.toLowerCase()}`.includes(` ${t}`);
+  return CANON.map(([s, bs]) => [s, bs.filter(hit)] as [string, [string, string][]]).filter(([, bs]) => bs.length);
+}
 
 export const bookName = (code: string, fallback?: string) => CANON.flatMap(([, bs]) => bs).find(([c]) => c === code)?.[1] ?? fallback ?? code;

@@ -8,6 +8,7 @@
   "packageManager": "bun@1.4.4",
   "scripts": {
     "dev": "bun --hot serve.ts",
+    "phone": "KJME_PROD=1 bun serve.ts",
     "build": "bun scripts/build.ts",
     "standalone": "bun scripts/build.ts --standalone",
     "typecheck": "tsc --noEmit",

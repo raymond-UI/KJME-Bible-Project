@@ -96,8 +96,8 @@ function useReviewKeys(overlay: Overlay, close: () => void, ctx: KeyCtx) {
 }
 
 /** The menus and the glossary, one at a time. */
-function Overlays({ overlay, data, model, manifest, code, left, gloss, view, close, setOverlay, switchBook, jump }: {
-  overlay: Overlay; data: ViewerData; model: Model; manifest: Manifest; code: string; left: number; jump: (vid: string) => void;
+function Overlays({ overlay, data, model, manifest, code, gloss, view, close, setOverlay, switchBook, jump }: {
+  overlay: Overlay; data: ViewerData; model: Model; manifest: Manifest; code: string; jump: (vid: string) => void;
   gloss: { q: string; f: GlossFilter; setQ: (q: string) => void; setF: (f: GlossFilter) => void };
   view: { view: View; focus: boolean; mech: boolean; setView: (v: View) => void; setFocus: (b: boolean) => void; setMech: (b: boolean) => void };
   close: () => void; setOverlay: (o: Overlay) => void; switchBook: (c: string) => void;
@@ -105,7 +105,7 @@ function Overlays({ overlay, data, model, manifest, code, left, gloss, view, clo
   switch (overlay) {
     case "gloss": return <><div className="scrim" id="scrim" onClick={close}></div><GlossarySheet data={data} model={model} {...gloss} close={close} jump={jump} /></>;
     case "run": return <RunPop data={data} />;
-    case "books": return <BooksPop manifest={manifest} code={code} pendingHere={left} switchBook={(c) => { close(); switchBook(c); }} />;
+    case "books": return <BooksPop manifest={manifest} code={code} switchBook={(c) => { close(); switchBook(c); }} />;
     case "view": return <ViewMenu {...view} />;
     case "more": return <MoreMenu data={data} overlay={overlay} open={setOverlay} />;
     default: return null;
@@ -123,6 +123,7 @@ type CalibState = ReturnType<typeof useCalib>;
 
 /** The decisions list: the judge's piles, or while calibrating, only the sample with the judge hidden. */
 function Calls({ model, api, cal }: { model: Model; api: CardApi; cal: CalibState }) {
+  const [scope, setScope] = useStored<Scope>("callscope", "book");
   const piles = piled(model.decs, model.words, model.props, model.drifts);
   const all = piles.flatMap((p) => p.calls);
   if (cal.calib) {
@@ -134,9 +135,11 @@ function Calls({ model, api, cal }: { model: Model; api: CardApi; cal: CalibStat
       </BlindContext.Provider>
     );
   }
+  if (scope === "glossary") return <><ScopeSwitch scope={scope} set={setScope} model={model} /><GlossaryCalls model={model} api={api} /></>;
   const open = piles.filter((p) => p.pile !== "done").flatMap((p) => p.calls);
   return (
     <>
+      <ScopeSwitch scope={scope} set={setScope} model={model} />
       {api.live && <CalibStart start={() => cal.start(open)} />}
       {piles.map(({ pile, calls }) => (
         <Fragment key={pile}>
@@ -144,6 +147,44 @@ function Calls({ model, api, cal }: { model: Model; api: CardApi; cal: CalibStat
           {calls.map((c) => callCard(c, api))}
         </Fragment>
       ))}
+    </>
+  );
+}
+
+type Scope = "book" | "glossary";
+
+/** This book's decisions, or every glossary proposal in the Bible: the glossary is ruled once, for every book. */
+function ScopeSwitch({ scope, set, model }: { scope: Scope; set: (s: Scope) => void; model: Model }) {
+  if (!model.allProps.length) return null;
+  return (
+    <div className="seg scope" role="group" aria-label="Show">
+      <button aria-pressed={scope === "book"} onClick={() => set("book")}>This book</button>
+      <button aria-pressed={scope === "glossary"} onClick={() => set("glossary")}>Whole glossary <i>{model.allProps.length}</i></button>
+    </div>
+  );
+}
+
+const PAGE = 30;
+
+/** Every proposal in the shared glossary by the judge's pile, found by its word, a page at a time. */
+function GlossaryCalls({ model, api }: { model: Model; api: CardApi }) {
+  const [q, setQ] = useState(""), [shown, setShown] = useState<Record<string, number>>({});
+  const t = q.trim().toLowerCase();
+  const piles = piled([], [], t ? model.allProps.filter((x) => x.g.kjv_form.toLowerCase().startsWith(t)) : model.allProps);
+  return (
+    <>
+      <input className="gq" type="search" placeholder="Find a word" aria-label="Find a word" value={q} onChange={(e) => setQ(e.currentTarget.value)} />
+      {!piles.length && <p className="tierhelp">No proposal for “{q}”.</p>}
+      {piles.map(({ pile, calls }) => {
+        const n = shown[pile] ?? PAGE;
+        return (
+          <Fragment key={pile}>
+            <PileHead pile={pile} calls={calls} api={api} />
+            {calls.slice(0, n).map((c) => callCard(c, api))}
+            {calls.length > n && <button className="grp grpbtn" onClick={() => setShown({ ...shown, [pile]: n + PAGE })}>Show {Math.min(PAGE, calls.length - n)} more of {calls.length - n}</button>}
+          </Fragment>
+        );
+      })}
     </>
   );
 }
@@ -238,7 +279,7 @@ function useSettings() {
   const [view, setView] = useStored<View>("view2", "clean");
   const [focus, setFocus] = useStored("focus", true);
   const [railc, setRail] = useStored("railc", false);
-  const [mech, setMech] = useState(false);
+  const [mech, setMech] = useStored("mech", true);
   return { view, setView, focus, setFocus, railc, setRail, mech, setMech };
 }
 
@@ -250,7 +291,10 @@ function useActions(rv: ReviewState, nav: Nav, close: () => void) {
   const jump = useStable((vid: string) => {
     close();
     const el = document.getElementById(verseDomId(vid));
-    if (el) flashVerse(el);
+    if (el) return flashVerse(el);
+    // A verse in another book: the address opens that book at the verse.
+    const h = "#v-" + vid.replace(/\./g, "-");
+    if (location.hash !== h) location.hash = h;
   });
   const onPick = useStable((key: string, from: "doc" | "mark") => nav.setActive(key, from));
   return { focusNote, approve, flag, jump, onPick };
@@ -319,7 +363,7 @@ export function Viewer({ data, manifest, code, switchBook, live, reload }: {
         </Rail>
       </div>
       <Overlays
-        overlay={overlay} data={data} model={model} manifest={manifest} code={code} left={t.left} jump={jump} close={close} setOverlay={ov.setOverlay}
+        overlay={overlay} data={data} model={model} manifest={manifest} code={code} jump={jump} close={close} setOverlay={ov.setOverlay}
         switchBook={switchBook} gloss={ov.gloss} view={{ view, focus, mech, setView, setFocus: set.setFocus, setMech: set.setMech }}
       />
     </RulesContext.Provider>

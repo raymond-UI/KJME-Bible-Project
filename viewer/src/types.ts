@@ -142,5 +142,5 @@ export interface ViewerData {
 export interface Rule { title: string; text: string }
 
 /** data/index.json: every book exported into the app. Written by `bun src/cli.ts export-viewer`. */
-export interface ManifestBook { code: string; book: string; run: string; file: string; verses: number; edits: number; generated: string }
+export interface ManifestBook { code: string; book: string; run: string; file: string; verses: number; edits: number; /** Cards still to answer (older exports lack it). */ open?: number; generated: string }
 export interface Manifest { books: ManifestBook[] }

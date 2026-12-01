@@ -60,7 +60,9 @@ if (!standalone) {
   // Every exported book goes in, so the file works offline and can be passed around on its own.
   const manifest = JSON.parse(readFileSync(join(DATA, "index.json"), "utf8")) as { books: { code: string; file: string }[] };
   const books = Object.fromEntries(manifest.books.map((b) => [b.code, JSON.parse(readFileSync(join(DATA, b.file), "utf8"))]));
-  const json = JSON.stringify({ manifest, books }).replaceAll("<", "\\u003c").replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
+  const gloss = join(DATA, "glossary.json");
+  const proposals = existsSync(gloss) ? JSON.parse(readFileSync(gloss, "utf8")).proposals : undefined;
+  const json = JSON.stringify({ manifest, books, proposals }).replaceAll("<", "\\u003c").replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
   const inline = `<script>window.__KJME_INLINE__=${json};</script>`;
   // The data must be set before the app script runs.
   html = html.replace(/<script/, inline + "<script");

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { judgeAnswers, judgeDrift, judgeHeldPick, judgeReady, judgeRulings, judgeSummary, piled } from "./judged";
-import { draftRulings } from "./components/Proposals";
+import { draftRulings, readable } from "./components/Proposals";
 import { draftDrift, readings } from "./components/Drift";
 import type { DriftGroup, GlossaryProposal, PassageDecision, Question, WordQuestion } from "./types";
 
@@ -62,6 +62,16 @@ test("the judge's glossary rulings are usable only when it rules on every entry,
   expect(judgeReady({ key: "g|G-unto", g: prop([{ id: "g-unto-besides", verdict: "approve" }, { id: "g-unto-for", verdict: "review" }]) })).toBe(false);
   expect(judgeRulings(prop([{ id: "g-unto-besides", verdict: "narrow" }, { id: "g-unto-for", verdict: "approve" }]))).toBeNull();
   expect(piled([], [], [{ key: "g|G-unto", g }]).map((p) => p.pile)).toEqual(["confirm"]);
+});
+
+test("the judge's summary says when it ruled on only some of a form's entries, or on none of them", () => {
+  expect(judgeSummary({ key: "g|G-unto", g: prop([{ id: "g-unto-besides", verdict: "approve" }]) })).toBe("Ruled on 1 of 2; rule the rest yourself");
+  expect(judgeSummary({ key: "g|G-unto", g: prop([{ id: "g-unto-keep", verdict: "approve" }]) })).toBe("Did not rule on these entries");
+});
+
+test("glossary ids in an entry's text read as the words they stand for", () => {
+  const g = { ...prop(null), existing: [{ id: "g-unto-keep", sense: "to", update: "KEEP", status: "ratified" }] };
+  expect(readable("not when plain (g-unto-keep); or as g-unto-for; g-unto-x", g)).toBe("not when plain (“unto” kept); or as “unto” → “for”; g-unto-x");
 });
 
 test("a person's glossary draft saves only when every entry is ruled", () => {

@@ -49,14 +49,17 @@ export function judgeHeldPick(d: PassageDecision, q: Question): Pick | null {
   return a.wording ? { other: a.wording } : null;
 }
 
+/** The judge's ruling on one proposed entry, or null when it gave none it could stand behind. */
+export function entryRuling(g: GlossaryProposal, id: string): GlossaryRuling | null {
+  const r = g.judge?.answer.find((x) => x.id === id);
+  if (!r || r.verdict === "review") return null;
+  if (r.verdict !== "narrow") return { id, verdict: r.verdict };
+  return r.applies_when?.trim() ? { id, verdict: r.verdict, applies_when: r.applies_when.trim() } : null;
+}
+
 /** The judge's rulings on a form's proposals, or null when it would not rule on one of them. */
 export function judgeRulings(g: GlossaryProposal): GlossaryRuling[] | null {
-  const out = g.entries.map((e) => {
-    const r = g.judge?.answer.find((x) => x.id === e.id);
-    if (!r || r.verdict === "review") return null;
-    if (r.verdict !== "narrow") return { id: e.id, verdict: r.verdict };
-    return r.applies_when?.trim() ? { id: e.id, verdict: r.verdict, applies_when: r.applies_when.trim() } : null;
-  });
+  const out = g.entries.map((e) => entryRuling(g, e.id));
   return out.every(Boolean) ? (out as GlossaryRuling[]) : null;
 }
 
@@ -83,7 +86,10 @@ const VERB = { approve: "Approve", reject: "Reject", narrow: "Narrow" } as const
 /** The judge's rulings in a line, one per proposed entry. */
 function rulingSummary(g: GlossaryProposal): string {
   const list = judgeRulings(g);
-  if (!list) return "No complete answer";
+  if (!list) {
+    const n = g.entries.filter((e) => entryRuling(g, e.id)).length;
+    return n ? `Ruled on ${n} of ${g.entries.length}; rule the rest yourself` : "Did not rule on these entries";
+  }
   return list.map((r) => {
     const e = g.entries.find((x) => x.id === r.id)!;
     return `${VERB[r.verdict]} “${g.kjv_form}” → “${e.update}”${r.applies_when ? `: ${r.applies_when}` : ""}`;

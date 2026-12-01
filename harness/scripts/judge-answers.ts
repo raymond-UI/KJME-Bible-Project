@@ -4,19 +4,19 @@
 // them pre-filled for the person to confirm, change or reject. Resumes: items already answered are skipped.
 //
 //   bun scripts/judge-answers.ts --run main-GEN [--kinds word,held,glossary,drift] [--limit N] [--parallel 4]
-//     [--model claude-fable-5-2] [--effort high] [--bin claude]
+//     [--model claude-fable-5-2] [--effort high] [--bin claude] [--dry: list what would be asked, ask nothing]
 //
 // Runs locally through headless `claude -p` on the subscription. Writes record/judge_answers.jsonl in the run.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { confidenceOf, driftItem, glossaryItems, headwordsOf, heldItems, KINDS, pileOf, promptFor, readAnswer, SURE, versesOf, wordItems, type Evidence, type Item, type Kind, type PreAnswer } from "../src/answering.js";
+import { answerFits, confidenceOf, driftItem, glossaryItems, sigOf, glossaryJudgePath, headwordsOf, heldItems, KINDS, pileOf, promptFor, readAnswer, SURE, versesOf, wordItems, type Evidence, type Item, type Kind, type PreAnswer } from "../src/answering.js";
 import { askClaude, judgeJson, singleSystem } from "../src/judge.js";
 import { acceptedMap } from "../src/pipeline.js";
 import { Reference } from "../src/reference.js";
 import { loadOsis } from "../src/source.js";
 import { Store } from "../src/store.js";
 import { loadEnglish } from "../src/survey.js";
-import { now, pool, readJson } from "../src/util.js";
+import { appendJsonl, now, pool, readJson, readJsonl } from "../src/util.js";
 import { buildViewerData } from "../src/viewer.js";
 
 const arg = (k: string, d?: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1]! : d; };
@@ -42,9 +42,15 @@ const all: Item[] = [
   ...(WANT.includes("glossary") ? glossaryItems(readJson(glossaryPath).entries) : []),
   ...(WANT.includes("drift") ? [...new Map(consistency.map((r: any) => [r.group.id, r])).values()].map((r) => driftItem(r)) : []),
 ];
-const done = new Set(store.all<PreAnswer>("judge_answers").map((a) => `${a.kind}|${a.item}`));
-const todo = all.filter((it) => !done.has(`${it.kind}|${it.id}`)).slice(0, LIMIT);
+// A shared glossary's answers live beside it, so every book sharing it shows them in the viewer.
+const sharedFile = store.state.glossary ? glossaryJudgePath(glossaryPath) : null;
+const answers = () => [...store.all<PreAnswer>("judge_answers"), ...(sharedFile ? readJsonl<PreAnswer>(sharedFile).filter((a) => a.kind === "glossary") : [])];
+const record = (a: PreAnswer) => (a.kind === "glossary" && sharedFile ? appendJsonl(sharedFile, a) : store.add("judge_answers", a));
+// The latest answer per item counts only while it still fits: a glossary form whose proposals changed is asked again.
+const latest = new Map(answers().map((a) => [`${a.kind}|${a.item}`, a]));
+const todo = all.filter((it) => { const a = latest.get(`${it.kind}|${it.id}`); return !a || !answerFits(it, a); }).slice(0, LIMIT);
 console.log(`${all.length} items, ${todo.length} to answer, by ${MODEL} (${EFFORT})`);
+if (process.argv.includes("--dry")) { for (const it of todo) console.log(`  ${it.kind} ${it.id}`); process.exit(0); }
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, s.lastIndexOf(" ", n)) + "…" : s);
 function evidence(it: Item): Evidence {
@@ -67,8 +73,8 @@ await pool(todo, PAR, async (it) => {
     const r = await judgeJson(ask, promptFor(it, evidence(it)));
     cost += r.cost;
     const { answer, agrees } = readAnswer(it, r.json), confidence = confidenceOf(r.json);
-    const a: PreAnswer = { kind: it.kind, item: it.id, answer, reason: String(r.json.reason ?? ""), rule: r.json.rule ? String(r.json.rule) : null, confidence, agrees, sure: confidence >= SURE, cost: r.cost, model: MODEL, at: now() };
-    store.add("judge_answers", a);
+    const a: PreAnswer = { kind: it.kind, item: it.id, answer, reason: String(r.json.reason ?? ""), rule: r.json.rule ? String(r.json.rule) : null, confidence, agrees, sure: confidence >= SURE, cost: r.cost, model: MODEL, at: now(), ...sigOf(it) };
+    record(a);
     console.log(`  ${it.kind} ${it.id}: ${pileOf(a)} (${confidence.toFixed(2)})`);
   } catch (e) {
     failed++;
@@ -77,5 +83,5 @@ await pool(todo, PAR, async (it) => {
 });
 
 const piles: Record<string, number> = {};
-for (const a of store.all<PreAnswer>("judge_answers")) piles[`${a.kind} ${pileOf(a)}`] = (piles[`${a.kind} ${pileOf(a)}`] ?? 0) + 1;
+for (const a of answers()) piles[`${a.kind} ${pileOf(a)}`] = (piles[`${a.kind} ${pileOf(a)}`] ?? 0) + 1;
 console.log(`Cost $${cost.toFixed(2)} (subscription), ${failed} failed.`, piles);

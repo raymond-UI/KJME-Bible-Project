@@ -71,3 +71,27 @@ export function readReply(run: string, status: number, text: string): SaveResult
   if (r.exported !== false) return { saved: true, note: null };
   return { saved: true, note: `Saved to the run, but the viewer file did not update (${r.error ?? "export failed"}). In harness/, run bun src/cli.ts export-viewer --run ${run}, then reload.` };
 }
+
+/** Runs `work` at once with its argument; a call that lands while it runs folds into one more run, with null, after it. */
+export function coalesced<T>(work: (arg: T | null) => Promise<void>): (arg: T) => Promise<void> {
+  let running = false, again = false;
+  return async (arg) => {
+    if (running) { again = true; return; }
+    running = true;
+    try {
+      let a: T | null = arg;
+      do { again = false; await work(a); a = null; } while (again);
+    } finally { running = false; }
+  };
+}
+
+/** Whether a browser's Accept-Encoding takes gzip (and doesn't refuse it with q=0). */
+export const acceptsGzip = (h: string | null) => !!h && /(^|,)\s*gzip\s*(;\s*q=(?!0(\.0*)?\s*(,|$))[\d.]+)?\s*(,|$)/i.test(h);
+
+/** How to answer for a book file: missing (404), unchanged since the browser's copy (304), or sent, gzipped if it takes that. */
+export function dataPlan(name: string, exists: boolean, tag: string, h: Headers): { status: number; body: string | null; gzip: boolean; extra: Record<string, string> } {
+  if (!/^[\w.-]+\.json$/.test(name) || !exists) return { status: 404, body: "Not found", gzip: false, extra: {} };
+  if (h.get("if-none-match") === tag) return { status: 304, body: null, gzip: false, extra: {} };
+  const gzip = acceptsGzip(h.get("accept-encoding"));
+  return { status: 200, body: null, gzip, extra: gzip ? { "Content-Encoding": "gzip" } : {} };
+}

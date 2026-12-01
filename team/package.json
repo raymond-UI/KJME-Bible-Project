@@ -1,0 +1,23 @@
+{
+  "name": "kjme-team",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "KJME review team: helpers answer the judge's open cards; their answers become rulings on their own",
+  "packageManager": "bun@1.4.4",
+  "scripts": {
+    "build": "rm -rf public && bun build web/index.html --outdir public --minify",
+    "dev": "bun run build && npx wrangler dev",
+    "db:local": "npx wrangler d1 migrations apply kjme-team --local",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint",
+    "check": "bun run typecheck && bun run lint",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "oxlint": "^1.92.0",
+    "typescript": "^5.9.3"
+  }
+}

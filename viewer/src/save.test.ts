@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { driftArgs, listenHost, readReply, ruleArgs, sameOrigin, saveReply, staleRun, validDrift, validRule, validSave } from "./save";
+import { acceptsGzip, coalesced, dataPlan, driftArgs, listenHost, readReply, ruleArgs, sameOrigin, saveReply, staleRun, validDrift, validRule, validSave } from "./save";
 
 test("a save names a run, a batch and answers", () => {
   expect(validSave({ run: "main-rut-1", batch: "RUT.1.b01", answers: [] })).toBe(true);
@@ -58,4 +58,32 @@ test("a drift ruling names a run, a group with its punctuation, and a wording or
   expect(validDrift({ ...ok, answers: [{ verse_id: "GEN.1.9", wording: " " }] })).toBe(false);
   expect(validDrift({ ...ok, answers: [] })).toBe(false);
   expect(driftArgs(ok)).toEqual(["drift-rule", "--run", "main-GEN", "--group", ok.group, "--answers", JSON.stringify(ok.answers)]);
+});
+
+test("a refresh asked for while one runs folds into a single rerun over every book", async () => {
+  const seen: (string | null)[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  const run = coalesced<string>(async (a) => { seen.push(a); if (seen.length === 1) await gate; });
+  const first = run("GEN");
+  void run("EXO"); void run("LEV");
+  release(); await first;
+  expect(seen).toEqual(["GEN", null]);
+});
+
+test("a book goes gzipped only to a browser that takes gzip", () => {
+  expect(acceptsGzip("gzip, deflate, br, zstd")).toBe(true);
+  expect(acceptsGzip("br;q=1.0, gzip;q=0.8")).toBe(true);
+  expect(acceptsGzip("gzip;q=0")).toBe(false);
+  expect(acceptsGzip("identity")).toBe(false);
+  expect(acceptsGzip(null)).toBe(false);
+});
+
+test("a book file is refused if it isn't one, skipped if the browser has it, else sent gzipped when taken", () => {
+  const h = (o: Record<string, string>) => new Headers(o);
+  expect(dataPlan("../x.json", true, '"1"', h({})).status).toBe(404);
+  expect(dataPlan("MRK.json", false, '"1"', h({})).status).toBe(404);
+  expect(dataPlan("MRK.json", true, '"1"', h({ "if-none-match": '"1"' })).status).toBe(304);
+  expect(dataPlan("MRK.json", true, '"2"', h({ "if-none-match": '"1"', "accept-encoding": "gzip" }))).toEqual({ status: 200, body: null, gzip: true, extra: { "Content-Encoding": "gzip" } });
+  expect(dataPlan("MRK.json", true, '"2"', h({})).gzip).toBe(false);
 });

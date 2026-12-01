@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Runs the team sync every 10 minutes: saves what the team decided, then uploads open cards.
+  Install: replace REPO with the repo's full path and BUN with `which bun`, then
+    cp team/launchd/org.kjme.team-sync.plist ~/Library/LaunchAgents/
+    launchctl load ~/Library/LaunchAgents/org.kjme.team-sync.plist
+  The site address and service token are read from harness/.env (KJME_TEAM_URL, KJME_TEAM_CLIENT_ID,
+  KJME_TEAM_CLIENT_SECRET), so nothing secret lives in this file.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>org.kjme.team-sync</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>BUN</string>
+    <string>scripts/team-sync.ts</string>
+  </array>
+  <key>WorkingDirectory</key><string>REPO/harness</string>
+  <key>StartInterval</key><integer>600</integer>
+  <key>StandardOutPath</key><string>REPO/harness/runs/logs/team-sync.log</string>
+  <key>StandardErrorPath</key><string>REPO/harness/runs/logs/team-sync.log</string>
+</dict>
+</plist>

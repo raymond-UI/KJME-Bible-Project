@@ -1,11 +1,11 @@
 // A form's proposed glossary entries, one card per form: approve each, reject it, or approve it only where the
 // person says. The judge's rulings fill the card only when the person uses them.
-import { useState } from "react";
-import { judgeRulings } from "../judged";
+import { useContext, useState } from "react";
+import { entryRuling, judgeRulings } from "../judged";
 import type { ProposalItem } from "../model";
 import type { GlossaryProposal, GlossaryRuling } from "../types";
 import { CallCard, type CardApi } from "./Cards";
-import { JudgeNote } from "./Judge";
+import { BlindContext, JudgeNote } from "./Judge";
 
 type Entry = GlossaryProposal["entries"][number];
 type Draft = Record<string, { verdict: GlossaryRuling["verdict"]; when: string }>;
@@ -23,45 +23,72 @@ export function draftRulings(g: GlossaryProposal, draft: Draft): GlossaryRuling[
   return out.every(Boolean) ? (out as GlossaryRuling[]) : null;
 }
 
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A verse with the form marked where it occurs. */
+function Marked({ text, form }: { text: string; form: string }) {
+  const parts = text.split(new RegExp(`\\b(${esc(form)})\\b`, "i"));
+  return <>{parts.map((t, i) => (i % 2 ? <mark key={i}>{t}</mark> : t))}</>;
+}
+
+/** Glossary ids in an entry's text, as the reader knows them: g-ought-keep becomes “ought” kept. */
+export function readable(text: string, g: GlossaryProposal): string {
+  const all = [...g.existing, ...g.entries];
+  return text.replace(/\bg-[a-z0-9-]+/gi, (id) => {
+    const e = all.find((x) => x.id === id);
+    return !e ? id : e.update === "KEEP" ? `“${g.kjv_form}” kept` : `“${g.kjv_form}” → “${e.update}”`;
+  });
+}
+
+const JVERB = { approve: "approves", reject: "rejects", narrow: "approves only" } as const;
+
+/** What the judge said of this entry, in a few words. */
+function JudgeSays({ g, e }: { g: GlossaryProposal; e: Entry }) {
+  const blind = useContext(BlindContext);
+  if (blind || !g.judge) return null;
+  const r = entryRuling(g, e.id);
+  return <span className={`jsays${r ? ` v-${r.verdict}` : ""}`}>{r ? `Judge ${JVERB[r.verdict]}` : "Judge: no ruling"}</span>;
+}
+
 /** What the entry proposes, where it applies, and the verses it was seen in. */
 function EntryHead({ g, e, api }: { g: GlossaryProposal; e: Entry; api: CardApi }) {
-  const sense = e.sense.toLowerCase() === e.update.toLowerCase() ? "" : ` ${e.sense}`;
-  const where = e.applies_when && `When ${e.applies_when}${e.not_when ? `. Not when ${e.not_when}` : ""}`;
+  const sense = e.sense.toLowerCase() === e.update.toLowerCase() ? "" : e.sense;
   return (
     <>
-      <p className="gp"><b>{shown(e.update, g.kjv_form)}</b>{sense}</p>
-      {where && <p className="ctx2">{where}</p>}
-      {e.examples.map((x) => <p key={x.id} className="qv"><button className="r lnk" onClick={() => api.jump(x.id)}>{x.ref}</button>{x.kjv ?? ""}</p>)}
+      <p className="gp"><b>{e.update === "KEEP" ? `Keep “${g.kjv_form}”` : <>“{g.kjv_form}” → “{e.update}”</>}</b><JudgeSays g={g} e={e} /></p>
+      {sense && <p className="ctx2">{readable(sense, g)}</p>}
+      {(e.applies_when || e.not_when) && (
+        <dl className="gwhen">
+          {e.applies_when && <><dt>Use when</dt><dd>{readable(e.applies_when, g)}</dd></>}
+          {e.not_when && <><dt>Not when</dt><dd>{readable(e.not_when, g)}</dd></>}
+        </dl>
+      )}
+      {e.examples.map((x) => (
+        <p key={x.id} className="qv">
+          {api.model.byId.has(x.id)
+            ? <button className="r lnk" onClick={() => api.jump(x.id)}>{x.ref.replace(/^.* (?=\d+:\d+$)/, "")}</button>
+            : <button className="r lnk far" title={`Opens ${x.ref.replace(/ \d+:\d+$/, "")}`} onClick={() => api.jump(x.id)}>{x.ref}</button>}
+          {x.kjv ? <Marked text={x.kjv} form={g.kjv_form} /> : ""}
+        </p>
+      ))}
     </>
   );
 }
 
-function Verdict({ name, label, on, pick }: { name: string; label: string; on: boolean; pick: () => void }) {
-  return <label className={`row${on ? " on" : ""}`}><input type="radio" name={name} checked={on} onChange={pick} /><span className="w">{label}</span></label>;
-}
-
-/** Approve only where the person says: the narrowing, typed beside its radio. */
-function Narrow({ name, e, when, on, set }: { name: string; e: Entry; when: string; on: boolean; set: (when: string) => void }) {
-  return (
-    <label className={`row${on ? " on" : ""}`}>
-      <input type="radio" name={name} checked={on} onChange={() => set(when)} />
-      <input className="otherw" type="text" placeholder="Only when" aria-label={`Approve “${e.update}” only when`}
-        value={on ? when : ""} onFocus={() => { if (!on) set(when); }} onChange={(ev) => set(ev.currentTarget.value)} />
-    </label>
-  );
-}
+const VERDICTS = [["approve", "Approve"], ["narrow", "Only when…"], ["reject", "Reject"]] as const;
 
 function EntryRuling({ g, e, d, set, api }: { g: GlossaryProposal; e: Entry; d: Draft[string] | undefined; set: (d: Draft[string]) => void; api: CardApi }) {
-  const name = `gr-${e.id}`, verdict = d?.verdict, when = d ? d.when : e.applies_when ?? "";
-  const to = (v: GlossaryRuling["verdict"]) => () => set({ verdict: v, when });
+  const verdict = d?.verdict, when = d ? d.when : e.applies_when ?? "";
   return (
-    <fieldset className="qb" aria-label={`“${g.kjv_form}” as ${e.update}`}>
+    <fieldset className="qb gentry" aria-label={`“${g.kjv_form}” as ${e.update}`}>
       <EntryHead g={g} e={e} api={api} />
-      <div className="rows">
-        <Verdict name={name} label="Approve" on={verdict === "approve"} pick={to("approve")} />
-        <Narrow name={name} e={e} when={when} on={verdict === "narrow"} set={(w) => set({ verdict: "narrow", when: w })} />
-        <Verdict name={name} label="Reject" on={verdict === "reject"} pick={to("reject")} />
+      <div className="seg vseg" role="group" aria-label={`Rule on “${e.update}”`}>
+        {VERDICTS.map(([v, l]) => <button key={v} type="button" aria-pressed={verdict === v} onClick={() => set({ verdict: v, when })}>{l}</button>)}
       </div>
+      {verdict === "narrow" && (
+        <textarea className="gnarrow" rows={2} autoFocus placeholder="Approve only when…" aria-label={`Approve “${e.update}” only when`}
+          value={when} onChange={(ev) => set({ verdict: "narrow", when: ev.currentTarget.value })} />
+      )}
     </fieldset>
   );
 }
@@ -87,7 +114,7 @@ function OpenProposal({ x, api }: { x: ProposalItem; api: CardApi }) {
   const use = () => setDraft(Object.fromEntries((judgeRulings(g) ?? []).map((r) => [r.id, { verdict: r.verdict, when: r.applies_when ?? "" }])));
   return (
     <>
-      {g.existing.length > 0 && <p className="ctx2">Already: {g.existing.map((e) => `${shown(e.update, g.kjv_form)}${e.status === "ratified" ? "" : ` (${e.status})`}`).join(", ")}</p>}
+      {g.existing.length > 0 && <p className="ctx2 gset">Settled: {g.existing.map((e, i) => <span key={e.id} title={e.sense}>{i ? ", " : ""}{shown(e.update, g.kjv_form)}{e.status === "ratified" ? "" : ` (${e.status})`}</span>)}</p>}
       <JudgeNote c={x} use={use} />
       {g.entries.map((e) => <EntryRuling key={e.id} g={g} e={e} d={draft[e.id]} set={(d) => setDraft({ ...draft, [e.id]: d })} api={api} />)}
       <RulingSave k={x.key} list={draftRulings(g, draft)} api={api} />

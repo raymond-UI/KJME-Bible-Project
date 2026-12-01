@@ -3,14 +3,14 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { align, hunks, tokenize } from "./text.js";
-import { readJson } from "./util.js";
+import { readJson, readJsonl } from "./util.js";
 import { reference as ref, USFM_NAME } from "./books.js";
 import type { Store } from "./store.js";
 import type { SourceVerse } from "./source.js";
 import { choicesFor, chosenIndex, split, type Comment, type Drafted } from "./answer.js";
 import { touches, type Disputed } from "./hold.js";
 import { ruleBook } from "./rules.js";
-import { driftItem, glossaryItems, pileOf, type PreAnswer } from "./answering.js";
+import { driftItem, glossaryItems, glossaryJudgePath, pileOf, withGlossaryAnswers, type PreAnswer } from "./answering.js";
 import { placeIn } from "./drift.js";
 import { bookOfRun, manifestClash } from "./runscope.js";
 
@@ -403,7 +403,8 @@ export function buildViewerData(store: Store, source: Map<string, SourceVerse>) 
   }
   decisionsOut.sort((a, b) => a.batch.localeCompare(b.batch, undefined, { numeric: true }));
 
-  const judged = judgedOf(store.all("judge_answers"));
+  const shared = store.state.glossary ? readJsonl<PreAnswer>(glossaryJudgePath(gPath)) : [];
+  const judged = judgedOf(withGlossaryAnswers(store.all("judge_answers"), shared));
   for (const d of decisionsOut) d.judge = d.status === "open" ? judged.get(`held|${d.batch}`) ?? null : null;
   const words = wordsFor(escById, accepted, source).map((w) => ({ ...w, judge: w.status === "open" ? judged.get(`word|${w.id}`) ?? null : null }));
   const proposals = proposalsFor(glossaryFile.entries ?? [], source, judged);
@@ -437,7 +438,14 @@ export function writeViewer(store: Store, source: Map<string, SourceVerse>): { p
   return { path, issues: data.run.verification.issues.length, data };
 }
 
-interface ManifestBook { code: string; book: string; run: string; file: string; verses: number; edits: number; generated: string }
+/** The glossary proposals every book shares, written once beside the books instead of into each. */
+const GLOSSARY_FILE = "glossary.json";
+
+interface ManifestBook { code: string; book: string; run: string; file: string; verses: number; edits: number; open: number; generated: string }
+
+/** Cards a person still has to answer in a book: held passages, doubted words and drift groups. Glossary proposals are shared, so not counted. */
+export const openCards = (d: { decisions: { status: string }[]; words: { status: string }[]; drifts: { status: string }[] }) =>
+  [...d.decisions, ...d.words, ...d.drifts].filter((x) => x.status === "open").length;
 
 /** The book a run covers; a run with no batches has nothing to export. */
 function runCode(store: Store): string {
@@ -459,10 +467,12 @@ export function exportViewer(store: Store, source: Map<string, SourceVerse>, out
   const { data, issues } = writeViewer(store, source);
   mkdirSync(outDir, { recursive: true });
   const file = `${code}.json`;
-  writeFileSync(join(outDir, file), JSON.stringify(data) + "\n");
+  const { proposals, ...book } = data;
+  writeFileSync(join(outDir, file), JSON.stringify(book) + "\n");
+  writeFileSync(join(outDir, GLOSSARY_FILE), JSON.stringify({ proposals }) + "\n");
   const entry: ManifestBook = {
     code, book: data.book, run: data.run.id, file, verses: data.verses.length,
-    edits: data.verses.reduce((n: number, v: any) => n + v.changes.filter((c: any) => !c.auto).length, 0), generated: data.run.generated,
+    edits: data.verses.reduce((n: number, v: any) => n + v.changes.filter((c: any) => !c.auto).length, 0), open: openCards(data), generated: data.run.generated,
   };
   manifest.books = [...manifest.books.filter((b) => b.code !== code), entry];
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");

@@ -186,6 +186,23 @@ describe("Viewer", () => {
     for (const id of ["#morebtn", "#bookbtn"]) { await click($(id)); expect($(".pop")).not.toBeNull(); await click($(id)); }
   });
 
+  test("the book picker lists the canon, filters as you type and opens the first match on Enter", async () => {
+    const picked: string[] = [];
+    await act(async () => root.render(<Viewer data={data} manifest={manifest} code="PHP" switchBook={(c) => picked.push(c)} live={false} reload={async () => {}} />));
+    await click($("#bookbtn"));
+    expect($$(".bcell")).toHaveLength(66);
+    expect($(".bcell.cur")!.textContent).toContain("Philippians");
+    const q = $<HTMLInputElement>(".bq")!;
+    expect(document.activeElement).toBe(q);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(q, "phil");
+      q.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect($$(".bcell").map((b) => b.textContent)).toEqual(["Philippians", "Philemon"]);
+    await act(async () => { q.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+    expect(picked).toEqual(["PHP"]);
+  });
+
   test("the glossary opens from a card and closes from its scrim", async () => {
     await mount();
     const g = model.ordered.find((x) => x.gloss && x.tier !== "rule");
@@ -262,5 +279,30 @@ describe("answering a passage", () => {
     expect(card().querySelector(".qv mark")!.textContent).toBe("original rank");
     await act(async () => { card().querySelector<HTMLButtonElement>(".act.sv")!.click(); });
     expect(copied[0]).toBe(`- ${x.d.passage}: 1:6 "first estate" → "original rank"`);
+  });
+});
+
+describe("the whole glossary", () => {
+  const prop = (id: string, form: string, vid: string) => ({
+    id, kjv_form: form, existing: [],
+    entries: [{ id: "e-" + id, sense: "a sense", update: form + "x", examples: [{ id: vid, ref: vid, kjv: null }] }],
+  });
+  const jdata = { ...openJude(), proposals: [prop("g-a", "estate", "JUD.1.6"), prop("g-b", "ought", "2CH.13.5"), prop("g-c", "oughtest", "1KI.1.1")] };
+  const mountJud = async () => {
+    await act(async () => root.render(<Viewer data={jdata} manifest={manifest} code="JUD" switchBook={() => {}} live={false} reload={async () => {}} />));
+    await click($$("#foot .lnk")[0]!);
+  };
+  const forms = () => $$("#list [data-card^='g|']").map((c) => c.getAttribute("data-card"));
+
+  test("a book lists its own proposals; the whole glossary lists all, found by word", async () => {
+    await mountJud();
+    expect(forms()).toEqual(["g|g-a"]);
+    await click($$(".scope button").find((b) => b.textContent!.startsWith("Whole glossary"))!);
+    expect(forms().sort()).toEqual(["g|g-a", "g|g-b", "g|g-c"]);
+    const q = $<HTMLInputElement>(".gq")!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => { setValue.call(q, "ough"); q.dispatchEvent(new Event("input", { bubbles: true })); });
+    expect(forms().sort()).toEqual(["g|g-b", "g|g-c"]);
+    expect(localStorage.getItem("kjme:callscope")).toContain("glossary");
   });
 });

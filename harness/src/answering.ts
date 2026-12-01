@@ -35,7 +35,29 @@ export type Item = WordItem | HeldItem | GlossaryItem | DriftItem;
 export interface PreAnswer {
   kind: Kind; item: string; answer: any; reason: string; rule: string | null; confidence: number; agrees: boolean; sure: boolean;
   cost: number; model: string; at: string;
+  /** For a glossary form: the proposals as the judge saw them (glossarySig), so a later change asks again. */
+  sig?: string;
 }
+
+/** A glossary form's proposals as the judge is shown them: ids, renderings, senses and conditions. */
+export const glossarySig = (g: GlossaryItem) =>
+  String(Bun.hash(JSON.stringify(g.entries.map((e) => [e.id, e.update, e.sense, e.applies_when ?? null, e.not_when ?? null]))));
+
+/** Whether an answer still answers its item: a glossary form's answer must be for its proposals as they read now. */
+/** What an answer records of the item as asked: a glossary form's sig, nothing for the rest. */
+export const sigOf = (it: Item): { sig?: string } => (it.kind === "glossary" ? { sig: glossarySig(it) } : {});
+
+export function answerFits(it: Item, a: PreAnswer): boolean {
+  if (a.kind !== it.kind || a.item !== it.id) return false;
+  if (it.kind !== "glossary") return true;
+  return a.sig === glossarySig(it);
+}
+
+/** Where the judge's answers on a shared glossary live: beside the glossary, so every book sharing it shows them. */
+export const glossaryJudgePath = (glossaryPath: string) => glossaryPath.replace(/\.json$/, "") + ".judge.jsonl";
+
+/** A run's own answers with the shared glossary's answers added; the run's own come last, so they win. */
+export const withGlossaryAnswers = (own: PreAnswer[], shared: PreAnswer[]) => [...shared.filter((a) => a.kind === "glossary"), ...own];
 
 /** Confidence at or above this is "sure". */
 export const SURE = 0.8;
