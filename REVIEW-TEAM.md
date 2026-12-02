@@ -65,15 +65,15 @@ Account: "Mzed studio - personal". Raymond's email and the Access settings are W
 
 ## Going live
 
-Done: the D1 database `kjme-team` (schema applied) and the Worker `kjme-team` on its workers.dev address.
+Done: the D1 database `kjme-team` (schema applied) and the Worker `kjme-team` on review.kjmebible.com (the workers.dev address is off).
 
 Left, in this order:
 
 1. **Turn on Zero Trust** for "Mzed studio - personal" (free plan) and pick a team name.
-2. **Access application** for the Worker's workers.dev address: login method "One-time PIN"; one policy, Allow, include "Everyone" (anyone may ask for a code; the Worker lets in only Raymond and helpers). Session length 1 month. Copy its Application Audience (AUD) tag.
+2. **Access application** for review.kjmebible.com: login method "One-time PIN"; one policy, Allow, include "Everyone" (anyone may ask for a code; the Worker lets in only Raymond and helpers). Session length 1 month. Copy its Application Audience (AUD) tag.
 3. **Service token** for the Mac (Access > Service credentials). Add a second policy to the same application, action **Service Auth**, including that token.
 4. **Worker secrets**, from `team/`: `npx wrangler secret put OWNER_EMAIL`, then `ACCESS_TEAM` (the team name), `ACCESS_AUD` and `MACHINE_CLIENT_ID` (the token's client id).
-5. **Mac**: in `harness/.env` set `KJME_TEAM_URL` (the site's address), `KJME_TEAM_CLIENT_ID` and `KJME_TEAM_CLIENT_SECRET`. Run `bun scripts/team-sync.ts --books JER` once from `harness/`, then install the launchd job (steps in `team/launchd/org.kjme.team-sync.plist`).
+5. **Mac**: in `harness/.env` set `KJME_TEAM_URL=https://review.kjmebible.com`, `KJME_TEAM_CLIENT_ID` and `KJME_TEAM_CLIENT_SECRET`. Run `bun scripts/team-sync.ts --books JER` once from `harness/`, then install the launchd job (steps in `team/launchd/org.kjme.team-sync.plist`).
 6. **Pilot**: sign in, do the practice cards yourself, add two helpers on the Team page, and send them the address.
 
 A card the team decided but the Mac couldn't fit into the text shows on Hard cards with a note: rule it in the viewer, and it closes on the next sync.
