@@ -1,0 +1,180 @@
+/* kjmebible.com. Phone first: the text, a dock in thumb reach and bottom sheets. From 900px: a bar with the views
+   and a rail listing every change beside the text. */
+:root {
+  --bg: #fff; --rail: #fafbfc; --sheet: #fff; --ink: #1d2027; --muted: #5d6370; --faint: #8b919c; --line: #e7e9ed; --hover: #f3f4f7;
+  --brand: #0d7a6a; --meaning: #c03181; --archaic: #2563d6; --other: #7c8291; --bad: #c8343a; --new: #127a43; --new-soft: #e3f4e9;
+  --serif: "Literata", Georgia, "Times New Roman", serif; --sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --bar: 52px; color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #15171b; --rail: #1a1d22; --sheet: #1d2025; --ink: #e8eaee; --muted: #a6acb7; --faint: #78808c; --line: #2a2e35; --hover: #22262c;
+    --brand: #4cc6b2; --meaning: #ef7ab6; --archaic: #7aa7f5; --other: #9aa0ad; --bad: #f2777b; --new: #6dd39b; --new-soft: #183526 }
+}
+* { box-sizing: border-box }
+html { -webkit-text-size-adjust: 100% }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans) }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; -webkit-tap-highlight-color: transparent }
+a { color: var(--brand) }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px }
+.grow { flex: 1 }
+
+/* the bar */
+.bar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px; height: var(--bar); padding: 0 16px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid transparent; transition: border-color .2s }
+.bar.scrolled { border-bottom-color: var(--line) }
+.mark { width: 28px; height: 28px; border-radius: 50%; background: var(--brand); color: var(--bg); display: grid; place-items: center; font: 600 11px/1 var(--serif); flex: none; text-decoration: none }
+.brand { display: none; font-weight: 600; white-space: nowrap } .brand .sl { color: var(--faint); font-weight: 400; margin-left: 4px }
+.where { display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 16px; padding: 8px 6px; margin-left: -4px; border-radius: 8px; white-space: nowrap }
+.where:active, .where:hover { background: var(--hover) }
+.seg, .join-top { display: none }
+
+/* the text */
+.doc { padding: 18px 20px 120px; max-width: 700px; margin: 0 auto; min-width: 0 }
+.about h1 { font: 600 26px/1.15 var(--serif); margin: 0; letter-spacing: -.01em }
+.about p { margin: 8px 0 0; color: var(--muted); font-size: 15px; max-width: 36em }
+.about a { font-weight: 500; text-decoration: none; white-space: nowrap }
+.loading { color: var(--faint) }
+h2.bk { display: none }
+h3.ch { font: 600 24px/1.2 var(--serif); margin: 34px 0 10px; scroll-margin-top: calc(var(--bar) + 12px) }
+.para { font: 400 18px/1.8 var(--serif); margin: 0 0 20px }
+.vn { font: 600 10px/1 var(--sans); color: var(--faint); margin: 0 3px 0 1px; vertical-align: 6px; user-select: none; -webkit-user-select: none }
+.v { transition: opacity .25s ease-out; scroll-margin-top: calc(var(--bar) + 16px) } .focusing .v:not(.lit) { opacity: .4 }
+.u { --c: var(--other); cursor: pointer; border-bottom: 2px solid var(--c); border-radius: 2px; padding: 3px 1px; transition: background .12s ease-out }
+.u.on { background: color-mix(in srgb, var(--c) 22%, transparent) }
+.t-meaning { --c: var(--meaning) } .t-words { --c: var(--archaic) } .t-forms { --c: var(--other) }
+del.u { text-decoration: line-through; text-decoration-color: var(--bad); color: var(--muted); border-bottom: 0; margin-right: 3px }
+ins.u { text-decoration: none; color: var(--new); background: var(--new-soft); border-bottom: 2px solid var(--new) }
+ins.u.on { background: color-mix(in srgb, var(--new) 28%, transparent) }
+.pl { font: 600 9px/1 var(--sans); color: var(--faint); margin-left: 1px; vertical-align: 6px }
+/* compare on a phone: the KJV line over the KJME line, only where they differ */
+.cv { padding: 12px 0; border-bottom: 1px solid var(--line) }
+.cv .k { font: 400 15px/1.65 var(--serif); color: var(--muted); margin: 0 0 4px } .cv .e { font: 400 17px/1.7 var(--serif); margin: 0 }
+.lab { font: 600 10px var(--sans); color: var(--faint); letter-spacing: .06em; margin-right: 6px; vertical-align: 2px }
+/* side by side, from 900px */
+.shead, .srow { display: grid; grid-template-columns: 26px 1fr 1fr; gap: 0 26px }
+.shead { font: 600 12px var(--sans); color: var(--faint); padding: 0 0 8px; border-bottom: 1px solid var(--line); position: sticky; top: var(--bar); background: var(--bg); z-index: 1; margin-top: 30px }
+.srow { font: 400 16.5px/1.7 var(--serif); padding: 10px 0; border-bottom: 1px solid var(--line) } .srow .vn { text-align: right; vertical-align: 0; padding-top: 5px }
+.srow .sk { color: var(--muted) }
+
+.foot { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 20px 20px 110px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--faint) }
+.foot a, .linkish { color: var(--muted); text-decoration: none; font-weight: 500 } .foot a:hover, .linkish:hover { color: var(--ink) }
+
+/* the dock */
+.dock { position: fixed; left: 14px; right: 14px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 4; display: flex; gap: 8px; transition: transform .25s cubic-bezier(.2, .8, .2, 1), opacity .2s }
+.dock.away { transform: translateY(120px); opacity: 0; pointer-events: none }
+.dock button { height: 50px; border-radius: 25px; background: color-mix(in srgb, var(--sheet) 92%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--line);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .14); display: flex; align-items: center; gap: 8px; padding: 0 18px; font-weight: 600; font-size: 14.5px; transition: transform .12s ease-out }
+.dock button:active { transform: scale(.96) }
+.dots { display: inline-flex; gap: 3px }
+
+/* sheets */
+.scrim { position: fixed; inset: 0; z-index: 5; background: rgba(0, 0, 0, .35); opacity: 0; pointer-events: none; transition: opacity .25s }
+.scrim.on { opacity: 1; pointer-events: auto }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--sheet); border-radius: 22px 22px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, .18);
+  transform: translateY(105%); visibility: hidden; transition: transform .3s cubic-bezier(.2, .8, .2, 1), visibility 0s .3s; max-height: 78%; display: flex; flex-direction: column;
+  padding-bottom: calc(18px + env(safe-area-inset-bottom)); max-width: 640px; margin: 0 auto }
+.sheet.open { transform: none; visibility: visible; transition: transform .3s cubic-bezier(.2, .8, .2, 1) } .sheet.drag { transition: none }
+.grab { padding: 10px 0 6px; display: grid; place-items: center; cursor: grab; touch-action: none } .grab::before { content: ""; width: 38px; height: 5px; border-radius: 3px; background: var(--line) }
+.sbody { overflow-y: auto; padding: 0 20px; outline: none; overscroll-behavior: contain }
+.dh { display: flex; align-items: center; gap: 8px; font-size: 13px } .dh .ref { color: var(--faint); margin-left: auto }
+.kind { font-weight: 600; color: var(--c); font-size: 13px } .kind::before { content: "" }
+/* a change's colour dot, wherever it shows */
+.dots i, .kind::before, .chips i, .tabs i, .row .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c) }
+.kind::before, .chips i, .tabs i { display: inline-block; margin-right: 6px; vertical-align: 1px }
+.swap { font: 500 26px/1.3 var(--serif); margin: 12px 0 0 } .swap del { text-decoration: line-through; text-decoration-color: var(--bad); color: var(--muted) } .swap .arr { color: var(--faint); font-size: 20px; margin: 0 6px }
+.swap .pl { font-size: 12px; vertical-align: 12px }
+.why { margin: 10px 0 0; font-size: 15.5px; line-height: 1.55 }
+.step { display: flex; align-items: center; gap: 10px; margin-top: 18px }
+.step button { flex: 1; height: 46px; border-radius: 12px; background: var(--hover); font-weight: 600; font-size: 14.5px; display: grid; place-items: center }
+.step button:disabled { opacity: .4; cursor: default } .step span { font-size: 12.5px; color: var(--faint); white-space: nowrap; font-variant-numeric: tabular-nums }
+.sh { font: 600 18px/1.2 var(--sans); margin: 2px 0 12px }
+.chips { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 10px; scrollbar-width: none }
+.chips button { padding: 7px 10px; border-radius: 99px; background: var(--hover); font-size: 13px; font-weight: 500; white-space: nowrap }
+.chips button[aria-pressed=true] { background: var(--ink); color: var(--bg) }
+.chips span { opacity: .6; margin-left: 4px }
+.row { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 13px 2px; border-top: 1px solid var(--line); font-size: 15.5px }
+.row del, .item .from { text-decoration: line-through; text-decoration-color: var(--bad); color: var(--muted) } .row b { font-weight: 600 } .arr { color: var(--faint) }
+.row .ref { margin-left: auto; color: var(--faint); font-size: 13px; font-variant-numeric: tabular-nums }
+.row .dot { flex: none; align-self: center }
+.opt { display: flex; gap: 12px; align-items: center; width: 100%; padding: 14px 2px; border-top: 1px solid var(--line) }
+.opt b { display: block; font-weight: 600; font-size: 15.5px } .opt small { color: var(--muted); font-size: 13px } .opt .tick { margin-left: auto; color: var(--brand); font-weight: 700 }
+.bkname { font: 600 15px var(--sans); margin: 4px 0 8px }
+.chgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 0 0 16px }
+.chgrid button { text-align: center; height: 52px; border-radius: 12px; background: var(--hover); font: 600 17px var(--serif) } .chgrid button.on { background: var(--ink); color: var(--bg) }
+.soon { font-size: 13.5px; color: var(--faint); margin: 0 0 6px }
+
+/* become a reviewer */
+.join { border: 0; padding: 0; background: var(--sheet); color: var(--ink); width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 22px 22px 0 0;
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, .2); max-height: 92%; overflow: auto }
+.join::backdrop { background: rgba(0, 0, 0, .4) }
+.join[open] { animation: rise .3s cubic-bezier(.2, .8, .2, 1) }
+@keyframes rise { from { transform: translateY(40px); opacity: 0 } }
+.join form, .join .done { padding: 22px 20px calc(20px + env(safe-area-inset-bottom)) }
+.join h2 { font: 600 22px/1.2 var(--serif); margin: 0 }
+.join .lead { color: var(--muted); margin: 8px 0 16px; font-size: 15px }
+.join label { display: block; margin: 0 0 12px } .join label span { display: block; font-size: 13px; font-weight: 600; margin: 0 0 5px }
+.join input { width: 100%; height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 0 14px; font: 16px var(--sans) }
+.join input:focus { outline: 2px solid var(--brand); outline-offset: -1px; border-color: transparent }
+.join input::placeholder { color: var(--faint) }
+.join .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden }
+.join .fine { font-size: 12.5px; color: var(--faint); margin: 4px 0 0 }
+.join .err { color: var(--bad); font-size: 13.5px; margin: 8px 0 0; min-height: 0 } .join .err:empty { display: none }
+.acts { display: flex; gap: 10px; margin-top: 16px }
+.acts button { flex: 1; height: 48px; text-align: center; border-radius: 12px; font-weight: 600 } .acts .ghost { background: var(--hover) } .acts .primary { background: var(--brand); color: var(--bg) }
+.acts button:disabled { opacity: .6 }
+
+@media (min-width: 640px) {
+  .join { width: 460px; margin: auto; border-radius: 16px }
+  .join form, .join .done { padding: 26px }
+}
+
+/* ---- from 900px: the bar holds the views, a rail lists every change ---- */
+@media (min-width: 900px) {
+  :root { --bar: 56px }
+  .bar { border-bottom-color: var(--line); background: var(--bg); backdrop-filter: none; gap: 12px }
+  .mark { width: 30px; height: 30px; font-size: 12px }
+  .brand { display: inline } .where { font-size: 15px }
+  .seg { display: inline-flex; background: var(--hover); border-radius: 999px; padding: 3px }
+  .seg button { padding: 6px 12px; border-radius: 999px; color: var(--muted); font-weight: 500; font-size: 13px; white-space: nowrap; transition: background .15s ease-out, color .15s ease-out }
+  .seg button[aria-pressed=true] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .12) }
+  .join-top { display: inline-flex; padding: 8px 14px; border-radius: 999px; background: var(--brand); color: var(--bg); font-weight: 600; font-size: 13px; white-space: nowrap }
+  .dock, .scrim { display: none }
+
+  .grid { display: grid; grid-template-columns: 1fr minmax(300px, 360px); align-items: start }
+  .doc { padding: 44px 28px 80px; width: 100% } .doc.wide { max-width: none }
+  .about h1 { font-size: 34px } .about p { font-size: 16px; margin-top: 12px }
+  h2.bk { display: block; font: 600 26px/1.2 var(--serif); margin: 44px 0 0 }
+  h3.ch { font: 600 13px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); margin: 40px 0 14px }
+  .para { font-size: 18.5px; margin-bottom: 22px }
+  .u { padding: 0 1px } .u:hover { background: color-mix(in srgb, var(--c) 10%, transparent) }
+  .focusing .v:not(.lit) { opacity: .35 }
+
+  .side { background: var(--rail); border-left: 1px solid var(--line); position: sticky; top: var(--bar); height: calc(100vh - var(--bar)); overflow: auto; overscroll-behavior: contain }
+  .side .sh2 { padding: 18px 18px 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--rail); z-index: 1 }
+  .side h2 { font: 600 17px/1.2 var(--sans); margin: 0 0 12px }
+  .tabs { display: flex; gap: 2px } .tabs button { padding: 5px 8px; white-space: nowrap; border-radius: 99px; font-size: 12.5px; color: var(--muted); font-weight: 500; border: 1px solid transparent }
+  .tabs button span { color: var(--faint); margin-left: 3px; font-variant-numeric: tabular-nums } .tabs button[aria-pressed=true] { background: var(--bg); border-color: var(--line); color: var(--ink) }
+  .tabs i { width: 6px; height: 6px; margin-right: 5px }
+  .list { padding: 8px 10px 30px }
+  .item { border-radius: 10px; transition: background .12s ease-out; scroll-margin: 70px 0 10px } .item:hover { background: var(--hover) }
+  .item > button { display: flex; width: 100%; gap: 8px; align-items: baseline; padding: 10px; font-size: 14px }
+  .item .to { font-weight: 600 } .item .ref { margin-left: auto; color: var(--faint); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap }
+  .item.on { background: var(--bg); box-shadow: 0 1px 2px rgba(20, 24, 33, .06), 0 6px 20px rgba(20, 24, 33, .08) }
+  .det { padding: 0 12px 14px; display: none } .item.on .det { display: block }
+  .det p { margin: 6px 0 0; font-size: 13.5px; line-height: 1.5 }
+  .pair { margin: 10px 0 0; border-radius: 8px; background: var(--hover); padding: 10px 12px; font: 14.5px/1.6 var(--serif) }
+  .pair .lab { display: block; margin-bottom: 2px; letter-spacing: 0; font-size: 11px } .pair + .pair { margin-top: 6px }
+  .pair mark { background: var(--new-soft); color: var(--new); border-radius: 3px; padding: 0 2px } .pair.old mark { background: none; color: var(--muted); text-decoration: line-through; text-decoration-color: var(--bad) }
+  .foot { padding: 20px 28px }
+
+  /* the book menu drops from the bar */
+  .sheet { position: fixed; top: calc(var(--bar) - 4px); bottom: auto; left: 60px; right: auto; width: 320px; border-radius: 14px; border: 1px solid var(--line);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .12); transform: translateY(-6px); opacity: 0; transition: transform .15s ease-out, opacity .15s ease-out, visibility 0s .15s; padding: 14px 0 6px; max-height: 70vh }
+  .sheet.open { transform: none; opacity: 1; transition: transform .15s ease-out, opacity .15s ease-out }
+  .grab { display: none } .sbody { padding: 0 16px }
+  .chgrid button { height: 44px; font-size: 16px }
+}
+@media (min-width: 900px) and (max-width: 1100px) { .brand, .join-top { display: none } .seg button { padding: 6px 9px; font-size: 12.5px } }
+
+@media (prefers-reduced-motion: reduce) { *, .join[open] { transition: none !important; animation: none !important; scroll-behavior: auto !important } }
+.about .links { display: inline-flex; gap: 14px; flex-wrap: wrap } .brandlink { color: var(--brand); font-weight: 500 }
