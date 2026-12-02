@@ -4,12 +4,13 @@
 // Raymond's hard cards instead); then it uploads each book's open cards, which also
 // closes any card Raymond has since ruled himself.
 //
-//   bun scripts/team-sync.ts [--site https://review.example.org] [--books JER,ISA] [--dry]
+//   bun scripts/team-sync.ts [--site https://review.example.org] [--books JER,ISA] [--dry] [--all]
 //
 // The site comes from --site or KJME_TEAM_URL. Signing in uses the Access service token in harness/.env
 // (KJME_TEAM_CLIENT_ID, KJME_TEAM_CLIENT_SECRET); a local `wrangler dev` needs none. --dry builds the cards and
-// prints the counts, and touches neither the site nor the runs.
-import { existsSync, readFileSync } from "node:fs";
+// prints the counts, and touches neither the site nor the runs. --all sends every book, changed or not.
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { applyArgs, decidedBy, firstError, savedAs, teamCards, type BookData, type Decided, type Saved } from "../src/team.js";
 import { loadEnv } from "../src/util.js";
@@ -18,7 +19,7 @@ const HARNESS = join(import.meta.dir, ".."), DATA = join(HARNESS, "..", "viewer"
 const arg = (k: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : undefined; };
 loadEnv(join(HARNESS, ".env"));
 const SITE = (arg("site") ?? process.env.KJME_TEAM_URL ?? "").replace(/\/$/, "");
-const DRY = process.argv.includes("--dry");
+const DRY = process.argv.includes("--dry"), FORCE = process.argv.includes("--all");
 if (!SITE && !DRY) throw new Error("Give --site or set KJME_TEAM_URL.");
 const WANT = arg("books")?.toUpperCase().split(",");
 
@@ -74,11 +75,26 @@ function reexport(run: string): void {
   if (!r.ok) console.log(`! export ${run}: ${firstError(r.out)}`);
 }
 
+// What each book's cards looked like at its last upload. A book whose cards haven't changed isn't sent again, since
+// every upload reads that book's cards on the site; it is still sent once a day, in case the site lost something.
+const STATE = join(HARNESS, "runs", "team-sync-state.json"), DAY = 24 * 60 * 60 * 1000;
+const sent: Record<string, { hash: string; at: number }> = existsSync(STATE) && !FORCE ? JSON.parse(readFileSync(STATE, "utf8")) : {};
+const remember = () => { mkdirSync(join(HARNESS, "runs"), { recursive: true }); writeFileSync(STATE, JSON.stringify(sent, null, 2)); };
+
+const fresh = (code: string, hash: string) => { const last = sent[code]; return last?.hash === hash && Date.now() - last.at < DAY; };
+const report = (code: string, r: { added: number; updated: number; closed: number }) =>
+  r.added + r.closed > 0 && console.log(`${code}: ${r.added} new, ${r.updated} updated, ${r.closed} closed`);
+const counts = (code: string, cards: { practice?: boolean }[]) =>
+  console.log(`${code}: ${cards.filter((c) => !c.practice).length} cards, ${cards.filter((c) => c.practice).length} practice`);
+
 async function uploadBook(code: string, file: string): Promise<void> {
   const cards = teamCards(bookData(file), code);
-  if (DRY) return console.log(`${code}: ${cards.filter((c) => !c.practice).length} cards, ${cards.filter((c) => c.practice).length} practice`);
+  if (DRY) return counts(code, cards);
+  const hash = createHash("sha256").update(JSON.stringify(cards)).digest("hex");
+  if (fresh(code, hash)) return;
   const r = await call<{ added: number; updated: number; closed: number }>("POST", "/api/sync/cards", { book: code, cards });
-  if (r.added || r.closed) console.log(`${code}: ${r.added} new, ${r.updated} updated, ${r.closed} closed`);
+  sent[code] = { hash, at: Date.now() }; remember();
+  report(code, r);
 }
 
 if (!DRY) await applyDecided();
