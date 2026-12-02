@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ViewerData } from "./types";
-import { TIERS, bookName, buildModel, cleanReason, groupLabel } from "./model";
-import php from "../public/data/PHP.json";
+import { TIERS, bookName, buildModel, cleanReason, findBooks, groupLabel, proposalHere, ruleParts } from "./model";
+import php from "./fixtures/PHP.pilot-php-001.json";
 
 const data = php as unknown as ViewerData;
 const model = buildModel(data);
@@ -78,4 +78,31 @@ describe("cleanReason", () => {
     expect(cleanReason(null)).toEqual([]);
     expect(text(undefined)).toBe("");
   });
+});
+
+test("ruleParts marks only the codes the rule book defines", () => {
+  const rules = { R4: 1, P1: 1 };
+  expect(ruleParts("Under R4, keeps P1 and R99; Strong's G1252", rules)).toEqual([
+    { text: "Under " }, { text: "R4", rule: "R4" }, { text: ", keeps " }, { text: "P1", rule: "P1" }, { text: " and R99; Strong's G1252" },
+  ]);
+  expect(ruleParts("no codes", {})).toEqual([{ text: "no codes" }]);
+});
+
+test("finding a book matches the start of a word in its name, or its code", () => {
+  const names = (q: string) => findBooks(q).flatMap(([, bs]) => bs.map(([, n]) => n));
+  expect(names("cor")).toEqual(["1 Corinthians", "2 Corinthians"]);
+  expect(names("1 co")).toEqual(["1 Corinthians"]);
+  expect(names("1co")).toEqual(["1 Corinthians"]);
+  expect(names("solomon")).toEqual(["Song of Solomon"]);
+  expect(findBooks("rev").map(([t]) => t)).toEqual(["NT"]);
+  expect(findBooks("zzz")).toEqual([]);
+  expect(findBooks("  ").flatMap(([, bs]) => bs)).toHaveLength(66);
+});
+
+test("a book shows the glossary proposals seen in its own verses, and those seen nowhere", () => {
+  const g = (...ids: string[]) => ({ id: "G-x", kjv_form: "x", existing: [], entries: [{ id: "g-x", sense: "", update: "y", examples: ids.map((id) => ({ id, ref: id, kjv: null })) }] });
+  const here = new Set(["GEN.1.1"]);
+  expect(proposalHere(g("2CH.13.5", "GEN.1.1"), here)).toBe(true);
+  expect(proposalHere(g("2CH.13.5"), here)).toBe(false);
+  expect(proposalHere(g(), here)).toBe(true);
 });

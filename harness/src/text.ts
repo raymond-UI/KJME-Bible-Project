@@ -54,17 +54,22 @@ export function hunks(a: Token[], b: Token[], al = align(a, b)): Hunk[] {
 }
 
 /** Find a contiguous token sequence (by normalized text) in tokens, preferring the occurrence nearest `near`. */
-export function locate(tokens: Token[], phrase: string, near = 0, used?: Set<number>): [number, number] | null {
+/** Every occurrence of a phrase (whole tokens) that uses no token in `used`, in order. */
+export function locateAll(tokens: Token[], phrase: string, used?: Set<number>): [number, number][] {
   const p = tokenize(phrase).map((t) => t.norm);
-  if (p.length === 0) return null;
-  let best: [number, number] | null = null;
+  if (p.length === 0) return [];
+  const out: [number, number][] = [];
   for (let i = 0; i + p.length <= tokens.length; i++) {
-    let ok = true;
-    for (let k = 0; k < p.length; k++) if (tokens[i + k].norm !== p[k]) { ok = false; break; }
-    if (!ok) continue;
-    if (used && [...Array(p.length).keys()].some((k) => used.has(i + k))) continue;
-    if (!best || Math.abs(i - near) < Math.abs(best[0] - near)) best = [i, i + p.length];
+    if (!p.every((w, k) => tokens[i + k].norm === w)) continue;
+    if (used && p.some((_, k) => used.has(i + k))) continue;
+    out.push([i, i + p.length]);
   }
+  return out;
+}
+
+export function locate(tokens: Token[], phrase: string, near = 0, used?: Set<number>): [number, number] | null {
+  let best: [number, number] | null = null;
+  for (const r of locateAll(tokens, phrase, used)) if (!best || Math.abs(r[0] - near) < Math.abs(best[0] - near)) best = r;
   return best;
 }
 

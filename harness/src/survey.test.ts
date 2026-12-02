@@ -111,6 +111,7 @@ test("the survey files: templates are written once and read back; words come fro
   expect(loadEnglish(out)).toEqual({ wordBook: input().wordBook, webster: {} });
   expect(glossaryFile("runs/g.json", "/h", "/h/runs/x/glossary.json")).toBe("/h/runs/g.json");
   expect(glossaryFile(undefined, "/h", "/h/runs/x/glossary.json")).toBe("/h/runs/x/glossary.json");
+  expect(glossaryFile("runs/g.json", "/h", "/h/runs/x/glossary.json", true)).toBe("/h/runs/x/glossary.json");
 });
 
 test("command options default sensibly, and a sense entry drops the template's blanks", () => {

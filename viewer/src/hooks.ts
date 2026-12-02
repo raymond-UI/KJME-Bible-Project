@@ -1,7 +1,10 @@
 // Hooks behind the viewer: saved settings, review and choices, copying, scrolling, the keyboard and menus.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import type { DecisionItem, Group } from "./model";
-import { store } from "./data";
+import type { Group } from "./model";
+import type { DriftAnswer, GlossaryRuling, Question } from "./types";
+import { saveDecision, saveDrift, saveRulings, store } from "./data";
+import type { SaveResult } from "./save";
+import { questionKey, savedPick, type Answer, type Answers, type Pick } from "./answers";
 import { seedRules, statusIn, withMark, type Mark, type Review } from "./review";
 import type { Overlay } from "./components/Chrome";
 
@@ -53,15 +56,56 @@ export function useReview(runId: string, ordered: Group[]) {
   };
 }
 
-/** Changed decisions; choosing the run's own option again clears the change. */
-export function useChoices(runId: string, decs: DecisionItem[]) {
-  const [choices, setChoices] = useStored<Record<string, string>>("choices:" + runId, {});
-  const pick = (batch: string, id: string) => {
-    const d = decs.find((x) => x.d.batch === batch)!.d, c = { ...choices };
-    if (id === d.resolution) delete c[batch]; else c[batch] = id;
-    setChoices(c);
+/** What the reader has picked for each open passage, saved per run. */
+function useAnswers(runId: string) {
+  const [answers, setAnswers] = useStored<Answers>("answers:" + runId, {});
+  return {
+    answers,
+    pick: (batch: string, q: Question, p: Pick) => setAnswers({ ...answers, [batch]: { ...answers[batch], [questionKey(q)]: savedPick(q, p) } }),
+    pickAll: (batch: string, picks: [Question, Pick][]) =>
+      setAnswers({ ...answers, [batch]: { ...answers[batch], ...Object.fromEntries(picks.map(([q, p]) => [questionKey(q), savedPick(q, p)])) } }),
+    clear: (batch: string) => { const a = { ...answers }; delete a[batch]; setAnswers(a); },
   };
-  return { choices, pick };
+}
+
+/** Saving a passage's answers through the dev server: which one is saving, and the last error for each. */
+function useSave(runId: string, clear: (batch: string) => void, reload: () => Promise<void>) {
+  const [saving, setSaving] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  /** Passages the run took but the viewer file did not catch up with: what to tell the reader (A1-16c). */
+  const [savedOnly, setSavedOnly] = useState<Record<string, string>>({});
+  /** Save under `key`: a passage's batch, or "w|<question>" for a doubted word, saved through one of its batches. */
+  const save = async (key: string, list: Answer[], word?: { batch: string; question: string }): Promise<boolean> => {
+    setSaving(key);
+    const r = await saveDecision(runId, word?.batch ?? key, list, word?.question);
+    setErrors((e) => { const o = { ...e }; if (!r.saved && r.note) o[key] = r.note; else delete o[key]; return o; });
+    if (r.saved && r.note) setSavedOnly((s) => ({ ...s, [key]: r.note! }));
+    if (r.saved) { clear(key); await reload(); }
+    setSaving(null);
+    return r.saved;
+  };
+  /** A save under `key` that leaves no picks behind: a glossary ruling or a drift ruling. */
+  const send = async (key: string, go: () => Promise<SaveResult>): Promise<boolean> => {
+    setSaving(key);
+    const r = await go();
+    setErrors((e) => { const o = { ...e }; if (!r.saved && r.note) o[key] = r.note; else delete o[key]; return o; });
+    if (r.saved && r.note) setSavedOnly((s) => ({ ...s, [key]: r.note! }));
+    if (r.saved) await reload();
+    setSaving(null);
+    return r.saved;
+  };
+  /** Rule on a form's glossary proposals under `key` ("g|<form>"). */
+  const rule = (key: string, rulings: GlossaryRuling[]) => send(key, () => saveRulings(runId, rulings));
+  /** Rule on a drift group under `key` ("f|<group>"). */
+  const drift = (key: string, group: string, answers: DriftAnswer[]) => send(key, () => saveDrift(runId, group, answers));
+  return { saving, errors, savedOnly, save, rule, drift };
+}
+
+/** Answering escalated passages: the reader's picks and saving them, as the decision cards take them. */
+export function useDecisions(runId: string, reload: () => Promise<void>) {
+  const ans = useAnswers(runId);
+  const sv = useSave(runId, ans.clear, reload);
+  return { answers: ans.answers, pickAnswer: ans.pick, pickAll: ans.pickAll, saving: sv.saving, saveErrors: sv.errors, savedOnly: sv.savedOnly, save: sv.save, rule: sv.rule, drift: sv.drift };
 }
 
 /** Copy to the clipboard, or show the text to copy by hand when the clipboard is blocked. */
@@ -79,7 +123,9 @@ export function useCopy() {
 const changeEl = (active: string) =>
   active.startsWith("d|")
     ? document.querySelector(`.para[data-batch="${CSS.escape(active.slice(2))}"]`)
-    : document.querySelector(`#doc [data-g="${CSS.escape(active)}"]`);
+    : active.startsWith("w|")
+      ? null // a word card lists verses across the book; each one links to its place
+      : document.querySelector(`#doc [data-g="${CSS.escape(active)}"]`);
 
 /** Bring the open check's change into view in the text. */
 export function scrollDoc(active: string | null) {

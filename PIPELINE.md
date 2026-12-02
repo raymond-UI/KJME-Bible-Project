@@ -12,6 +12,17 @@ after release: public feedback → triage → reopen → re-run affected verses 
 
 Code runs the stages in **bold** below. Agents run the rest.
 
+### Not built yet
+
+This document describes the whole system. These parts of it are not built, and nothing in the harness does them yet:
+
+- **Waves (batch mode).** Every call goes out one at a time; `inference.anthropic.batch_api` is not read. This is the largest cost saving left.
+- **Consistency pass, in part.** Only `divergent_rendering` groups are built; `stale_glossary`, `pronoun_mark` and `boundary_seam` are not. Patches are checked and recorded as `patch_pending_review`, but not sent to the coordinator or applied.
+- **Book states.** No book is marked `locked`, `signed_off` or `released`.
+- **Release (stage 11)** and **feedback (stage 12)**, including the `feedback-triage` agent and the `public_feedback` trigger.
+- **Escalation rule 2.** A G1 disagreement that survives the debate escalates only if the coordinator says so; code does not force it.
+- **Config keys no code reads:** `batch.split_on`, `inference.anthropic.structured_output`, `prompt_caching.cache_prefix` and `ttl` (caching is on or off, with a 5-minute cache), `batch_api`, `model_rules` (checked only by `tools/preflight.py`), `reference.agent_network`, `skip_agents_when_mechanical_complete`, `budget.currency`, and the `release` block apart from `editors`. `needs_tools` and `max_prompt_tokens` are read only by `tools/preflight.py`.
+
 ## Stages
 
 ### Setup (once)
@@ -42,7 +53,10 @@ Steps:
 - For pronouns, record `number`.
 - For table-covered forms, record `mandatory_update`.
 - Build `mechanical`, the verse with only `mandatory_update` replacements applied, plus its `pronoun_marks`.
-- Flag any untabled `-est` or `-eth` form near "thou" or a third-person subject as `verb_form` with `mandatory_update: null`. An agent resolves it.
+- Flag any untabled `-eth` form, or `-est` / `-edst` form with "thou" or "thee" in the verse, as `verb_form` with `mandatory_update: null`. An agent resolves it. A capital mid-sentence is a name and is not flagged.
+- Old spellings of the same word come from the spelling table and are applied like the verb table (`spelling`, R10). "an" becomes "a" before a sounded h.
+- Flag each subject pronoun ("ye", "thou") that follows its full verb as `word_order` with `mandatory_update: null` and a `note` saying whether it is a question, a command or a wish. The word-for-word swap leaves "call you me"; an agent reorders it (R5), and C12 fails the draft order.
+- Flag each "be" + motion participle used as a perfect ("is gone out", "were come"; after "there", the subject may come between) as `perfect`. An agent uses "have" (R5), and C13 fails any left.
 
 ### 2. **Batch** (code)
 
@@ -53,6 +67,7 @@ Rules:
 
 - Start a new batch at each `paragraph_start`.
 - Split paragraphs longer than `config.batch.max_verses`. Split only at a verse whose text ends with `.` `?` or `!`, and never inside a sentence.
+  - So `max_verses` is a target, not a cap: a batch runs on to the sentence's end, up to twice `max_verses` (12 at 6). Only a sentence longer than that is cut, at the twelfth verse. In the whole Bible, 310 of 6,737 batches have 7 to 12 verses.
 - Merge a batch shorter than `config.batch.min_verses` into its neighbor, unless that would exceed the maximum.
 - Context attached to each batch:
   - full KJV chapter text
@@ -82,26 +97,31 @@ Steps:
 ### 5. Review (agents, parallel)
 
 - **Agents:** `reviewer-scorer`, `reviewer-meaning-auditor`.
-- **In:** `batch`, the eligible candidates relabeled `A`, `B`, `C` in a random order per reviewer, and their check reports. The mechanical draft is included as label `M`.
+- **In:** `batch`, the eligible candidates relabeled `A`, `B`, `C` in a random order per reviewer, and their check reports. The mechanical draft is included as label `M` when it passed the checks.
 - **Out:** `review` with `round: 1`.
+
+Each different text is reviewed once. Candidates with identical text are shown as one, under the first by id; the decision records the others in `same_text`, and the coordinator sees their authors and glossary proposals. `M` is left out when a translator wrote the same text.
 
 ### 6. Debate (agents, conditional)
 
 Debate runs if any of these hold:
 
-- the reviewers' top-ranked labels differ
-- they disagree on any gate for any candidate
-- the scorer's top two weighted totals differ by less than `config.escalation.score_gap`
+- they disagree on G1, G2 or G5 for a translator's candidate (a split on `M` does not count)
+- the scorer's top two weighted totals, which are different texts, differ by less than `config.escalation.score_gap`
+
+The auditor lists the candidates it passes in no particular order, so its list is not compared with the scorer's ranking.
 
 Each reviewer then receives the other's round-1 review and returns a `review` with `round: 2`. There is at most one round (`config.debate_rounds`). No further rounds.
 
-The meaning auditor is the costly reviewer. If it passed every gate on both its own top candidate and the scorer's leader, it has no objection to settle: only the scorer reconsiders, and the auditor's round-1 review stands as final. Set `config.debate_skip_clear_auditor: false` to always run both. (In the Philippians pilot this would have skipped 9 of 17 auditor round-2 calls; in none of them did the auditor's round 2 change its top choice or any gate.)
+The meaning auditor is the costly reviewer. If it passed every gate on the scorer's leader, and the scorer failed no candidate on G1 or G5 that the auditor passed, it has no objection to settle: only the scorer reconsiders, and the auditor's round-1 review stands as final. Set `config.debate_skip_clear_auditor: false` to always run both. (In the Philippians pilot this would have skipped 9 of 17 auditor round-2 calls; in none of them did the auditor's round 2 change its top choice or any gate.)
 
 ### 7. Coordinate (agent)
 
 - **Agent:** `coordinator`.
-- **In:** `batch`, candidates (de-anonymized), check reports, all reviews.
+- **In:** `batch`, candidates (de-anonymized), check reports, all reviews, and the `eligible` list.
 - **Out:** `decision`.
+
+The code sets eligibility. A candidate is eligible when it passed the checks and both reviewers judged it in their final round, and no veto stands: G2 from either reviewer, or G1 or G5 from the meaning auditor. The scorer's G1 and G5 failures trigger the debate but do not disqualify on their own.
 
 There are three possible outcomes:
 
@@ -136,21 +156,25 @@ Agents see `applies_when` and `not_when` with each entry. Entries sharing a `kjv
 
 ### 8. **Glossary update** (code)
 
-- **In:** `decision.glossary_proposals`.
+- **In:** `decision.glossary_proposals`. The coordinator sees the translators' proposals and writes the final ones.
 
 Steps:
 
-- A new entry becomes `provisional`, recorded with the decision id.
-- An entry used in `config.glossary.ratify_after_uses` accepted decisions, with no conflicting proposal, becomes `ratified`.
-- Conflicting proposals (same `kjv_form` and sense, different `update`) pause ratification and raise a `glossary_conflict` escalation.
-- Every write bumps `glossary_version`.
+- A proposal with no `applies_when`, or with brackets in its form, is refused and logged (`glossary_refused`). An entry with no sense condition fires on every use of the word.
+- An accepted decision counts a use for every entry it cites, and for every glossary sense the text kept (a `KEEP` sense is cited by keeping the word, not by a change).
+- **Shared glossary** (`config.glossary.path`, the main work): nothing is ratified without a person. A model's new entry stays `proposed`, and no agent sees it or is checked against it until a person approves it. Seed, pre-pass and hand-written entries become `provisional` on first use. Set `glossary.auto_ratify: true` to override.
+- **Approving entries:** `bun src/cli.ts glossary-review --approve <id,id> | --reject <id,id> --by <name> --config main.config.json`. An approved entry is `ratified`.
+- **Verse scope:** an entry with `verses` applies only in those verses (what agents see, the pretags, and C5's exemption for a ruled escalate-only term). An entry without the list applies to the whole edition.
+- **Per-run glossary** (pilots and tests): a new entry is `provisional`, and one used in `config.glossary.ratify_after_uses` accepted decisions becomes `ratified` (`ratified_by: "auto"`).
+- Conflicting proposals (same `kjv_form` and sense, different `update`) hold the existing entry (`held`: uses count, status does not move) and raise a `glossary_conflict` escalation. `bun src/cli.ts conflicts` lists them; `--id <esc> --pick existing|proposed` settles one, ratifying the pick.
+- Every write bumps `glossary_version`, goes through a temp file and a rename, and holds `<glossary>.lock` for the life of the process, so two runs cannot overwrite each other.
 
 ### 9. **Accept** (code)
 
 - Store `decision.final_verses` as the accepted text for the batch.
 - Mark the batch `accepted`.
 
-### 10. Consistency pass (code, then agent, per book)
+### 10. Consistency pass (code, then agent, per book; partly built, see Not built yet)
 
 - **Runs when:** every batch in the book is `accepted`.
 
@@ -172,7 +196,7 @@ Each group carries only the verses involved, their KJV text, their accepted text
 
 Each patch goes through stage 4 (checks), then stage 7 (the coordinator), with the original decision as context. When no patches remain, the book is `locked`.
 
-### 11. **Release** (code, plus human sign-off)
+### 11. **Release** (code, plus human sign-off; not built)
 
 - **Runs when:** the release gates in `PUBLISHING.md` hold for every book in the release.
 - **Out:** the release folder described in `PUBLISHING.md`.
@@ -185,7 +209,7 @@ Steps:
 - Write the changelog against the previous release.
 - Mark the books `released`.
 
-### 12. Feedback (agent, scheduled)
+### 12. Feedback (agent, scheduled; not built)
 
 - **Agent:** `feedback-triage`.
 - **In:** new `feedback` records per verse, with that verse's published text, margin, decisions and open items.
@@ -208,7 +232,7 @@ queued → pretagged → translating → checking → reviewing → debating? �
        → failed (an agent call failed 3 times; retried manually)
 ```
 
-## Book states
+## Book states (not built)
 
 ```
 open → all batches accepted → consistency pass → locked → signed_off → released
@@ -220,17 +244,27 @@ released → (feedback reopens verses) → revising → locked → signed_off �
 The coordinator escalates when:
 
 1. No candidate is eligible after repair.
-2. Reviewers still disagree on any G1 gate after debate.
+2. Reviewers still disagree on a G1 gate after debate and the coordinator cannot settle it (`g1_dispute`). The coordinator raises this one; code does not check for it. The auditor's G1 failure already makes a candidate ineligible; the scorer's is advice the coordinator weighs.
 3. The coordinator's `confidence` is below `config.escalation.min_confidence`.
 4. A change touches an `escalate_only` term, or a translator marked a sense as `uncertain`.
-5. A merged text fails checks.
-6. A `glossary_conflict` is raised.
-7. Public feedback argues against a G1 decision or a ratified glossary entry (`public_feedback`).
+5. A translator's doubt on a word the accepted text keeps is backed by something (`doubt_question`, non-blocking, below).
+   A blind judge finds an error in an accepted text a second time (`judge_error`, below).
+6. A merged text fails checks.
+7. A `glossary_conflict` is raised.
+8. Public feedback argues against a G1 decision or a ratified glossary entry (`public_feedback`).
 
-Each escalation carries one fixed `trigger`: `no_eligible`, `g1_dispute`, `low_confidence`, `escalate_only_term`, `uncertain_sense`, `merge_failed_checks`, `merge_new_wording`, `invalid_selection`, `glossary_conflict` or `public_feedback`. The code maps any other name the coordinator gives onto these by meaning, else `coordinator`.
+Each escalation carries one fixed `trigger`: `no_eligible`, `g1_dispute`, `low_confidence`, `escalate_only_term`, `uncertain_sense`, `merge_failed_checks`, `merge_new_wording`, `invalid_selection`, `doubt_question`, `judge_error`, `glossary_conflict` or `public_feedback`. The code maps any other name the coordinator gives onto these by meaning, else `coordinator`.
 
 When the code raises the escalation itself, it still writes a question a human can answer and a `disputed` list:
 - `uncertain_sense`: one question per uncertain change, naming the verse, the KJV words and the proposed update.
+- `doubt_question`: a doubt never holds a batch; the batch is accepted. Doubts come from the winner and the candidates with the same text, or for a merge from every eligible candidate, and only count while the text keeps the word. Each goes to one question list shared by every main run (`config.questions.path`), keyed by the roots of the doubted words, so "ass", "asses" and "and our asses" are one question, and "after his kind" meets "after their kinds" (`harness/src/doubts.ts`; `scripts/rekey-questions.ts` merges an existing list):
+  - a person's ratified KEEP entry for the words settles it;
+  - an open question on the same words takes the verse, with no new escalation;
+  - a doubt that is backed opens the question: another translator changed or also doubted the words, a reviewer names them in an objection or on a failed gate (a note that passes the word does not count), or a glossary entry that changes them exists;
+  - otherwise it is noted, and the third note on the same words opens the question with every noted verse in it.
+  - the viewer shows each question as one card listing every verse (not inside a batch's decision, so a held batch's own question is never hidden behind it). The person keeps the word everywhere, changes each form everywhere, or answers verse by verse when a verse uses it in another sense (`bun src/cli.ts answer-question`). A form answered alike in every verse becomes an edition-wide ruling, adopting the model's matching proposal if there is one, and later doubts on it are settled; a form answered differently by verse is ruled per verse. A change is written into each batch's accepted text and checked like any human answer.
+  A person answers each question once, for every verse it lists. The opening batch carries a non-blocking escalation; every doubt is in `record/doubts.jsonl`.
+- `judge_error`: `bun scripts/judge-gate.ts --run <dir>` has a blind judge read each accepted batch against the KJV. A batch with an error goes back to the queue once, and its translators and coordinator see the findings (`judge_feedback`); resume the run to redo it. An error after that retry escalates the batch.
 - `low_confidence`: built from the coordinator's `doubts`, the words it said it was unsure of. A coordinator that is unsure must name them; with none, the question asks about the text as a whole.
 
 An escalation record contains:
@@ -253,9 +287,9 @@ Until the human answers, the batch carries **provisional text**, so one open wor
 
 The escalation record lists the `held` changes and the reason for each, with `provisional_candidate` and `provisional_base`. `bun src/cli.ts hold` rebuilds the provisional text of a run's open escalations from the record, with no model calls.
 
-The human answers in a `decision` with `outcome: select | merge`. Their glossary rulings are entered as `ratified` directly.
+The human answers in a `decision` with `outcome: select | merge`. Each answer on a word is written to the glossary as `ratified` (`glossary_ruled` in the log), scoped to the verse it answered: it joins a person's earlier ruling with the same rendering (adding the verse), or a new entry is made. Other entries are not changed, so a model's proposal is not ratified by an answer on one verse. The same question is not asked again in that verse, and there C5 accepts a change to an escalate-only term that follows the ruling. In any other verse the term still goes to a person, until the ruling is widened with `glossary-review --approve <id> --edition`.
 
-## Waves (optional: Anthropic batch mode)
+## Waves (optional: Anthropic batch mode; not built)
 
 With `config.inference.anthropic.batch_api.enabled: true`, the Anthropic-hosted stages run in **waves** rather than per batch, at half price:
 

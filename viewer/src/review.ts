@@ -1,6 +1,6 @@
 // Review state, kept pure so it can be tested without a browser: checks, marks, what to open next, keys, the copy text.
-import { letter, type DecisionItem, type Group } from "./model";
-import type { PassageDecision } from "./types";
+import type { DecisionItem, Group } from "./model";
+import { answered, decisionLine, type Answers } from "./answers";
 
 export type Mark = "ok" | "flag";
 export type Review = Record<string, { s: Mark; note: string }>;
@@ -37,33 +37,27 @@ const ARROWS = new Map<string, KeyAction>([["ArrowDown", "next"], ["ArrowUp", "p
 /** What a key does. Arrows only move between checks when nothing else has focus, so they still scroll a focused list. */
 export const keyAction = (key: string, onBody: boolean): KeyAction | null => KEYS.get(key) ?? (onBody ? ARROWS.get(key) : undefined) ?? null;
 
-/** Decisions whose choice differs from the one the run used. */
-export const changedDecisions = (decs: DecisionItem[], choices: Record<string, string>) =>
-  decs.filter((x) => choices[x.d.batch] && choices[x.d.batch] !== x.d.resolution);
-
-/** Counts for the rail: checks left, edits checked, flags, and changed decisions. */
-export function tally(m: { groups: Group[]; decs: DecisionItem[] }, r: Review, choices: Record<string, string>) {
+/** Counts for the rail: checks left, edits checked, flags, and open passages answered here. */
+export function tally(m: { groups: Group[]; decs: DecisionItem[] }, r: Review, answers: Answers) {
   const checked = m.groups.filter((g) => statusIn(r, g.key));
   return {
     left: m.groups.length - checked.length,
     doneEdits: checked.reduce((n, g) => n + g.items.length, 0),
     flagged: m.groups.filter((g) => statusIn(r, g.key) === "flag"),
-    changed: changedDecisions(m.decs, choices),
+    changed: answered(m.decs, answers),
   };
 }
 
 const places = (g: Group, book: string) => g.items.map((x) => x.v.ref.replace(book + " ", "")).join(", ");
 const flagLine = (g: Group, book: string, note: string | undefined) =>
   `- ${g.key === "routine" ? "Routine forms" : `${g.c.kjv} → ${g.c.update}`} (${places(g, book)})${note ? `: ${note}` : ""}`;
-const decisionLine = (d: PassageDecision, choice: string) =>
-  `- ${d.passage}: option ${letter(d.options.findIndex((o) => o.choose === choice))} (${choice}), was ${d.resolution}`;
 const section = (title: string, lines: string[]) => (lines.length ? `${title}:\n${lines.join("\n")}` : "");
 
-/** The message Copy puts on the clipboard: flagged edits with their notes, and changed decisions. */
-export function messageText(o: { runId: string; book: string; review: Review; flagged: Group[]; changed: DecisionItem[]; choices: Record<string, string> }): string {
+/** The message Copy puts on the clipboard: flagged edits with their notes, and answers to open passages. */
+export function messageText(o: { runId: string; book: string; review: Review; flagged: Group[]; changed: DecisionItem[]; answers: Answers }): string {
   return [
     `KJME review of run ${o.runId}`,
     section("Flagged edits", o.flagged.map((g) => flagLine(g, o.book, o.review[g.key]?.note))),
-    section("Decision changes", o.changed.map((x) => decisionLine(x.d, o.choices[x.d.batch]!))),
+    section("Decisions", o.changed.map((x) => decisionLine(x.d, o.answers))),
   ].filter(Boolean).join("\n\n");
 }

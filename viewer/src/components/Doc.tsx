@@ -22,37 +22,40 @@ export const verseDomId = (vid: string) => "v-" + vid.replace(/\./g, "-");
 interface Ctx { model: Model; mech: boolean; active: string | null; status: (key: string) => Status; onPick: Props["onPick"] }
 type Drawn = { nodes: ReactNode[]; hit: boolean };
 
-const DEL = /\bdel\b/;
+const DEL = /\bdel\b/, IT = /\bit\b/;
 const stateCls = (st: Status) => (st === "ok" ? " done" : st === "flag" ? " flagged" : "");
 const waitCls = (v: Verse) => (v.status !== "accepted" ? " wait" : "");
 
 /** A routine (mechanical) update: shown only when "show routine updates" is on. */
-function mechRun(r: Run, i: number, as: View, mech: boolean): ReactNode {
+function mechRun(r: Run, t: ReactNode, i: number, as: View, mech: boolean): ReactNode {
   const del = DEL.test(r.c ?? "");
-  if (!mech) return as === "track" && del ? null : r.t;
-  if (as !== "track") return <span key={i} className="m">{r.t}</span>;
-  return del ? <del key={i} className="m">{r.t}</del> : <ins key={i} className="m">{r.t}</ins>;
+  if (!mech) return as === "track" && del ? null : <Fragment key={i}>{t}</Fragment>;
+  if (as !== "track") return <span key={i} className="m">{t}</span>;
+  return del ? <del key={i} className="m">{t}</del> : <ins key={i} className="m">{t}</ins>;
 }
 
 /** A reviewable change: an underline that opens its check. */
-function changeRun(x: Ctx, v: Verse, r: Run, i: number, as: View): { node: ReactNode; on: boolean } {
-  const it = x.model.itemBy.get(v.id + "|" + String(r.k ?? "").split(",").find(Boolean));
-  if (!it) return { node: r.t, on: false };
+function changeRun(x: Ctx, v: Verse, r: Run, t: ReactNode, i: number, as: View): { node: ReactNode; on: boolean } {
+  // A run can hold several changes; the first may be mechanical and have no card, so take the first that does.
+  const it = String(r.k ?? "").split(",").map((k) => x.model.itemBy.get(v.id + "|" + k)).find(Boolean);
+  const Tag = as !== "track" ? "span" : DEL.test(r.c ?? "") ? "del" : "ins";
+  if (!it) return { node: as === "track" ? <Tag key={i}>{t}</Tag> : <Fragment key={i}>{t}</Fragment>, on: false };
   const gr = x.model.groupBy.get(it.group)!, on = x.active === gr.key;
   const a = {
     className: `u u-${gr.color}${stateCls(x.status(gr.key))}${as === "kjv" ? " k" : ""}${on ? " on" : ""}`,
     "data-g": gr.key, "data-key": it.key, onClick: () => x.onPick(gr.key, "doc"),
   };
-  const Tag = as !== "track" ? "span" : DEL.test(r.c ?? "") ? "del" : "ins";
-  return { node: <Tag key={i} {...a}>{r.t}</Tag>, on };
+  return { node: <Tag key={i} {...a}>{t}</Tag>, on };
 }
 
 function runNode(x: Ctx, v: Verse, r: Run, i: number, as: View): { node: ReactNode; on: boolean } {
   if (r.m) return { node: x.mech && r.m === "pl" ? <sup key={i} className="pl">pl</sup> : null, on: false };
   if (!r.c) return { node: r.t, on: false };
+  // Italics (words the KJV supplied) can sit inside a change; keep them there too (A1-16e).
+  const t: ReactNode = IT.test(r.c) ? <i>{r.t}</i> : r.t;
   if (r.c === "it") return { node: <i key={i}>{r.t}</i>, on: false };
-  if (r.c.includes("mech")) return { node: mechRun(r, i, as, x.mech), on: false };
-  return changeRun(x, v, r, i, as);
+  if (r.c.includes("mech")) return { node: mechRun(r, t, i, as, x.mech), on: false };
+  return changeRun(x, v, r, t, i, as);
 }
 
 /** One verse's runs; reports whether the open check appears in them. */

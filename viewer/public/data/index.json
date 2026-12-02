@@ -7,7 +7,34 @@
       "file": "PHP.json",
       "verses": 104,
       "edits": 59,
-      "generated": "2026-11-09T04:47:40.001Z"
+      "generated": "2026-11-10T16:50:36.149Z"
+    },
+    {
+      "code": "PSA",
+      "book": "Psalms",
+      "run": "main-psa-1",
+      "file": "PSA.json",
+      "verses": 6,
+      "edits": 4,
+      "generated": "2026-11-10T18:06:24.162Z"
+    },
+    {
+      "code": "JUD",
+      "book": "Jude",
+      "run": "main-jud-b",
+      "file": "JUD.json",
+      "verses": 25,
+      "edits": 26,
+      "generated": "2026-11-10T19:23:22.830Z"
+    },
+    {
+      "code": "RUT",
+      "book": "Ruth",
+      "run": "main-rut-1c",
+      "file": "RUT.json",
+      "verses": 22,
+      "edits": 28,
+      "generated": "2026-11-10T19:52:55.019Z"
     }
   ]
 }

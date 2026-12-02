@@ -23,7 +23,8 @@ export interface CallResult {
   usage: { input: number; output: number; cache_read: number; cache_write: number };
   cost_usd: number; tool_calls: number; turns: number;
 }
-export interface Gateway { name: string; call(req: CallRequest): Promise<CallResult> }
+/** `subscription`: the reported cost is an estimate on a flat plan, kept apart from the API budget. */
+export interface Gateway { name: string; subscription?: boolean; call(req: CallRequest): Promise<CallResult> }
 
 // USD per million tokens (Anthropic pricing page, checked 2026-11-08). Keep in sync with tools/preflight.py.
 const ANTHROPIC_PRICES: Record<string, { in: number; cw: number; cr: number; out: number }> = {
@@ -41,6 +42,13 @@ export function isUsageLimit(r: { api_error_status?: number | null; result?: unk
 }
 /** A provider will not serve more calls for now: a subscription usage limit, a rate limit that outlasted the retries, or no credit. */
 export class UsageLimit extends StopRun {}
+/** A model with no price would count as $0 and the budget cap could never trip (A1-12): stop before the call. */
+export class Unpriced extends StopRun {}
+
+/** At the lookup limit the tools stay defined (earlier turns hold tool blocks the API checks against them), calls are
+ * switched off, and any call the model still makes gets this answer instead of a lookup. */
+const LIMIT_REACHED = { error: "lookup limit reached for this batch; answer from what you have" };
+const atLimit = (req: CallRequest, used: number) => used >= (req.maxToolCalls ?? 8);
 
 const NO_CREDIT = /credit balance|billing|quota|insufficient[_ ]funds/i;
 /** Seconds to wait before retrying, from a retry-after header, capped so one call cannot stall a run for long. */
@@ -50,25 +58,48 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type Attempt = { ok: true; json: any } | { ok: false; err: any; retryAfterMs: number };
 
-/** One POST. Throws what must not be retried; returns a retryable failure (rate limit, server or network error). */
-async function attemptPost(url: string, headers: Record<string, string>, body: unknown): Promise<Attempt> {
-  let res: Response, text: string;
+/**
+ * How long one call may take before it is given up and retried (A1-S3). A hung connection would otherwise stall the
+ * run for good. Ten minutes covers the longest auditor calls on record with room to spare.
+ */
+const CALL_TIMEOUT_MS = 10 * 60_000;
+
+/** The POST and its body text, or the network error (a timeout named as one). */
+async function send(url: string, headers: Record<string, string>, body: unknown, timeoutMs: number): Promise<{ res: Response; text: string } | { err: any }> {
   try {
-    res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
-    text = await res.text();
-  } catch (err) { return { ok: false, err, retryAfterMs: 0 }; }
+    const signal = AbortSignal.timeout(timeoutMs);
+    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body), signal });
+    return { res, text: await res.text() };
+  } catch (err: any) {
+    const timedOut = err?.name === "TimeoutError" || err?.name === "AbortError";
+    return { err: timedOut ? new Error(`no reply within ${Math.round(timeoutMs / 1000)}s from ${url}`) : err };
+  }
+}
+
+/** One POST. Throws what must not be retried; returns a retryable failure (rate limit, server or network error, timeout). */
+async function attemptPost(url: string, headers: Record<string, string>, body: unknown, timeoutMs: number): Promise<Attempt> {
+  const sent = await send(url, headers, body, timeoutMs);
+  if ("err" in sent) return { ok: false, err: sent.err, retryAfterMs: 0 };
+  const { res, text } = sent;
   if (res.ok) return { ok: true, json: JSON.parse(text) };
+  return httpFailure(res, text);
+}
+
+/** A non-OK reply: thrown when retrying cannot help, else a retryable failure. */
+function httpFailure(res: Response, text: string): Attempt {
   const err: any = Object.assign(new Error(`HTTP ${res.status}: ${text.slice(0, 500)}`), { status: res.status });
   if (NO_CREDIT.test(text) && [400, 402, 403, 429].includes(res.status)) throw new UsageLimit(err.message);
+  // A rejected key fails every call the same way: stop the run at once rather than failing batch after batch.
+  if (res.status === 401) throw new StopRun(`${err.message}. Check the API key in harness/.env`);
   if (res.status !== 429 && res.status < 500) throw err;
   return { ok: false, err, retryAfterMs: retryAfter(res.headers.get("retry-after")) * 1000 };
 }
 
 /** POST JSON, retrying rate limits and server errors. Throws UsageLimit when the provider stops serving calls. */
-export async function postJson(url: string, headers: Record<string, string>, body: unknown, tries = 6, wait = sleep): Promise<any> {
+export async function postJson(url: string, headers: Record<string, string>, body: unknown, tries = 6, wait = sleep, timeoutMs = CALL_TIMEOUT_MS): Promise<any> {
   let last: any;
   for (let attempt = 0; attempt < tries; attempt++) {
-    const r = await attemptPost(url, headers, body);
+    const r = await attemptPost(url, headers, body, timeoutMs);
     if (r.ok) return r.json;
     last = r.err;
     await wait(Math.max(2000 * 2 ** Math.min(attempt, 4) + Math.random() * 1000, r.retryAfterMs));
@@ -86,6 +117,8 @@ export class OpenRouterGateway implements Gateway {
     const key = process.env[keyEnv];
     if (!key) throw new Error(`${keyEnv} is not set`);
     const orExtras = this.cfg.openrouter_extras !== false;
+    // OpenRouter reports each call's cost; other OpenAI-style endpoints need a configured price or `subscription`.
+    if (!orExtras && !this.cfg.prices?.[req.model] && !this.cfg.subscription) throw new Unpriced(`no price for ${req.model} on ${this.name}: add inference prices for it, or mark the gateway subscription`);
     const messages: any[] = [{ role: "system", content: req.system }, { role: "user", content: req.user }];
     const tools = req.tools?.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
     const out: CallResult = { text: "", model: req.model, provider: "", usage: { input: 0, output: 0, cache_read: 0, cache_write: 0 }, cost_usd: 0, tool_calls: 0, turns: 0 };
@@ -94,8 +127,7 @@ export class OpenRouterGateway implements Gateway {
       if (orExtras) { body.usage = { include: true }; body.provider = this.cfg.routing ?? { allow_fallbacks: false, data_collection: "deny", require_parameters: true }; }
       if (req.temperature != null) body.temperature = req.temperature;
       if (req.reasoning && orExtras) body.reasoning = req.reasoning;
-      const withTools = !!tools?.length && out.tool_calls < (req.maxToolCalls ?? 8);
-      if (withTools) body.tools = tools;
+      if (tools?.length) { body.tools = tools; if (atLimit(req, out.tool_calls)) body.tool_choice = "none"; }
       else if (req.jsonMode) body.response_format = { type: "json_object" };
       const r = await postJson(`${this.cfg.base_url ?? "https://openrouter.ai/api/v1"}/chat/completions`,
         { authorization: `Bearer ${key}`, ...(orExtras ? { "x-title": "KJME pilot" } : {}), ...(this.cfg.headers ?? {}), ...(req.session && this.cfg.session_header ? { [this.cfg.session_header]: req.session } : {}) }, body);
@@ -113,10 +145,10 @@ export class OpenRouterGateway implements Gateway {
       if (calls.length && req.onTool) {
         messages.push({ role: "assistant", content: msg.content ?? "", tool_calls: calls });
         for (const c of calls) {
-          out.tool_calls++;
           let args: any = {};
           try { args = JSON.parse(c.function?.arguments || "{}"); } catch { /* keep empty */ }
-          const result = await req.onTool(c.function?.name, args);
+          const result = atLimit(req, out.tool_calls) ? LIMIT_REACHED : await req.onTool(c.function?.name, args);
+          out.tool_calls++;
           messages.push({ role: "tool", tool_call_id: c.id, content: JSON.stringify(result) });
         }
         continue;
@@ -133,26 +165,37 @@ export class OpenRouterGateway implements Gateway {
   }
 }
 
+/** The optional field a 400 refuses, when this request sent it. */
+function refusedField(e: any, body: any): "temperature" | "output_config" | null {
+  if (e?.status !== 400) return null;
+  const m = String(e.message);
+  if (/temperature/i.test(m) && "temperature" in body) return "temperature";
+  return /effort|output_config/i.test(m) && "output_config" in body ? "output_config" : null;
+}
+
 export class AnthropicGateway implements Gateway {
   name = "anthropic";
-  private dropTemperature = false;
-  private dropEffort = false;
-  constructor(private cfg: any, name?: string) { if (name) this.name = name; }
-  /** Optional request fields, less any the API has refused once in this run. */
+  /** Optional fields each model has refused in this run (A1-5): one model's refusal does not silence another's settings. */
+  private dropped = new Map<string, Set<string>>();
+  constructor(private cfg: any, name?: string, private warn: (m: string) => void = (m) => console.warn(m)) { if (name) this.name = name; }
+  /** Optional request fields, less any the API has refused for this model in this run. */
   private extras(req: CallRequest): Record<string, unknown> {
-    const effort = (req.reasoning as any)?.effort;
+    const effort = (req.reasoning as any)?.effort, gone = this.dropped.get(req.model);
     return {
-      ...(req.temperature != null && !this.dropTemperature ? { temperature: req.temperature } : {}),
-      ...(effort && !this.dropEffort ? { output_config: { effort: String(effort) } } : {}),
+      ...(req.temperature != null && !gone?.has("temperature") ? { temperature: req.temperature } : {}),
+      ...(effort && !gone?.has("output_config") ? { output_config: { effort: String(effort) } } : {}),
     };
   }
-  /** On a 400 naming an optional field, stop sending it. True when the call should be retried without it. */
-  private refused(e: any): boolean {
-    if (e?.status !== 400) return false;
-    const m = String(e.message);
-    if (/temperature/i.test(m) && !this.dropTemperature) return (this.dropTemperature = true);
-    if (/effort|output_config/i.test(m) && !this.dropEffort) return (this.dropEffort = true);
-    return false;
+  /** On a 400 naming an optional field this request sent, stop sending it for this model, and say so once. True when
+   * the call should be retried without it. Judged by the request: parallel calls all send the field before the first
+   * refusal lands. */
+  private refused(e: any, body: any): boolean {
+    const field = refusedField(e, body);
+    if (!field) return false;
+    const gone = this.dropped.get(body.model) ?? new Set<string>();
+    if (!gone.has(field)) this.warn(`${body.model} refused ${field}; its configured value has no effect in this run. Remove it from the config.`);
+    this.dropped.set(body.model, gone.add(field));
+    return true;
   }
   async call(req: CallRequest): Promise<CallResult> {
     const keyEnv = this.cfg.api_key_env ?? "ANTHROPIC_API_KEY";
@@ -161,18 +204,20 @@ export class AnthropicGateway implements Gateway {
     const caching = this.cfg.prompt_caching?.enabled !== false;
     const system = [{ type: "text", text: req.system, ...(caching ? { cache_control: { type: "ephemeral" } } : {}) }];
     const tools = req.tools?.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters }));
-    const messages: any[] = [{ role: "user", content: req.user }];
+    // The user message is resent on every tool turn; a second breakpoint caches it with the system prompt (A2-W9).
+    const messages: any[] = [{ role: "user", content: caching ? [{ type: "text", text: req.user, cache_control: { type: "ephemeral" } }] : req.user }];
     const out: CallResult = { text: "", model: req.model, provider: this.name, usage: { input: 0, output: 0, cache_read: 0, cache_write: 0 }, cost_usd: 0, tool_calls: 0, turns: 0 };
-    const price = ANTHROPIC_PRICES[req.model];
+    const price = this.cfg.prices?.[req.model] ?? ANTHROPIC_PRICES[req.model];
+    if (!price && !this.cfg.subscription) throw new Unpriced(`no price for ${req.model} on ${this.name}: add it to the price table or the gateway's prices, or mark the gateway subscription`);
     for (let turn = 0; turn < 12; turn++) {
       const body: any = { model: req.model, max_tokens: req.maxTokens, system, messages, ...this.extras(req) };
-      if (tools?.length && out.tool_calls < (req.maxToolCalls ?? 8)) body.tools = tools;
+      if (tools?.length) { body.tools = tools; if (atLimit(req, out.tool_calls)) body.tool_choice = { type: "none" }; }
       let r: any;
       try {
         r = await postJson(`${this.cfg.base_url ?? "https://api.anthropic.com/v1"}/messages`,
           { "x-api-key": key, "anthropic-version": "2023-06-01", ...(this.cfg.bearer ? { authorization: `Bearer ${key}` } : {}), ...(this.cfg.headers ?? {}), ...(req.session && this.cfg.session_header ? { [this.cfg.session_header]: req.session } : {}) }, body);
       } catch (e: any) {
-        if (this.refused(e)) { turn--; continue; }
+        if (this.refused(e, body)) { turn--; continue; }
         throw e;
       }
       out.turns++;
@@ -190,8 +235,8 @@ export class AnthropicGateway implements Gateway {
         messages.push({ role: "assistant", content });
         const results = [];
         for (const b of uses) {
+          const result = atLimit(req, out.tool_calls) ? LIMIT_REACHED : await req.onTool(b.name, b.input ?? {});
           out.tool_calls++;
-          const result = await req.onTool(b.name, b.input ?? {});
           results.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(result) });
         }
         messages.push({ role: "user", content: results });
@@ -229,6 +274,8 @@ export class MockGateway implements Gateway {
  */
 export class ClaudeCodeGateway implements Gateway {
   name = "claude-code";
+  // fallow-ignore-next-line unused-class-member
+  subscription = true;
   private bridge: { url: string; handlers: Map<string, { onTool: ToolHandler; left: number; used: number }> } | null = null;
   private workdir: string | null = null;
   constructor(private cfg: any) {}

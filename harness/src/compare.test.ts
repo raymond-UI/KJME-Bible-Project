@@ -79,3 +79,13 @@ describe("unblind and tally", () => {
     expect(split.verdicts.split).toBe(1);
   });
 });
+
+test("the single-run judge: prompt by reference, findings kept when well formed, tallied by severity", async () => {
+  const { singlePrompt, findingsOf, judgeTally } = await import("./judge.js");
+  const v = { id: "JUD.1.22", ref: "Jude 1:22", batch: "b", status: "accepted", kjv: "making a difference" };
+  expect(singlePrompt([v], () => "making a distinction")).toBe("<kjv>\n1:22 making a difference\n</kjv>\n\n<update>\n1:22 making a distinction\n</update>");
+  const f = findingsOf({ findings: [{ verse: "1:22", why: "w", severity: "error" }, { verse: "1:23", why: "x", severity: "odd", fix: "y" }, { why: "no verse" }] });
+  expect(f.map((x) => [x.verse, x.severity, x.fix])).toEqual([["1:22", "error", null], ["1:23", "concern", "y"]]);
+  const t = judgeTally([{ batch: "b", scores: { fidelity: 4, clarity: 5 }, findings: f }, { batch: "c", findings: [] }]);
+  expect(t).toEqual({ count: { error: 1, concern: 1, suggestion: 0 }, scores: { fidelity: 4, clarity: 5, restraint: null } });
+});

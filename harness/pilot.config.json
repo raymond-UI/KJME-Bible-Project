@@ -36,7 +36,7 @@
       },
       "batch_api": {
         "enabled": false,
-        "note": "true halves cost; switches review and coordination to wave mode (PIPELINE.md, Waves)"
+        "note": "Not built: no code reads this yet. Once built, true would halve cost by running review and coordination in waves (PIPELINE.md, Waves)."
       }
     }
   },

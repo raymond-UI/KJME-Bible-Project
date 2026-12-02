@@ -3,10 +3,16 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { align, hunks, tokenize } from "./text.js";
-import { readJson } from "./util.js";
+import { readJson, readJsonl } from "./util.js";
 import { reference as ref, USFM_NAME } from "./books.js";
 import type { Store } from "./store.js";
 import type { SourceVerse } from "./source.js";
+import { choicesFor, chosenIndex, split, type Comment, type Drafted } from "./answer.js";
+import { touches, type Disputed } from "./hold.js";
+import { ruleBook } from "./rules.js";
+import { driftItem, glossaryItems, glossaryJudgePath, pileOf, withGlossaryAnswers, type PreAnswer } from "./answering.js";
+import { placeIn } from "./drift.js";
+import { bookOfRun, manifestClash } from "./runscope.js";
 
 interface Layer { start: number; end: number; cls: string; ch?: string }
 interface Marker { at: number; m: "pl" | "sg"; before?: string; cls?: string; k?: string }
@@ -41,6 +47,10 @@ function buildRuns(text: string, layers: Layer[], markers: Marker[] = []): Run[]
 
 const plain = (runs: Run[], keepDel = false) => runs.filter((r) => !r.m && (keepDel || !r.c?.includes("del"))).map((r) => r.t).join("");
 
+/** A mark on a verb is right when the change covering it dropped the verb's own subject ("remember ye" -> "remember"). */
+export const droppedSubject = (changes: { kjv: { text: string }; update: { start: number; end: number } }[], m: { start: number; end: number }) =>
+  changes.some((c) => c.update.start <= m.start && m.end <= c.update.end && /\b(ye|thou)\b/i.test(c.kjv.text));
+
 function overlap(a: [number, number], b: [number, number]): boolean {
   return a[0] < b[1] && b[0] < a[1] || (a[0] === a[1] && b[0] <= a[0] && a[0] <= b[1]);
 }
@@ -60,10 +70,10 @@ function buildVerse(kjvText: string, kjvItalics: { start: number; end: number }[
     if (kjvText.slice(c.kjv.start, c.kjv.end) !== c.kjv.text) issues.push(`change ${c.id}: KJV span does not match "${c.kjv.text}"`);
     if (text.slice(c.update.start, c.update.end) !== c.update.text) issues.push(`change ${c.id}: update span does not match "${c.update.text}"`);
   }
-  // Pronoun marks must sit on you/your/yours.
+  // Pronoun marks must sit on you/your/yours, or on a command's verb whose "ye" or "thou" a change dropped (R1, R5).
   for (const m of v.pronoun_marks ?? []) {
     const w = text.slice(m.start, m.end).toLowerCase();
-    if (!["you", "your", "yours"].includes(w)) issues.push(`pronoun mark on "${w}" at ${m.start}`);
+    if (!["you", "your", "yours"].includes(w) && !droppedSubject(changes, m)) issues.push(`pronoun mark on "${w}" at ${m.start}`);
   }
   // Every textual difference must be covered by a logged change (mechanical or committee).
   const hunkInfo = hs.map((h) => {
@@ -139,6 +149,154 @@ function mergeClose(hs: { a: [number, number]; b: [number, number] }[], A?: { no
 
 const latestBy = <T>(xs: T[], key: (x: T) => string) => [...new Map(xs.map((x) => [key(x), x])).values()];
 
+const verseOf = (c: any, vid: string) => c?.verses.find((v: any) => v.id === vid);
+const shortRef = (vid: string) => vid.split(".").slice(1).join(":");
+
+/** Each reviewer's comments on each candidate's changes, from the batch's final reviews. */
+const commentsOf = (b: any): Comment[] => b.reviews.flatMap((r: any) => Object.entries(r.candidates).flatMap(([candidate, x]: [string, any]) =>
+  (x.comments ?? []).map((cc: any) => ({ reviewer: r.reviewer, candidate, ...cc }))));
+
+/** One question per disputed span: its verse, and every distinct answer, with the one a decided passage took. */
+function questionsFor(disputed: Disputed[], raw: any[], b: any, recommended: string | null, source: Map<string, SourceVerse>) {
+  const prov = raw.find((c) => c.author === "provisional");
+  const drafts = raw.filter((c) => c.author === "mechanical" || c.author.startsWith("translator-"));
+  const rec = drafts.find((c) => recommended?.includes(c.id))?.id ?? null;
+  const winner = b.escalation.status === "resolved" ? raw.find((c) => c.id === b.decision?.winner) : undefined;
+  const comments = commentsOf(b);
+  return disputed.map((d) => {
+    const kjv = source.get(d.verse_id)?.text ?? "";
+    const ds: Drafted[] = drafts.map((c) => ({ id: c.id, author: c.author, verse: verseOf(c, d.verse_id) }));
+    const choices = choicesFor(d, kjv, verseOf(prov, d.verse_id), ds, comments, rec);
+    return { verse: d.verse_id, ref: shortRef(d.verse_id), kjv: d.kjv, choices, chosen: chosenIndex(choices, verseOf(winner, d.verse_id), d) };
+  });
+}
+
+/** Edits in the provisional text that no question is about: they stand whatever the answer. */
+function settledOf(raw: any[], disputed: Disputed[]) {
+  const prov = raw.find((c) => c.author === "provisional");
+  return (prov?.verses ?? []).flatMap((v: any) => v.changes
+    .filter((c: any) => !c.auto && !disputed.some((d) => d.verse_id === v.id && touches(c, d.kjv)))
+    .map((c: any) => ({ from: c.kjv.text, to: c.update.text, verse: v.id })));
+}
+
+/** A passage that needed a human: the question in plain words, its disputed spans as questions, and what is settled. */
+/** "1:3–7", or "1:6" for one verse. */
+const span = (ids: string[]) => {
+  const [, c, a] = ids[0]!.split("."), b = ids[ids.length - 1]!.split(".")[2];
+  return `${c}:${a}${b !== a ? "–" + b : ""}`;
+};
+
+/** The first value each source gives for each field: notes written for the human, then the escalation's own. */
+const firstOf = (keys: string[], ...sources: any[]) =>
+  Object.fromEntries(keys.map((k) => [k, sources.map((s) => s[k]).find((v) => v !== undefined) ?? ""]));
+
+function decisionFor(b: any, raw: any[], rawEsc: any, n: any, source: Map<string, SourceVerse>) {
+  const e = b.escalation, disputed: Disputed[] = rawEsc.disputed ?? [];
+  const words = firstOf(["question", "context", "why", "rerun", "focus"], n,
+    { question: rawEsc.plain_question, context: rawEsc.context, focus: rawEsc.focus_verses },
+    { question: e.question, focus: [...new Set(disputed.map((d) => d.verse_id))] });
+  const focus: string[] = words.focus.length ? words.focus : [b.verses[0]];
+  return {
+    batch: b.id, status: e.status, resolved_by: e.resolved_by, resolution: e.resolution,
+    verses: b.verses, ...words, passage: `${USFM_NAME.get(b.verses[0].split(".")[0])} ${span(b.verses)}`,
+    focus: span(focus), focus_verses: focus, technical: e.question, trigger: e.trigger,
+    questions: questionsFor(disputed, raw, b, e.recommended, source), settled: settledOf(raw, disputed),
+  };
+}
+
+const SOURCE_NAMES: Record<string, string> = { "bible-word-book.json": "Bible Word-Book", "webster-1828.json": "Webster 1828" };
+const clipWords = (s: string, n: number) => (s.length > n ? s.slice(0, s.lastIndexOf(" ", n)) + "…" : s);
+/** One search hit: a verse with its KJV text, or a dictionary source with its entries. */
+const hitLine = (x: any): string => x.entries
+  ? `${SOURCE_NAMES[x.source] ?? x.source}: ${clipWords(x.entries.map((e: any) => e.text).join(" "), 300)}`
+  : `${x.verse_id}: ${x.kjv}`;
+const hitsSummary = (r: any): string => r.results.length ? r.results.map(hitLine).slice(0, 4).join("\n\n") : "Nothing found.";
+
+/** A lookup's result in a few lines for the reader. */
+export function lookupSummary(r: any): string {
+  if (r?.omitted) return String(r.omitted);
+  if (r?.words) return r.words.map((w: any) => `${w.surface} ${w.strongs} "${w.lemma_gloss}"`).join(" · ");
+  if (r?.results) return hitsSummary(r);
+  if (r?.definition) return `${r.lemma} (${r.strongs}): ${r.definition}`;
+  return JSON.stringify(r).slice(0, 400);
+}
+
+/** A batch's own escalation: not a glossary conflict, and not a doubted word, which is asked once per word. */
+const onBatch = (e: any) => e.trigger !== "glossary_conflict" && e.trigger !== "doubt_question";
+
+/**
+ * Doubted words, one card per question: every verse the run has it in, as the accepted text reads, split around
+ * the word. Answered from the card, once, for every verse; a resolved card carries the answer it got.
+ */
+export function wordsFor(escById: any[], accepted: Record<string, any>, source: Map<string, SourceVerse>) {
+  const byQ = new Map<string, any[]>();
+  for (const e of escById.filter((x: any) => x.trigger === "doubt_question" && x.question_id)) byQ.set(e.question_id, [...(byQ.get(e.question_id) ?? []), e]);
+  return [...byQ].map(([id, es]) => {
+    const verses = es.flatMap((e) => (e.disputed ?? []).map((d: Disputed) => wordVerse(e, d, accepted, source)));
+    verses.sort((a, b) => a.verse.localeCompare(b.verse, undefined, { numeric: true }));
+    const answers = es.flatMap((e) => e.answers ?? []);
+    return {
+      id, key: id.replace(/^Q-/, "").replace(/-/g, " "), status: es.some((e) => e.status === "open") ? "open" : "resolved",
+      forms: [...new Set(verses.map((v) => v.kjv.toLowerCase()))],
+      escalations: es.map((e) => e.id), verses,
+      answer: answers.length ? [...new Map(answers.map((a: any) => [a.kjv.toLowerCase(), { kjv: a.kjv.toLowerCase(), wording: a.wording }])).values()] : null,
+    };
+  });
+}
+
+/** One verse of a doubted word: the accepted text split around it, and what the translator asked. */
+function wordVerse(e: any, d: Disputed, accepted: Record<string, any>, source: Map<string, SourceVerse>) {
+  const text = accepted[d.verse_id]?.text ?? "";
+  const kjv = source.get(d.verse_id)?.text ?? "";
+  const question = String(e.question ?? "").replace(/^.*?a translator doubted it: /, "");
+  return { verse: d.verse_id, ref: ref(d.verse_id), batch: e.batch_id, kjv: d.kjv, question, status: e.status, parts: split(kjv, text, d.kjv) ?? around(text, answered(e, d)) };
+}
+
+/** The wording a person gave this verse, once the accepted text has it in place of the word. */
+const answered = (e: any, d: Disputed): string | null => (e.answers ?? []).find((a: any) => a.verse_id === d.verse_id && a.kjv === d.kjv)?.wording ?? null;
+
+/** The text split around a wording it has, or whole when it has none. */
+function around(text: string, wording: string | null): [string, string, string] {
+  const i = wording ? text.toLowerCase().indexOf(wording.toLowerCase()) : -1;
+  return i < 0 ? [text, "", ""] : [text.slice(0, i), text.slice(i, i + wording!.length), text.slice(i + wording!.length)];
+}
+
+/** The judge's pre-answers by kind and item: what a card offers the person, never what it saves. */
+function judgedOf(answers: PreAnswer[]): Map<string, any> {
+  const m = new Map<string, any>();
+  for (const a of answers) m.set(`${a.kind}|${a.item}`, { answer: a.answer, reason: a.reason, rule: a.rule, confidence: a.confidence, pile: pileOf(a) });
+  return m;
+}
+
+/** Proposed glossary entries a person has not ruled on, grouped by form, with the form's other entries beside them. */
+function proposalsFor(entries: any[], source: Map<string, SourceVerse>, judged: Map<string, any>) {
+  return glossaryItems(entries).map((g) => ({
+    id: g.id, kjv_form: g.kjv_form, existing: g.existing, judge: judged.get(`glossary|${g.id}`) ?? null,
+    entries: g.entries.map((e) => ({ ...e, examples: e.examples.map((id) => ({ id, ref: ref(id), kjv: source.get(id)?.text ?? null })) })),
+  }));
+}
+
+/** A verse as it reads now, split around where the form sits: [before, the form's wording now, after]. */
+function driftParts(kjv: string, v: { text: string; changes?: any[] }, form: string): [string, string, string] {
+  const p = placeIn(kjv, v, form), text = v.text;
+  return p ? [text.slice(0, p.start), text.slice(p.start, p.end), text.slice(p.end)] : [text, "", ""];
+}
+
+/** Consistency drift groups, sampled as the judge saw them, each verse as it reads now. */
+function driftsFor(records: any[], accepted: Record<string, any>, source: Map<string, SourceVerse>, judged: Map<string, any>) {
+  return latestBy(records, (r: any) => r.group.id).map((rec: any) => {
+    const it = driftItem(rec), open = rec.status !== "ruled";
+    return {
+      id: it.id, kjv_form: it.kjv_form, total: it.total, status: open ? "open" : "resolved", patched: it.patched,
+      ruling: rec.ruling ?? null, judge: open ? judged.get(`drift|${it.id}`) ?? null : null,
+      verses: it.verses.map((v) => {
+        const kjv = source.get(v.id)?.text ?? v.kjv;
+        return { id: v.id, ref: ref(v.id), kjv, parts: driftParts(kjv, accepted[v.id] ?? { text: v.text ?? "" }, it.kjv_form) };
+      }),
+    };
+  });
+}
+
 export function buildViewerData(store: Store, source: Map<string, SourceVerse>) {
   const accepted: Record<string, any> = existsSync(store.path("accepted.json")) ? readJson(store.path("accepted.json")) : {};
   const decisions = store.all("decisions");
@@ -147,7 +305,8 @@ export function buildViewerData(store: Store, source: Map<string, SourceVerse>) 
   const candidatesAll = store.all("candidates");
   const lookupsAll = store.all("lookups");
   const events = store.all("events").filter((e) => e.type === "agent_call");
-  const glossaryFile = existsSync(store.path("glossary.json")) ? readJson(store.path("glossary.json")) : { entries: [] };
+  const gPath = store.state.glossary ? join(store.dir, store.state.glossary) : store.path("glossary.json");
+  const glossaryFile = existsSync(gPath) ? readJson(gPath) : { entries: [] };
 
   // Latest decision per batch (human resolutions come after the coordinator's).
   const decisionOf = new Map<string, any>();
@@ -206,8 +365,8 @@ export function buildViewerData(store: Store, source: Map<string, SourceVerse>) 
       id: c.id, author: c.author, eligible: d?.eligible?.includes(c.id) ?? null, passed_checks: c.eligible ?? null,
       verses: Object.fromEntries(c.verses.filter((x: any) => verseIds.includes(x.id)).map((x: any) => [x.id, { text: x.text, runs: inlineOnly(source.get(x.id)!.text, x.text) }])),
     }));
-    const esc = openEsc.filter((e: any) => e.batch_id === bid && e.trigger !== "glossary_conflict").pop()
-      ?? escById.filter((e: any) => e.batch_id === bid && e.status === "resolved" && e.trigger !== "glossary_conflict").pop() ?? null;
+    const esc = openEsc.filter((e: any) => e.batch_id === bid && onBatch(e)).pop()
+      ?? escById.filter((e: any) => e.batch_id === bid && e.status === "resolved" && onBatch(e)).pop() ?? null;
     batches[bid] = {
       id: bid, verses: verseIds,
       decision: d ? { id: d.id, outcome: d.outcome, winner: d.winner, winner_author: winnerAuthor, decided_by: d.decided_by, confidence: d.confidence, rationale: d.rationale, debate: d.debate, eligible: d.eligible, supersedes: d.supersedes ?? null, at: d.at } : null,
@@ -218,12 +377,7 @@ export function buildViewerData(store: Store, source: Map<string, SourceVerse>) 
 
   const lookups: Record<string, any> = {};
   for (const l of lookupsAll) if (usedLookups.has(l.lookup_id)) {
-    const r: any = l.result;
-    const summary = r?.omitted ? r.omitted
-      : r?.words ? r.words.map((w: any) => `${w.surface} ${w.strongs} "${w.lemma_gloss}"`).join(" · ")
-      : r?.results ? r.results.map((x: any) => `${x.verse_id}: ${x.kjv}`).slice(0, 4).join("\n")
-      : r?.definition ? `${r.lemma} (${r.strongs}): ${r.definition}` : JSON.stringify(r).slice(0, 400);
-    lookups[l.lookup_id] = { agent: l.agent, query: l.query, summary: String(summary).slice(0, 900) };
+    lookups[l.lookup_id] = { agent: l.agent, query: l.query, summary: lookupSummary(l.result).slice(0, 900) };
   }
 
   const glossary = (glossaryFile.entries ?? []).filter((e: any) => e.status !== "proposed" || (e.uses ?? 0) > 0)
@@ -237,97 +391,41 @@ export function buildViewerData(store: Store, source: Map<string, SourceVerse>) 
     wins[k] = (wins[k] ?? 0) + 1;
   }
   const books = [...new Set(verses.map((v) => v.id.split(".")[0]))];
-  // Decisions: for each escalated passage, the real choices, grouped by the wording they produce.
+  // Decisions: for each escalated passage, one question per disputed span, and each distinct answer to it.
   const notesPath = store.path("escalation-notes.json");
   const notes: Record<string, any> = existsSync(notesPath) ? readJson(notesPath) : {};
   const decisionsOut: any[] = [];
   for (const b of Object.values(batches) as any[]) {
     if (!b.escalation) continue;
-    const e = b.escalation;
-    const rawEsc = escById.find((x: any) => x.id === e.id) ?? {};
-    const cands = b.candidates as any[];
-    const mech = cands.find((c) => c.author === "mechanical");
-    const textOf = (c: any, vid: string) => c.verses[vid]?.text;
-    const affected = b.verses.filter((vid: string) => new Set(cands.map((c) => textOf(c, vid)).filter(Boolean)).size > 1);
-    const shown = affected.length ? affected : b.verses.slice(0, 1);
-    const nPre = notes[b.id] ?? {};
-    const mentioned = b.verses.filter((vid: string) => String(e.question ?? "").includes(vid));
-    const rawPre: any = escById.find((x: any) => x.id === e.id) ?? {};
-    const focus: string[] = (nPre.focus ?? rawPre.focus_verses ?? (mentioned.length ? mentioned : shown)).filter((vid: string) => shown.includes(vid));
-    const groups = new Map<string, any[]>();
-    for (const c of cands) {
-      if (!shown.every((vid: string) => textOf(c, vid))) continue;
-      const key = shown.map((vid: string) => textOf(c, vid)).join("\u0001");
-      groups.set(key, [...(groups.get(key) ?? []), c]);
-    }
-    const reviewVerdict = (ids: string[]) => {
-      const fails: string[] = [];
-      for (const r of b.reviews) for (const id of ids) {
-        const x = r.candidates[id];
-        if (x && (x.gates?.G1 === "fail" || x.gates?.G2 === "fail")) fails.push(r.reviewer === "reviewer-scorer" ? "scorer" : "auditor");
-      }
-      return [...new Set(fails)];
-    };
-    const options = [...groups.values()].map((members) => {
-      const ids = members.map((c) => c.id);
-      const verses: Record<string, any> = {};
-      const pairs: { from: string; to: string; verse: string }[] = [];
-      for (const vid of shown) {
-        const text = textOf(members[0], vid);
-        const base = mech ? textOf(mech, vid) : source.get(vid)!.text;
-        const A = tokenize(base), B = tokenize(text);
-        const hs = mergeClose(hunks(A, B, align(A, B)), A, B);
-        const vp = hs.map((h) => ({
-          from: h.a[0] < h.a[1] ? base.slice(A[h.a[0]].start, A[h.a[1] - 1].end) : "",
-          to: h.b[0] < h.b[1] ? text.slice(B[h.b[0]].start, B[h.b[1] - 1].end) : "",
-        }));
-        pairs.push(...vp.map((x) => ({ ...x, verse: vid })));
-        verses[vid] = { text, runs: inlineOnly(source.get(vid)!.text, text), changes: vp };
-      }
-      const recommended = ids.includes(e.recommended);
-      const eligible = members.some((c) => c.eligible);
-      const choose = recommended ? e.recommended : (members.find((c) => c.eligible) ?? members[0]).id;
-      const failNotes: { reviewer: string; note: string }[] = [];
-      for (const r of b.reviews) for (const id of ids) {
-        const x = r.candidates[id];
-        if (!x || !(x.gates?.G1 === "fail" || x.gates?.G2 === "fail")) continue;
-        for (const note of (x.notes ?? []).filter((t: string) => !/copied from|taken from the check report/i.test(t)).slice(0, 3))
-          failNotes.push({ reviewer: r.reviewer === "reviewer-scorer" ? "scorer" : "auditor", note: note.slice(0, 420) });
-      }
-      return {
-        ids, choose, authors: members.map((c) => c.author), recommended, eligible, failed_checks: members.every((c) => c.passed_checks === false),
-        review_fails: reviewVerdict(ids), fail_notes: failNotes.slice(0, 4),
-        focus_changes: pairs.filter((x) => focus.includes(x.verse)), other_changes: pairs.filter((x) => !focus.includes(x.verse)),
-        keeps_kjv: pairs.filter((x) => focus.includes(x.verse)).length === 0, verses,
-      };
-    }).sort((x, y) => Number(y.recommended) - Number(x.recommended) || Number(y.eligible) - Number(x.eligible) || Number(y.keeps_kjv) - Number(x.keeps_kjv));
-    const n = notes[b.id] ?? {};
-    const first = b.verses[0], last = b.verses[b.verses.length - 1];
-    const [, c1, v1] = first.split("."), [, , v2] = last.split(".");
-    const sv = shown.map((x: string) => x.split(".")[2]);
-    decisionsOut.push({
-      batch: b.id, status: e.status, resolved_by: e.resolved_by, resolution: e.resolution,
-      passage: `${USFM_NAME.get(first.split(".")[0])} ${c1}:${v1}${v2 !== v1 ? "–" + v2 : ""}`,
-      focus: `${c1}:${sv.length > 1 ? sv[0] + "–" + sv[sv.length - 1] : sv[0]}`,
-      verses: shown, focus_verses: focus, question: n.question ?? rawEsc.plain_question ?? e.question, context: n.context ?? rawEsc.context ?? "",
-      why: n.why ?? "", rerun: n.rerun ?? "", technical: e.question, trigger: e.trigger, options,
-    });
+    const raw = latestBy(candidatesAll.filter((c) => c.batch_id === b.id), (c: any) => c.id);
+    const rawEsc = escById.find((x: any) => x.id === b.escalation.id) ?? {};
+    decisionsOut.push(decisionFor(b, raw, rawEsc, notes[b.id] ?? {}, source));
   }
   decisionsOut.sort((a, b) => a.batch.localeCompare(b.batch, undefined, { numeric: true }));
 
+  const shared = store.state.glossary ? readJsonl<PreAnswer>(glossaryJudgePath(gPath)) : [];
+  const judged = judgedOf(withGlossaryAnswers(store.all("judge_answers"), shared));
+  for (const d of decisionsOut) d.judge = d.status === "open" ? judged.get(`held|${d.batch}`) ?? null : null;
+  const words = wordsFor(escById, accepted, source).map((w) => ({ ...w, judge: w.status === "open" ? judged.get(`word|${w.id}`) ?? null : null }));
+  const proposals = proposalsFor(glossaryFile.entries ?? [], source, judged);
+  const drifts = driftsFor(store.all("consistency"), accepted, source, judged);
+
   return {
     decisions: decisionsOut,
+    words,
+    proposals,
+    drifts,
     run: {
       id: store.state.run_id, generated: new Date().toISOString(), spend_usd: +spend.toFixed(3),
       verses: verses.length, accepted: verses.filter((v) => v.status === "accepted").length, pending: verses.filter((v) => v.status !== "accepted").length,
       batches: Object.keys(batches).length, debated: Object.values(batches).filter((b: any) => b.decision?.debate?.ran).length,
-      open_escalations: openEsc.filter((e: any) => e.trigger !== "glossary_conflict").length, glossary_conflicts: openEsc.filter((e: any) => e.trigger === "glossary_conflict").length,
+      open_escalations: openEsc.filter(onBatch).length, open_words: words.filter((w) => w.status === "open").length, glossary_conflicts: openEsc.filter((e: any) => e.trigger === "glossary_conflict").length,
       changes: verses.reduce((s, v) => s + v.changes.filter((c: any) => !c.auto).length, 0), mechanical: verses.reduce((s, v) => s + v.changes.filter((c: any) => c.auto).length, 0),
       wins, verification: { checked: verses.length, issues: issuesAll },
     },
     book: books.map((b) => USFM_NAME.get(b) ?? b).join(", "),
     chapters: [...new Set(verses.map((v) => v.ch))],
-    verses, batches, glossary, lookups,
+    verses, batches, glossary, lookups, rules: ruleBook(join(import.meta.dir, "..", "..")),
   };
 }
 
@@ -340,21 +438,41 @@ export function writeViewer(store: Store, source: Map<string, SourceVerse>): { p
   return { path, issues: data.run.verification.issues.length, data };
 }
 
-interface ManifestBook { code: string; book: string; run: string; file: string; verses: number; edits: number; generated: string }
+/** The glossary proposals every book shares, written once beside the books instead of into each. */
+const GLOSSARY_FILE = "glossary.json";
 
-/** Copy a run's viewer data into the web app's data folder, one file per book, and update its manifest. */
-export function exportViewer(store: Store, source: Map<string, SourceVerse>, outDir: string): { file: string; issues: number } {
-  const { data, issues } = writeViewer(store, source);
-  const code = data.verses[0]?.id.split(".")[0];
+interface ManifestBook { code: string; book: string; run: string; file: string; verses: number; edits: number; open: number; generated: string }
+
+/** Cards a person still has to answer in a book: held passages, doubted words and drift groups. Glossary proposals are shared, so not counted. */
+export const openCards = (d: { decisions: { status: string }[]; words: { status: string }[]; drifts: { status: string }[] }) =>
+  [...d.decisions, ...d.words, ...d.drifts].filter((x) => x.status === "open").length;
+
+/** The book a run covers; a run with no batches has nothing to export. */
+function runCode(store: Store): string {
+  const code = bookOfRun(store.state);
   if (!code) throw new Error("run has no accepted verses to export");
-  mkdirSync(outDir, { recursive: true });
-  const file = `${code}.json`;
-  writeFileSync(join(outDir, file), JSON.stringify(data) + "\n");
+  return code;
+}
+
+/**
+ * Write a run's book into the viewer's data and manifest. A book already there from another run is not replaced
+ * unless `replace` is set (A1-8): a stale page or command would otherwise put an older run over a newer one.
+ */
+export function exportViewer(store: Store, source: Map<string, SourceVerse>, outDir: string, replace = false): { file: string; issues: number } {
   const manifestPath = join(outDir, "index.json");
   const manifest: { books: ManifestBook[] } = existsSync(manifestPath) ? readJson(manifestPath) : { books: [] };
+  const code = runCode(store);
+  const clash = replace ? null : manifestClash(manifest.books, code, store.state.run_id);
+  if (clash) throw new Error(clash);
+  const { data, issues } = writeViewer(store, source);
+  mkdirSync(outDir, { recursive: true });
+  const file = `${code}.json`;
+  const { proposals, ...book } = data;
+  writeFileSync(join(outDir, file), JSON.stringify(book) + "\n");
+  writeFileSync(join(outDir, GLOSSARY_FILE), JSON.stringify({ proposals }) + "\n");
   const entry: ManifestBook = {
     code, book: data.book, run: data.run.id, file, verses: data.verses.length,
-    edits: data.verses.reduce((n: number, v: any) => n + v.changes.filter((c: any) => !c.auto).length, 0), generated: data.run.generated,
+    edits: data.verses.reduce((n: number, v: any) => n + v.changes.filter((c: any) => !c.auto).length, 0), open: openCards(data), generated: data.run.generated,
   };
   manifest.books = [...manifest.books.filter((b) => b.code !== code), entry];
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");

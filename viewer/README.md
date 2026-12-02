@@ -8,8 +8,10 @@ A web app for reviewing a KJME run. On the left is the updated text, where every
 
 ```bash
 bun install
-bun run dev          # http://localhost:3000, with hot reload
+bun run dev          # http://127.0.0.1:3000, with hot reload
 ```
+
+The dev server listens on this machine only, and saves decisions only for pages it served. `KJME_ALLOW_LAN=1 bun run dev` opens it to the local network, saving included.
 
 ## Where the data comes from
 

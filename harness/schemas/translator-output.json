@@ -47,6 +47,14 @@
         }
       }
     },
+    "doubts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["verse_id", "kjv"],
+        "properties": { "verse_id": { "type": "string" }, "kjv": { "type": "string" }, "question": { "type": "string" } }
+      }
+    },
     "notes": { "type": "string" }
   }
 }

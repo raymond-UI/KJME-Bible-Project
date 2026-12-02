@@ -24,15 +24,19 @@
       },
       "batch_api": {
         "enabled": false,
-        "note": "true halves cost; switches review and coordination to wave mode (PIPELINE.md, Waves)"
+        "note": "Not built: no code reads this yet. Once built, true would halve cost by running review and coordination in waves (PIPELINE.md, Waves)."
       }
+    },
+    "claude-code": {
+      "bin": "/Users/dc/.local/bin/claude",
+      "timeout_s": 900,
+      "note": "Headless `claude -p` on the local login (subscription). Used by the meaning auditor; its usage is tallied as sub_usd, apart from the API budget. Temperature cannot be set this way."
     }
   },
   "agents": {
     "translator-minimalist": {
-      "gateway": "anthropic",
+      "gateway": "claude-code",
       "model": "claude-haiku-5-5",
-      "temperature": 0.2,
       "needs_tools": true,
       "max_tokens": 24000,
       "reasoning": {
@@ -40,9 +44,8 @@
       }
     },
     "translator-clarity": {
-      "gateway": "anthropic",
+      "gateway": "claude-code",
       "model": "claude-haiku-5-5",
-      "temperature": 0.4,
       "needs_tools": true,
       "max_tokens": 24000,
       "reasoning": {
@@ -50,9 +53,8 @@
       }
     },
     "translator-cadence": {
-      "gateway": "anthropic",
+      "gateway": "claude-code",
       "model": "claude-haiku-5-5",
-      "temperature": 0.5,
       "needs_tools": true,
       "max_tokens": 24000,
       "reasoning": {
@@ -60,9 +62,9 @@
       }
     },
     "reviewer-scorer": {
-      "gateway": "anthropic",
+      "gateway": "claude-code",
       "model": "claude-haiku-5-5",
-      "temperature": 0.0,
+      "fallback_model": "claude-sonnet-5-5",
       "needs_tools": false,
       "max_tokens": 16000,
       "reasoning": {
@@ -71,23 +73,20 @@
       "json_mode": true
     },
     "reviewer-meaning-auditor": {
-      "gateway": "anthropic",
+      "gateway": "claude-code",
       "model": "claude-opus-5-5",
-      "temperature": 0.0,
       "needs_tools": true,
       "max_tokens": 12000
     },
     "coordinator": {
-      "gateway": "anthropic",
+      "gateway": "claude-code",
       "model": "claude-haiku-5-5",
-      "temperature": 0.0,
       "needs_tools": true,
       "max_tokens": 12000
     },
     "consistency-editor": {
-      "gateway": "anthropic",
+      "gateway": "claude-code",
       "model": "claude-haiku-5-5",
-      "temperature": 0.0,
       "needs_tools": true,
       "max_prompt_tokens": 100000,
       "max_tokens": 6000
@@ -96,7 +95,7 @@
   "model_rules": {
     "translators_distinct_families": false,
     "auditor_family_differs_from_translators": false,
-    "note": "Single Anthropic family by choice: Haiku 5.5 for translators, scorer, coordinator and consistency editor; Opus 5.5 for the meaning auditor. The Haiku team beat the mixed team 7-5 in the blind Philippians comparison."
+    "note": "Single Anthropic family by choice: Haiku 5.5 for translators, scorer, coordinator and consistency editor; Opus 5.5 for the meaning auditor. The Haiku team beat the mixed team 7-5 in the blind Philippians comparison. The meaning auditor runs on the subscription through the claude-code gateway (2026-11-15), so the API pays only for the Haiku agents."
   },
   "reference": {
     "path": "reference/data",
@@ -126,6 +125,10 @@
     "ratify_after_uses": 3,
     "path": "runs/main-glossary.json",
     "note": "Shared by every main run, so rulings carry from one run to the next."
+  },
+  "questions": {
+    "path": "runs/main-questions.json",
+    "note": "Translator doubts on kept words, one question per word, shared by every main run (harness/src/doubts.ts)."
   },
   "skip_agents_when_mechanical_complete": false,
   "budget": {

@@ -9,7 +9,9 @@
 // no tools, settings or session, or `codex exec` in an empty directory with a read-only sandbox and no saved session.
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { loadRun, pairJobs, parseReply, prompt, tally, unblind, type Result, type V } from "../src/compare.js";
+import { loadRun, pairJobs, prompt, tally, unblind, type Result, type V } from "../src/compare.js";
+import { askClaude, judgeJson } from "../src/judge.js";
+import { pool } from "../src/util.js";
 
 const arg = (k: string, d?: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1]! : d; };
 const JUDGE = arg("judge", "claude")!;
@@ -49,22 +51,9 @@ async function askCodex(user: string): Promise<{ text: string; cost: number }> {
   await p.exited;
   return { text: existsSync(last) ? readFileSync(last, "utf8") : err.slice(-400), cost: 0 };
 }
-async function askClaude(user: string): Promise<{ text: string; cost: number }> {
-  const p = Bun.spawn([BIN, "-p", "--model", MODEL, "--effort", EFFORT, "--system-prompt-file", join(OUT, "system.md"), "--output-format", "json",
-    "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"],
-  { stdin: new Blob([user]), stdout: "pipe", stderr: "pipe" });
-  const out = await new Response(p.stdout).text();
-  await p.exited;
-  try { const env = JSON.parse(out); return { text: String(env.result ?? ""), cost: env.total_cost_usd ?? 0 }; } catch { return { text: out, cost: 0 }; }
-}
-const ask = JUDGE === "codex" ? askCodex : askClaude;
+const ask = JUDGE === "codex" ? askCodex : (user: string) => askClaude({ bin: BIN, model: MODEL, effort: EFFORT, systemFile: join(OUT, "system.md") }, user);
 
-async function judge(user: string): Promise<{ json: any; cost: number }> {
-  for (let attempt = 1; ; attempt++) {
-    const r = await ask(user);
-    try { return { json: parseReply(r.text), cost: r.cost }; } catch { if (attempt === 3) throw new Error(`judge failed: ${r.text.slice(0, 400)}`); }
-  }
-}
+const judge = (user: string) => judgeJson(ask, user);
 
 const a = loadRun(resolve(arg("a")!)), b = loadRun(resolve(arg("b")!));
 const { byBatch, jobs, identical } = pairJobs(a, b);
@@ -74,17 +63,15 @@ console.log(`${a.run} vs ${b.run}: ${byBatch.size} passages, ${identical.length}
 
 const textOf = (r: typeof a) => (v: V) => r.text.get(v.id)!.t;
 const results: Result[] = [];
-let next = 0, cost = 0;
-await Promise.all(Array.from({ length: PAR }, async () => {
-  for (let j = jobs[next++]; j; j = jobs[next++]) {
-    const [x, y] = j.order === "AB" ? [textOf(a), textOf(b)] : [textOf(b), textOf(a)];
-    const r = await judge(prompt(j.vs, x, y));
-    cost += r.cost;
-    const u = unblind(j, r.json);
-    results.push(u);
-    console.log(`  ${j.batch} ${j.order}: ${u.preference} (${u.strength})`);
-  }
-}));
+let cost = 0;
+await pool(jobs, PAR, async (j) => {
+  const [x, y] = j.order === "AB" ? [textOf(a), textOf(b)] : [textOf(b), textOf(a)];
+  const r = await judge(prompt(j.vs, x, y));
+  cost += r.cost;
+  const u = unblind(j, r.json);
+  results.push(u);
+  console.log(`  ${j.batch} ${j.order}: ${u.preference} (${u.strength})`);
+});
 
 const pending = (batch: string) => byBatch.get(batch)!.some((x) => a.text.get(x.id)!.pending || b.text.get(x.id)!.pending);
 const t = tally(results, jobs, pending);

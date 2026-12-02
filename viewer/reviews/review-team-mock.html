@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KJME review team: mock</title>
+<style>
+:root {
+  --bg: #ffffff; --rail: #fafbfc; --ink: #1d2027; --muted: #5d6370; --faint: #959ba6; --line: #e7e9ed; --hover: #f3f4f7;
+  --brand: #0d7a6a; --brand-soft: #e3f3f0; --call: #c47a0a; --call-soft: #fbf1e1;
+  --ok: #15803d; --ok-soft: #e7f5ec; --bad: #c8343a; --bad-soft: #fcebec; --new: #127a43; --new-soft: #e3f4e9;
+  --shadow: 0 1px 2px rgba(20,24,33,.06), 0 6px 20px rgba(20,24,33,.08);
+  --serif: "Literata", Georgia, "Times New Roman", serif;
+  --sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box }
+html, body { margin: 0; height: 100% }
+body { font: 14px/1.5 var(--sans); color: var(--ink); background: #eef0f3; display: grid; grid-template-rows: auto 1fr; }
+button, input, textarea { font: inherit; color: inherit }
+button { cursor: pointer; background: none; border: 0; padding: 0 }
+
+/* mock chrome: flow tabs, step list, stage, notes */
+.top { display: flex; align-items: center; gap: 16px; padding: 12px 20px; background: var(--bg); border-bottom: 1px solid var(--line) }
+.top h1 { font: 600 16px/1 var(--sans); margin: 0 }
+.flows { display: inline-flex; background: var(--hover); border-radius: 999px; padding: 3px }
+.flows button { padding: 7px 14px; border-radius: 999px; color: var(--muted); font-weight: 500; font-size: 13px }
+.flows button[aria-pressed="true"] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12) }
+.top .hint { margin-left: auto; color: var(--faint); font-size: 12.5px }
+.main { display: grid; grid-template-columns: 220px minmax(0, 1fr) 300px; min-height: 0 }
+.steps { background: var(--bg); border-right: 1px solid var(--line); padding: 14px 10px; overflow: auto }
+.steps button { display: block; width: 100%; text-align: left; padding: 9px 12px; border-radius: 8px; color: var(--muted); font-size: 13.5px }
+.steps button:hover { background: var(--hover) }
+.steps button[aria-current="true"] { background: var(--brand-soft); color: var(--brand); font-weight: 600 }
+.stage { display: grid; place-items: center; overflow: hidden; padding: 24px; min-height: 0 }
+.notes { background: var(--bg); border-left: 1px solid var(--line); padding: 20px; overflow: auto; font-size: 13.5px }
+.notes h2 { font: 600 15px/1.3 var(--sans); margin: 0 0 10px }
+.notes ul { padding-left: 18px; margin: 0 0 14px } .notes li { margin: 0 0 6px }
+.notes .q { background: var(--call-soft); border-radius: 8px; padding: 10px 12px; margin-top: 14px }
+.notes .q b { display: block; margin-bottom: 4px }
+.nav { display: flex; gap: 8px; margin-top: 16px }
+.nav button { padding: 7px 12px; border-radius: 8px; background: var(--hover); font-weight: 500 }
+
+/* device frames */
+.phone { width: 390px; height: 800px; border-radius: 44px; background: #111; padding: 12px; box-shadow: var(--shadow); flex: none }
+.phone .scr { width: 100%; height: 100%; border-radius: 33px; overflow: hidden; background: var(--bg); position: relative; display: flex; flex-direction: column }
+.phone .status { height: 40px; flex: none; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 26px 6px; font-weight: 600; font-size: 13px }
+.desk { width: 1180px; height: 740px; border-radius: 12px; background: var(--bg); box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column; transform-origin: center; flex: none }
+.desk .url { height: 38px; flex: none; background: #f1f2f4; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; padding: 0 14px }
+.desk .url i { width: 11px; height: 11px; border-radius: 50%; background: #d9dbe0; display: inline-block }
+.desk .url span { margin-left: 14px; background: var(--bg); border-radius: 6px; padding: 4px 12px; color: var(--muted); font-size: 12.5px; flex: 1; max-width: 520px }
+.body { flex: 1; min-height: 0; overflow: auto; position: relative }
+
+/* the app */
+.bar { height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--line); flex: none }
+.mark { width: 28px; height: 28px; border-radius: 50%; background: var(--brand); color: #fff; display: grid; place-items: center; font: 600 11px/1 var(--serif); flex: none }
+.bar b { font-weight: 600 } .grow { flex: 1 }
+.who { color: var(--muted); font-size: 13px }
+.tabs { display: flex; gap: 4px } .tabs a { padding: 7px 12px; border-radius: 8px; color: var(--muted); font-weight: 500; font-size: 13.5px; text-decoration: none }
+.tabs a.on { background: var(--hover); color: var(--ink) }
+.pad { padding: 22px 20px }
+.serif { font-family: var(--serif) }
+h3.t { font: 600 26px/1.2 var(--serif); margin: 0 0 8px }
+.sub { color: var(--muted); margin: 0 0 18px }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 18px; border-radius: 12px; font-weight: 600; background: var(--brand); color: #fff }
+.btn.wide { width: 100% }
+.btn.ghost { background: var(--hover); color: var(--ink) }
+.link { color: var(--brand); font-weight: 500 }
+.meter { height: 6px; background: var(--hover); border-radius: 99px; overflow: hidden } .meter i { display: block; height: 100%; background: var(--brand); border-radius: 99px }
+.small { font-size: 12.5px; color: var(--faint) }
+.field { display: block; width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); margin: 6px 0 14px }
+label.l { font-weight: 500; font-size: 13px }
+
+/* the card */
+.prog { display: flex; align-items: center; gap: 10px; padding: 12px 18px 0; color: var(--muted); font-size: 12.5px }
+.prog .meter { flex: 1 }
+.ref { font: 600 12.5px/1 var(--sans); color: var(--faint); letter-spacing: .02em; margin: 18px 0 10px }
+.verse { font: 400 19px/1.75 var(--serif); margin: 0 }
+.verse .ctx { color: var(--faint) }
+.was { text-decoration: line-through; color: var(--bad); text-decoration-thickness: 1.5px }
+.now { background: var(--new-soft); color: var(--new); border-radius: 4px; padding: 0 3px; font-weight: 500 }
+.ask { font-weight: 600; font-size: 15.5px; margin: 22px 0 4px }
+.answers { display: grid; gap: 8px; padding: 14px 18px 18px; border-top: 1px solid var(--line); background: var(--bg) }
+.answers .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.a { padding: 14px; border-radius: 12px; font-weight: 600; text-align: center; border: 1.5px solid var(--line) }
+.a.yes { background: var(--ok); color: #fff; border-color: var(--ok) }
+.a.no { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--line)) }
+.a.unsure { color: var(--muted) }
+.a.sel { box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 25%, transparent) }
+.opt { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px; margin: 0 0 8px }
+.opt.on { border-color: var(--brand); background: var(--brand-soft) }
+.opt .dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--faint); flex: none; margin-top: 2px }
+.opt.on .dot { border: 5px solid var(--brand) }
+.opt .w { font-family: var(--serif); font-size: 16.5px }
+.toast { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 99px; font-size: 13px; font-weight: 500; white-space: nowrap }
+.hint1 { margin: 12px 0 0; font-size: 13.5px; color: var(--muted); display: flex; gap: 8px; align-items: baseline }
+.hint1 b { color: var(--ink); font-family: var(--serif); font-weight: 600 }
+.shade { position: absolute; inset: 0; background: rgba(20,24,33,.35); z-index: 8 }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; height: 64%; background: var(--bg); border-radius: 18px 18px 0 0; z-index: 9; display: flex; flex-direction: column; box-shadow: 0 -6px 24px rgba(0,0,0,.15) }
+.sheet .grab { width: 40px; height: 4px; border-radius: 4px; background: var(--line); margin: 8px auto 4px; flex: none }
+.sheet .in { overflow: auto; padding: 6px 20px 20px }
+.why h4 { font: 600 12px/1 var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--faint); margin: 18px 0 6px }
+.why p { margin: 0 }
+.why .src { font-size: 12px; color: var(--faint); margin-top: 3px }
+.heb { font: 400 22px/1.2 "SBL Hebrew", "Times New Roman", serif; direction: rtl; unicode-bidi: isolate }
+.peek { color: var(--brand); font-weight: 500; font-size: 13.5px; display: inline-flex; gap: 6px; margin-top: 6px }
+
+.chg { border-radius: 6px; cursor: pointer }
+.chg:not(.rule) .now { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--new) 45%, transparent) }
+.chg.rule .was { color: var(--faint) } .chg.rule .now { background: var(--hover); color: var(--muted); font-weight: 400 }
+.chg.pick { outline: 2px solid var(--brand); outline-offset: 2px }
+.chg.flag .now { background: var(--bad-soft); color: var(--bad); text-decoration: line-through; box-shadow: none }
+.chg.flag .was { text-decoration: none; color: var(--ink); font-weight: 500 }
+.chg .x { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--bad); color: #fff; font: 700 10px/1 var(--sans); margin-left: 3px; vertical-align: 3px }
+
+/* lists and tables */
+.list { border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
+.li { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line) }
+.li:first-child { border-top: 0 }
+.li .grow small { display: block; color: var(--faint); font-size: 12.5px }
+.pill { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: var(--hover); color: var(--muted); white-space: nowrap }
+.pill.ok { background: var(--ok-soft); color: var(--ok) } .pill.bad { background: var(--bad-soft); color: var(--bad) } .pill.call { background: var(--call-soft); color: var(--call) }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px }
+th { text-align: left; font-weight: 500; color: var(--faint); font-size: 12.5px; padding: 8px 12px; border-bottom: 1px solid var(--line) }
+td { padding: 12px; border-bottom: 1px solid var(--line) }
+td.n { font-variant-numeric: tabular-nums }
+.av { width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 600; font-size: 12.5px; background: var(--brand-soft); color: var(--brand); flex: none }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px }
+.big { font: 600 30px/1 var(--serif) } .big small { font: 400 13px var(--sans); color: var(--faint); margin-left: 6px }
+.card { border: 1px solid var(--line); border-radius: 12px; padding: 16px }
+.sample { position: absolute; top: 10px; right: 12px; font-size: 11px; font-weight: 600; color: var(--call); background: var(--call-soft); padding: 2px 8px; border-radius: 99px; z-index: 5 }
+.vote { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line) }
+.vote:first-child { border-top: 0 }
+.mail { max-width: 340px; margin: 0 auto; text-align: left }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Review team mock</h1>
+  <div class="flows" id="flows"></div>
+  <span class="hint">Arrow keys move between screens. All names and numbers are samples.</span>
+</header>
+<div class="main">
+  <nav class="steps" id="steps"></nav>
+  <section class="stage" id="stage"></section>
+  <aside class="notes" id="notes"></aside>
+</div>
+<script>
+const S = '<span class="sample">Sample</span>';
+const phone = (inner) => `<div class="phone"><div class="scr"><div class="status"><span>9:41</span><span>●●● ▮</span></div>${inner}</div></div>`;
+const desk = (url, inner) => `<div class="desk"><div class="url"><i></i><i></i><i></i><span>${url}</span></div><div class="body">${inner}</div></div>`;
+const bar = (right = '<span class="who">Grace</span>') => `<div class="bar"><div class="mark">KJ</div><b>KJME review</b><span class="grow"></span>${right}</div>`;
+const prog = (label, pct) => `<div class="prog"><span>${label}</span><div class="meter"><i style="width:${pct}%"></i></div></div>`;
+
+const v624 = `<span class="ctx">We have heard the report thereof: our hands </span><span class="was">wax feeble</span> <span class="now">grow feeble</span><span class="ctx">: anguish has taken hold of us, and pain, as of a woman in labour.</span>`;
+const why = `<div class="why">
+    <h4>In 1611</h4><p><b>wax</b> meant “to grow”, as in “wax and wane”.</p><div class="src">Bible Word-Book, 1866</div>
+    <h4>Why it came up</h4><p>A translator kept “wax feeble” but asked whether it should change, since “wax” meaning “become” is rare today outside this phrase.</p>
+    <h4>The other side</h4><p>A reviewer objected to changing it.</p>
+    <h4>The Hebrew</h4><p><span class="heb">רָפוּ</span> <i>rafu</i>: “they hung limp”, from <i>rafah</i>, to slacken, sink, let drop.</p><div class="src">STEPBible</div>
+    <h4>Elsewhere</h4><p>Jeremiah 49:24 already reads “Damascus has grown feeble” (KJV “is waxed feeble”).</p>
+  </div>`;
+const v4116 = `<span class="ctx">…and the women, and the children, and the eunuchs, whom he had </span><span class="was">brought again</span> <span class="now">brought back</span><span class="ctx"> from Gibeon:</span>`;
+
+function answers(sel) {
+  return `<div class="answers">
+    <button class="a yes">Looks right</button>
+    <div class="row"><button class="a no ${sel === 'no' ? 'sel' : ''}">Not quite</button><button class="a unsure">Not sure</button></div>
+  </div>`;
+}
+
+function cardWord(label, pct, sel, extra = '', sheet = false) {
+  return `${bar()}${prog(label, pct)}
+  <div class="body pad" style="padding-top:6px">
+    <div class="ref">JEREMIAH 6:24</div>
+    <p class="verse">${v624}</p>
+    <div class="hint1"><span><b>wax</b> in 1611: to grow</span><button class="peek" style="margin:0">Why this change?</button></div>
+    ${extra ? '<div class="ask">What should it say?</div>' + extra : '<div class="ask">Does “grow feeble” read naturally and say the same thing?</div>'}
+  </div>${sel === 'no' ? `<div class="answers"><div class="row" style="grid-template-columns:auto 1fr"><button class="a" style="padding:14px 20px">Back</button><button class="a yes">Send</button></div></div>` : answers(sel)}
+  ${sheet ? `<div class="shade"></div><div class="sheet"><div class="grab"></div><div class="in"><div class="ask" style="margin-top:8px">Why “grow feeble”?</div>${why}<button class="btn wide ghost" style="margin-top:20px">Show the whole passage</button></div></div>` : ''}`;
+}
+
+const notQuite = `
+  <div style="margin-top:14px">
+    <div class="opt on"><span class="dot"></span><span><span class="w">wax feeble</span><br><span class="small">Keep the KJV wording</span></span></div>
+    <div class="opt"><span class="dot"></span><span class="small" style="font-size:14px">Write my own wording</span></div>
+    <input class="field" placeholder="Why? (optional)" style="margin-top:4px">
+  </div>`;
+
+const chg = (was, now, state = '') => `<span class="chg ${state}"><span class="was">${was}</span> <span class="now">${now}</span>${state === 'flag' ? '<span class="x">✕</span>' : ''}</span>`;
+const passageVerse = (vale = '') => `<p class="verse"><sup class="small">12</sup>Thus ${chg('saith', 'says', 'rule')} the LORD of hosts; Again in this place, which is desolate without man and without beast, and in all the cities thereof, shall be ${chg('an', 'a', 'rule')} habitation of shepherds causing their flocks to lie down.
+    <sup class="small">13</sup>In the cities of the mountains, in the cities of the ${chg('vale', 'Valley', vale)}, and in the cities of the south, and in the land of Benjamin, and in the places about Jerusalem, and in the cities of Judah, shall the flocks pass again under the hands of him that ${chg('telleth', 'counts')} them, ${chg('saith', 'says', 'rule')} the LORD.</p>`;
+function passage(stage = 0) {
+  const vale = stage === 1 ? 'pick' : stage === 2 ? 'flag' : '';
+  const ask = stage === 2 ? '<div class="ask" style="margin:14px 0 0">1 change marked: keep “vale”</div><p class="small" style="margin:2px 0 0;font-size:13.5px">The other change counts as right.</p>'
+    : '<div class="ask" style="margin:14px 0 0">Tap any change that isn\'t right</div><p class="small" style="margin:2px 0 0;font-size:13.5px">Grey ones are settled for the whole Bible.</p>';
+  const bottom = stage === 2
+    ? `<div class="answers"><div class="row" style="grid-template-columns:auto 1fr"><button class="a" style="padding:14px 20px">Back</button><button class="a yes">Send</button></div></div>`
+    : `<div class="answers"><button class="a yes">All look right</button><div class="row" style="grid-template-columns:1fr"><button class="a unsure">Not sure</button></div></div>`;
+  const sheet = stage === 1 ? `<div class="shade"></div><div class="sheet" style="height:58%"><div class="grab"></div><div class="in">
+      <div class="ask" style="margin-top:8px">“vale” → “Valley”</div>
+      <div class="hint1" style="margin:4px 0 14px"><span><b>vale</b> in 1611: a valley; here the Shephelah, the low hills of Judah</span></div>
+      <div class="opt on"><span class="dot"></span><span><span class="w">vale</span><br><span class="small">Keep the KJV wording</span></span></div>
+      <div class="opt"><span class="dot"></span><span><span class="w">valley</span><br><span class="small">Lower case</span></span></div>
+      <div class="opt"><span class="dot"></span><span class="small" style="font-size:14px">Write my own wording</span></div>
+      <input class="field" placeholder="Why? (optional)" style="margin-top:4px">
+      <div class="row" style="display:grid;grid-template-columns:auto 1fr;gap:8px"><button class="a" style="padding:12px 18px">Cancel</button><button class="a yes">Mark it</button></div>
+    </div></div>` : '';
+  return `${bar()}${prog('46 answered today', 46)}
+  <div class="body pad" style="padding-top:6px">
+    ${ask}
+    <div class="ref">JEREMIAH 33:12–13</div>
+    ${passageVerse(vale)}
+    <button class="peek">Show the KJV</button>
+  </div>${bottom}${sheet}`;
+}
+
+const FLOWS = {
+  helper: { name: 'Helper on phone', steps: [
+    { name: 'Invite email', view: () => phone(`<div class="body pad" style="background:#f6f7f9">
+        <div class="small" style="margin-bottom:10px">Inbox</div>
+        <div class="card" style="background:#fff">
+          <b>Raymond invited you to review KJME</b>
+          <p class="small" style="margin:4px 0 14px">From KJME review</p>
+          <p style="margin:0 0 10px">Hi Grace,</p>
+          <p style="margin:0 0 10px">I'm modernising the King James Bible and would love your help checking the wording. Each check takes about a minute, on your phone or computer.</p>
+          <p style="margin:0 0 16px">Raymond</p>
+          <a class="btn wide">Open KJME review</a>
+        </div></div>`),
+      notes: { h: 'You add Grace; she gets this email', li: ['Sent when you add a helper on the Team page.', 'The link is the same for everyone. Only invited emails get in.', 'Written in your name. You can edit the wording once, in settings.'],
+        q: ['Send the email automatically, or would you rather send the link yourself on WhatsApp?'] } },
+    { name: 'Sign in', view: () => phone(`<div class="body pad" style="display:grid;place-items:center">
+        <div style="width:100%;text-align:center">
+          <div class="mark" style="width:48px;height:48px;font-size:16px;margin:0 auto 14px">KJ</div>
+          <h3 class="t">Sign in</h3>
+          <p class="sub">We'll email you a code.</p>
+          <input class="field" value="grace@example.com">
+          <button class="btn wide">Send me a code</button>
+          <p class="small" style="margin-top:28px">Next screen: type the 6-digit code from your email.</p>
+        </div></div>`),
+      notes: { h: 'Cloudflare sign-in', li: ['This page is Cloudflare Access, not our app. We can set the logo and colour, but the layout is theirs.', 'A sign-in lasts 30 days on that device, so helpers rarely see this.', 'An email that isn\'t on your list gets "That email doesn\'t have access."'] } },
+    { name: 'Welcome', view: () => phone(`${bar()}<div class="body pad">
+        <h3 class="t">Welcome, Grace</h3>
+        <p class="sub">You'll see one change at a time: a King James wording and the modern wording replacing it.</p>
+        <div class="list" style="margin-bottom:20px">
+          <div class="li"><span class="pill ok">Looks right</span><span class="grow">Reads naturally and means the same</span></div>
+          <div class="li"><span class="pill bad">Not quite</span><span class="grow">Wrong sense, or awkward</span></div>
+          <div class="li"><span class="pill">Not sure</span><span class="grow">Pass it to someone else. That's fine.</span></div>
+        </div>
+        <p style="margin:0 0 18px">First, 10 practice checks Raymond has already done, so you can see how your answers compare.</p>
+        <button class="btn wide">Start practice</button></div>`),
+      notes: { h: 'First visit only', li: ['Three answers, no jargon. "Not sure" is encouraged, so nobody guesses.', 'Practice uses cards you already ruled on, like "brought again" and "vale".'] } },
+    { name: 'A check', view: () => phone(cardWord('Practice 3 of 10', 30)),
+      notes: { h: 'The main screen', li: ['One verse, the old words struck through, the new words in green. This is a real open check from Jeremiah.', 'Under it, one line of context, and "Why this change?" for more.', 'Answer buttons sit at the bottom, in reach of a thumb.', 'The judge\'s view is hidden, so helpers answer on their own.', '"Show the whole passage" opens the surrounding verses in a sheet.'],
+        q: ['Should helpers see the KJV note or the original-language note under the verse, or keep it clean?'] } },
+    { name: 'Why this change?', view: () => phone(cardWord('Practice 3 of 10', 30, '', '', true)),
+      notes: { h: 'Context on demand', li: ['One line under the verse is always there: what the old word meant in 1611.', '"Why this change?" opens a sheet over the bottom half, so the verse stays visible above it.', 'It gives both sides: why the change came up, and any objection. The judge\'s answer stays hidden.', 'The Hebrew or Greek word with its plain gloss, for those who like it.', 'All of this is built from data we already have for every verse: the Bible Word-Book, STEPBible, and the translators\' and reviewers\' notes.'],
+        q: ['After a helper answers, should we show what the judge thought and why? It teaches the house style, but helpers may start leaning on it.', 'Some reasons are written for the pipeline ("Per R4 and g-tell-count…"). I\'d have the judge rewrite each one in plain words once, for a few dollars. Agree?'] } },
+    { name: 'Not quite', view: () => phone(cardWord('Practice 3 of 10', 30, 'no', notQuite)),
+      notes: { h: 'Saying what\'s wrong', li: ['The question changes to "What should it say?" and the bottom bar becomes Back and Send.', 'Keeping the KJV wording is the first choice.', 'Other suggestions from the translators and reviewers appear here when there are any.', 'Writing their own wording is allowed. A typed wording only becomes a ruling if a second helper picks it too.', 'The reason is optional.'] } },
+    { name: 'Practice result', view: () => phone(`${bar()}<div class="body pad">
+        <h3 class="t">You matched Raymond on 8 of 10</h3>
+        <p class="sub">Here's where you differed.</p>
+        <div class="list" style="margin-bottom:20px">
+          <div class="li"><span class="grow"><b class="serif">“vale”</b><small>You kept “vale”. Raymond chose “valley”: most readers don't know “vale”.</small></span></div>
+          <div class="li"><span class="grow"><b class="serif">“brought again”</b><small>You kept “brought again”. Raymond chose “brought back”: “again” here means back to where they were.</small></span></div>
+        </div>
+        <button class="btn wide">Start reviewing</button></div>`),
+      notes: { h: 'Practice score', li: ['The helper sees where they differed and why, which teaches the house style.', 'You see each helper\'s score on the Team page.', 'A low score does not lock anyone out; you decide.'],
+        q: ['Should a helper with a low practice score (say under 6 of 10) still have their answers count?'] } },
+    { name: 'Passage check', view: () => phone(passage(0)),
+      notes: { h: 'Several changes at once', li: ['Every change in the passage is its own answer. The helper only taps the ones that are wrong.', 'Changes already settled for the whole Bible (saith → says, an → a) are grey and not asked about.', '"All look right" answers every open change in one tap.', '"Show the KJV" swaps in the original wording.'] } },
+    { name: 'Passage: mark one', view: () => phone(passage(1)),
+      notes: { h: 'Tapping a change', li: ['Grace thinks "Valley" is wrong, so she taps it.', 'A sheet opens for that one change: its 1611 meaning, then what it should say. Keeping the KJV is the first choice.', 'Other suggestions from the translators show here too (lower-case "valley" is a sample).', 'Tapping a marked change again unmarks it.'] } },
+    { name: 'Passage: send', view: () => phone(passage(2)),
+      notes: { h: 'Mixed answer', li: ['The marked change shows a cross. The line at the top says what will be sent.', 'On Send: "vale" gets Not quite (keep "vale"), and "telleth → counts" gets Looks right.', 'Each change then goes through the decision rule on its own, so one wrong word doesn\'t hold back the rest.'] } },
+    { name: 'Saved', view: () => phone(cardWord('46 answered today', 46, '') + `<div class="toast">Saved. Next one.</div>`),
+      notes: { h: 'After each answer', li: ['The next check slides in at once. No confirm step.', '"Undo" sits in the toast for 5 seconds.', 'Answers save as you go, even with a weak signal; they wait on the phone until they send.'] } },
+    { name: 'Home', view: () => phone(`${bar()}<div class="body pad" style="position:relative">${S}
+        <h3 class="t">Thank you, Grace</h3>
+        <p class="sub">46 answered today, 212 in all.</p>
+        <div class="card" style="margin-bottom:16px">
+          <div style="display:flex;justify-content:space-between;margin-bottom:8px"><b>Jeremiah</b><span class="small">1,140 of 1,380 checks done</span></div>
+          <div class="meter"><i style="width:83%"></i></div>
+          <p class="small" style="margin:12px 0 0">The whole Bible: 4,210 of 18,600 checks done.</p>
+        </div>
+        <button class="btn wide" style="margin-bottom:10px">Next check</button>
+        <button class="btn wide ghost">My answers</button></div>`),
+      notes: { h: 'Home', li: ['Shows progress for the book being worked on and for the whole Bible.', 'Helpers don\'t pick books; the next most useful check comes up.', '"My answers" lets a helper change an answer until the card is decided.'],
+        q: ['Should helpers be able to pick a book they love (say Psalms), or always take the next check?'] } },
+  ] },
+  helperDesk: { name: 'Helper on computer', steps: [
+    { name: 'A check', view: () => desk('review.kjme.app', `${bar('<span class="who">Grace</span>')}
+        <div style="display:grid;grid-template-columns:1fr 400px;height:calc(100% - 52px)">
+          <div class="pad" style="padding:40px 64px;overflow:auto">
+            <div class="ref" style="margin-top:0">JEREMIAH 6:22–26</div>
+            <p class="verse"><sup class="small">23</sup><span class="ctx">They shall lay hold on bow and spear; they are cruel, and have no mercy; their voice roars like the sea; and they ride upon horses, set in array as men for war against you, O daughter of Zion.</span></p>
+            <p class="verse" style="margin-top:10px"><sup class="small">24</sup>We have heard the report thereof: our hands <span class="was">wax feeble</span> <span class="now">grow feeble</span>: anguish has taken hold of us, and pain, as of a woman in labour.</p>
+            <p class="verse" style="margin-top:10px"><sup class="small">25</sup><span class="ctx">Go not forth into the field, nor walk by the way; for the sword of the enemy and fear is on every side.</span></p>
+          </div>
+          <div style="border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0">
+            ${prog('46 answered today', 46)}
+            <div class="pad" style="overflow:auto;padding-top:4px"><div class="ask" style="margin-top:6px">Does “grow feeble” read naturally and say the same thing?</div>${why}</div>
+            <span class="grow"></span>${answers()}
+          </div>
+        </div>`),
+      notes: { h: 'Same check, wider', li: ['The surrounding verses are always shown; the changed verse is in full colour.', 'With the room, the context is open in the side panel from the start.', 'Keys: Y looks right, N not quite, S not sure.'] } },
+    { name: 'Home', view: () => desk('review.kjme.app', `${bar('<span class="who">Grace</span>')}<div class="pad" style="max-width:560px;margin:40px auto;position:relative">${S}
+        <h3 class="t">Thank you, Grace</h3><p class="sub">46 answered today, 212 in all.</p>
+        <div class="card" style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;margin-bottom:8px"><b>Jeremiah</b><span class="small">1,140 of 1,380 checks done</span></div><div class="meter"><i style="width:83%"></i></div></div>
+        <button class="btn">Next check</button> <button class="btn ghost">My answers</button></div>`),
+      notes: { h: 'Home', li: ['Same as on the phone.'] } },
+  ] },
+  raymond: { name: 'Raymond', steps: [
+    { name: 'Team', view: () => desk('review.kjme.app/team', `${bar('<nav class="tabs"><a class="on">Team</a><a>Progress</a><a>Hard cards 7</a><a>Rulings</a></nav><span class="who" style="margin-left:12px">Raymond</span>')}
+        <div class="pad" style="padding:28px 36px;position:relative">${S}
+          <div style="display:flex;gap:10px;align-items:flex-end;margin-bottom:22px">
+            <div><label class="l">First name</label><input class="field" style="width:200px;margin-bottom:0" placeholder="Grace"></div>
+            <div><label class="l">Email</label><input class="field" style="width:280px;margin-bottom:0" placeholder="grace@example.com"></div>
+            <button class="btn">Add helper</button>
+          </div>
+          <table><tr><th>Helper</th><th>Practice</th><th>Answered</th><th>Matched the judge</th><th>Matched other helpers</th><th>Last active</th><th></th></tr>
+            <tr><td><span style="display:flex;gap:10px;align-items:center"><span class="av">G</span><span>Grace<br><span class="small">grace@example.com</span></span></span></td><td class="n">8 of 10</td><td class="n">212</td><td class="n">84%</td><td class="n">88% <span class="small">of 41</span></td><td>Today</td><td><button class="link">Pause</button></td></tr>
+            <tr><td><span style="display:flex;gap:10px;align-items:center"><span class="av">S</span><span>Samuel<br><span class="small">samuel@example.com</span></span></span></td><td class="n">9 of 10</td><td class="n">95</td><td class="n">79%</td><td class="n">85% <span class="small">of 20</span></td><td>Yesterday</td><td><button class="link">Pause</button></td></tr>
+            <tr><td><span style="display:flex;gap:10px;align-items:center"><span class="av">E</span><span>Esther<br><span class="small">esther@example.com</span></span></span></td><td class="n">5 of 10</td><td class="n">30</td><td class="n">63%</td><td class="n">70% <span class="small">of 10</span></td><td>3 days ago</td><td><button class="link">Pause</button></td></tr>
+            <tr><td><span style="display:flex;gap:10px;align-items:center"><span class="av">D</span><span>David<br><span class="small">david@example.com</span></span></span></td><td class="n" colspan="5"><span class="pill call">Invited, not signed in yet</span></td><td><button class="link">Resend</button></td></tr>
+          </table></div>`),
+      notes: { h: 'Adding people', li: ['First name and email, one click. They get the invite email and can sign in straight away.', 'Pause stops new checks going to someone; their past answers stay.', 'Remove (in the row menu) also takes them off the sign-in list.', 'The agreement numbers come from the 1 in 5 checks given to two people.'] } },
+    { name: 'Progress', view: () => desk('review.kjme.app/progress', `${bar('<nav class="tabs"><a>Team</a><a class="on">Progress</a><a>Hard cards 7</a><a>Rulings</a></nav><span class="who" style="margin-left:12px">Raymond</span>')}
+        <div class="pad" style="padding:28px 36px;position:relative">${S}
+          <div class="grid2" style="grid-template-columns:repeat(4,1fr);margin-bottom:26px">
+            <div class="card"><div class="big">4,210<small>of 18,600</small></div><div class="small" style="margin-top:6px">Checks decided</div></div>
+            <div class="card"><div class="big">312<small>this week</small></div><div class="small" style="margin-top:6px">New rulings</div></div>
+            <div class="card"><div class="big">7</div><div class="small" style="margin-top:6px">Hard cards for you</div></div>
+            <div class="card"><div class="big" style="font-size:20px;line-height:30px">3 min ago</div><div class="small" style="margin-top:6px">Mac last applied rulings</div></div>
+          </div>
+          <table><tr><th>Book</th><th style="width:45%">Checks decided</th><th>Waiting on a second helper</th><th>Hard</th></tr>
+            <tr><td>Jeremiah</td><td><div class="meter"><i style="width:83%"></i></div><span class="small">1,140 of 1,380</span></td><td class="n">22</td><td class="n">3</td></tr>
+            <tr><td>Isaiah</td><td><div class="meter"><i style="width:41%"></i></div><span class="small">610 of 1,490</span></td><td class="n">14</td><td class="n">2</td></tr>
+            <tr><td>Matthew</td><td><div class="meter"><i style="width:22%"></i></div><span class="small">190 of 860</span></td><td class="n">6</td><td class="n">2</td></tr>
+            <tr><td>Genesis</td><td><div class="meter"><i style="width:4%"></i></div><span class="small">40 of 1,020</span></td><td class="n">0</td><td class="n">0</td></tr>
+          </table></div>`),
+      notes: { h: 'Where things stand', li: ['Decided checks per book; nothing here needs you except Hard cards.', '"Mac last applied rulings" warns you if the Mac has been asleep and rulings are waiting.'],
+        q: ['Which books first? I\'d go Jeremiah, Isaiah, Matthew, Mark (where you\'ve started), then in Bible order.'] } },
+    { name: 'Hard card', view: () => desk('review.kjme.app/hard', `${bar('<nav class="tabs"><a>Team</a><a>Progress</a><a class="on">Hard cards 7</a><a>Rulings</a></nav><span class="who" style="margin-left:12px">Raymond</span>')}
+        <div style="display:grid;grid-template-columns:300px 1fr;height:calc(100% - 52px);position:relative">${S}
+          <div style="border-right:1px solid var(--line);overflow:auto">
+            <div class="li" style="background:var(--brand-soft)"><span class="grow"><b class="serif">“confound”</b><small>Jeremiah 1:17 · 3 different answers</small></span></div>
+            <div class="li"><span class="grow"><b class="serif">“ghost”</b><small>Matthew 27:50 · 2 say not sure</small></span></div>
+            <div class="li"><span class="grow"><b class="serif">“conversation”</b><small>Isaiah 3:5 · 3 different answers</small></span></div>
+          </div>
+          <div class="pad" style="padding:30px 40px;overflow:auto">
+            <div class="ref" style="margin-top:0">JEREMIAH 1:17</div>
+            <p class="verse">You therefore gird up your loins, and arise, and speak to them all that I command you: be not dismayed at their faces, lest I <span class="was">confound</span> <span class="now">destroy</span> you before them.</p>
+            <div class="ask">The answers</div>
+            <div class="vote"><span class="av" style="background:var(--hover);color:var(--muted)">J</span><span class="grow"><b>Judge</b>: keep “confound”<br><span class="small">“Destroy” is stronger than the Hebrew; the threat is to shatter his nerve.</span></span></div>
+            <div class="vote"><span class="av">G</span><span class="grow"><b>Grace</b>: “destroy”<br><span class="small">Reads plainly and keeps the warning.</span></span></div>
+            <div class="vote"><span class="av">S</span><span class="grow"><b>Samuel</b>: “put to shame”</span></div>
+            <div class="vote"><span class="av">E</span><span class="grow"><b>Esther</b>: Not sure</span></div>
+            <div style="margin-top:20px;display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn ghost">destroy</button><button class="btn ghost">keep “confound”</button><button class="btn ghost">put to shame</button><button class="btn ghost">Other…</button>
+            </div></div></div>`),
+      notes: { h: 'Only the ones nobody could settle', li: ['A check lands here only after three helpers and the judge still have no majority, or everyone said "Not sure".', 'Everyone\'s answer and note, side by side. Your pick becomes the ruling.', 'Nothing else waits on these.'] } },
+    { name: 'Rulings', view: () => desk('review.kjme.app/rulings', `${bar('<nav class="tabs"><a>Team</a><a>Progress</a><a>Hard cards 7</a><a class="on">Rulings</a></nav><span class="who" style="margin-left:12px">Raymond</span>')}
+        <div class="pad" style="padding:28px 36px;position:relative">${S}
+          <input class="field" placeholder="Find a word or verse" style="max-width:360px;margin-top:0">
+          <div class="list">
+            <div class="li"><span class="grow"><b class="serif">“brought again” → “brought back”</b><small>Jeremiah 41:16 · judge and Grace · 2 hours ago</small></span><span class="pill ok">Applied</span><button class="link">Change</button></div>
+            <div class="li"><span class="grow"><b class="serif">keep “my bowels, my bowels”</b><small>Jeremiah 4:19 · judge and Samuel · 3 hours ago</small></span><span class="pill ok">Applied</span><button class="link">Change</button></div>
+            <div class="li"><span class="grow"><b class="serif">“rent” → “tore”</b><small>Jeremiah 36:24 · Grace and Samuel, judge differed · today</small></span><span class="pill call">Waiting for the Mac</span><button class="link">Change</button></div>
+          </div></div>`),
+      notes: { h: 'Every ruling, and who made it', li: ['Each ruling shows whose answers decided it.', '"Change" lets you overrule any of them later; the books update the same way.', '"Waiting for the Mac" means it\'s decided but the Mac hasn\'t applied it yet.'] } },
+    { name: 'Hard card on phone', view: () => phone(`${bar('<span class="who">Raymond</span>')}<div class="body pad" style="padding-top:8px;position:relative">${S}
+        <div class="ref">JEREMIAH 1:17 · HARD CARD 1 OF 7</div>
+        <p class="verse" style="font-size:17.5px">…be not dismayed at their faces, lest I <span class="was">confound</span> <span class="now">destroy</span> you before them.</p>
+        <div class="ask">The answers</div>
+        <div class="vote"><span class="av" style="background:var(--hover);color:var(--muted)">J</span><span class="grow"><b>Judge</b>: keep “confound”</span></div>
+        <div class="vote"><span class="av">G</span><span class="grow"><b>Grace</b>: “destroy”</span></div>
+        <div class="vote"><span class="av">S</span><span class="grow"><b>Samuel</b>: “put to shame”</span></div>
+        </div><div class="answers"><button class="a yes" style="background:var(--brand);border-color:var(--brand)">keep “confound”</button><div class="row"><button class="a">destroy</button><button class="a">put to shame</button></div></div>`),
+      notes: { h: 'On your walk', li: ['The Hard cards list works on the phone too, laid out like a helper\'s check.', 'Your current viewer stays as it is for your own deep review.'] } },
+  ] },
+};
+
+let flow = 'helper', step = 0;
+function render() {
+  const f = FLOWS[flow], s = f.steps[step];
+  document.getElementById('flows').innerHTML = Object.entries(FLOWS).map(([k, v]) => `<button aria-pressed="${k === flow}" data-f="${k}">${v.name}</button>`).join('');
+  document.getElementById('steps').innerHTML = f.steps.map((x, i) => `<button aria-current="${i === step}" data-s="${i}">${x.name}</button>`).join('');
+  const stage = document.getElementById('stage');
+  stage.innerHTML = s.view();
+  const el = stage.firstElementChild;
+  const scale = Math.min(1, (stage.clientWidth - 48) / el.offsetWidth, (stage.clientHeight - 48) / el.offsetHeight);
+  el.style.transform = `scale(${scale})`;
+  el.style.margin = `${-(el.offsetHeight * (1 - scale)) / 2}px ${-(el.offsetWidth * (1 - scale)) / 2}px`;
+  const n = s.notes;
+  document.getElementById('notes').innerHTML = `<h2>${n.h}</h2><ul>${n.li.map((x) => `<li>${x}</li>`).join('')}</ul>` +
+    (n.q ? n.q.map((q) => `<div class="q"><b>Your call</b>${q}</div>`).join('') : '') +
+    `<div class="nav"><button data-go="-1">Back</button><button data-go="1">Next</button></div>`;
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-f],[data-s],[data-go]'); if (!t) return;
+  if (t.dataset.f) { flow = t.dataset.f; step = 0; }
+  if (t.dataset.s) step = +t.dataset.s;
+  if (t.dataset.go) move(+t.dataset.go);
+  render();
+});
+function move(d) {
+  const keys = Object.keys(FLOWS); let i = keys.indexOf(flow);
+  step += d;
+  if (step >= FLOWS[flow].steps.length) { i = (i + 1) % keys.length; flow = keys[i]; step = 0; }
+  if (step < 0) { i = (i - 1 + keys.length) % keys.length; flow = keys[i]; step = FLOWS[flow].steps.length - 1; }
+}
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest('input,textarea')) return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { move(1); render(); e.preventDefault(); }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { move(-1); render(); e.preventDefault(); }
+});
+addEventListener('resize', render);
+render();
+</script>
+</body>
+</html>

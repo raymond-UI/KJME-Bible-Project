@@ -6,7 +6,7 @@ import type { Disputed } from "./hold.js";
 /** Triggers the coordinator may give. */
 const COORDINATOR_TRIGGERS = ["no_eligible", "g1_dispute", "escalate_only_term", "uncertain_sense", "low_confidence"] as const;
 /** Every trigger an escalation record can carry: the coordinator's, and those the code raises. */
-const TRIGGERS = [...COORDINATOR_TRIGGERS, "merge_failed_checks", "merge_new_wording", "invalid_selection", "glossary_conflict", "public_feedback", "coordinator"] as const;
+const TRIGGERS = [...COORDINATOR_TRIGGERS, "merge_failed_checks", "merge_new_wording", "invalid_selection", "doubt_question", "judge_error", "glossary_conflict", "public_feedback", "coordinator"] as const;
 type Trigger = (typeof TRIGGERS)[number];
 
 const ALIASES: [RegExp, Trigger][] = [
