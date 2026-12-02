@@ -37,7 +37,7 @@ test("only helpers and the owner get in", async () => {
 
 test("helpers can't manage the team or sync", async () => {
   await setUp();
-  for (const [m, p] of [["GET", "/api/team"], ["POST", "/api/helpers"], ["GET", "/api/sync/decided"], ["GET", "/api/hard"]] as const) {
+  for (const [m, p] of [["GET", "/api/team"], ["POST", "/api/helpers"], ["GET", "/api/sync/decided"], ["GET", "/api/hard"], ["GET", "/api/applicants"]] as const) {
     expect((await call("grace@example.com", m, p, {})).status).toBe(404);
   }
 });

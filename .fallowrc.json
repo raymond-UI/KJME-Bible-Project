@@ -5,7 +5,10 @@
     "viewer/serve.ts",
     "harness/scripts/*.ts",
     "team/src/worker.ts",
-    "team/web/index.html"
+    "team/web/index.html",
+    "site/src/worker.ts",
+    "site/web/index.html",
+    "site/scripts/*.ts"
   ],
   "dynamicallyLoaded": [
     "harness/src/claude-code-tools.ts"

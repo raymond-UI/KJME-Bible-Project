@@ -186,7 +186,22 @@ function helperRow(h: Helper): string {
   </tr>`;
 }
 
-export function teamPage(team: Helper[] | undefined, busy: boolean): string {
+export interface Applicant { email: string; name: string; profile: string; asked_at: string }
+
+/** People who asked on kjmebible.com to review. Shown only while someone is waiting. */
+function asked(list: Applicant[] | undefined, busy: boolean): string {
+  if (!list?.length) return "";
+  const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return "profile"; } };
+  return `<h2 class="t2">Asked to join <span class="small">${n(list.length)}</span></h2><div class="scroll"><table>${list.map((a) => `<tr>
+    <td><span class="who-cell"><span class="av">${esc(a.name.slice(0, 1))}</span><span>${esc(a.name)}<br><span class="small">${esc(a.email)}</span></span></span></td>
+    <td><a href="${esc(a.profile)}" target="_blank" rel="noopener noreferrer nofollow">${esc(host(a.profile))}</a></td>
+    <td class="n small">${esc(a.asked_at.slice(0, 10))}</td>
+    <td class="n"><button class="btn small-btn" data-act="accept" data-email="${esc(a.email)}"${disabled(busy)}>Add as helper</button>
+      <button class="link" data-act="dismiss" data-email="${esc(a.email)}" data-name="${esc(a.name)}">Dismiss</button></td>
+  </tr>`).join("")}</table></div>`;
+}
+
+export function teamPage(team: Helper[] | undefined, busy: boolean, applicants?: Applicant[]): string {
   const table = !team ? `<p class="small">Loading…</p>` : !team.length ? `<p>No helpers yet.</p>` : `<div class="scroll"><table>
     <tr><th>Helper</th><th>Practice</th><th>Answered</th><th>Today</th><th>Matched the final answer</th><th></th></tr>${team.map(helperRow).join("")}</table></div>`;
   return `<main class="pad wide">
@@ -196,6 +211,8 @@ export function teamPage(team: Helper[] | undefined, busy: boolean): string {
       <button class="btn" type="submit"${disabled(busy)}>Add helper</button>
     </form>
     <p class="small">They can sign in at this site's address with that email straight away. Send them the link yourself.</p>
+    ${asked(applicants, busy)}
+    ${applicants?.length ? `<h2 class="t2">Helpers</h2>` : ""}
     ${table}
   </main>`;
 }

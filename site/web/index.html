@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>King James Margin Edition</title>
+  <meta name="description" content="The 1769 King James Bible in today's English, with its meaning unchanged. Every change is marked and explained.">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#15171b" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="./app.css">
+</head>
+<body>
+  <header class="bar" id="bar">
+    <a class="mark" href="/" aria-label="King James Margin Edition">KJ</a>
+    <span class="brand">KJME <span class="sl">/</span></span>
+    <button class="where" id="where" data-open="book" aria-haspopup="dialog"><span id="whereTxt">&nbsp;</span>
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>
+    <span class="grow"></span>
+    <div class="seg" id="seg" role="group" aria-label="Show the text as"></div>
+    <button class="join-top" data-join>Become a reviewer</button>
+  </header>
+
+  <div class="grid">
+    <main class="doc" id="doc">
+      <div class="about">
+        <h1>King James Margin Edition</h1>
+        <p>The 1769 King James Bible in today's English, with its meaning unchanged. Every change is marked and explained.
+          <span class="links"><button class="linkish brandlink" data-how>How it's made</button> <button class="linkish brandlink" data-join>Become a reviewer</button></span></p>
+      </div>
+      <div id="text"><p class="loading">Loading…</p></div>
+    </main>
+    <aside class="side" id="side" aria-label="Every change"></aside>
+  </div>
+
+  <footer class="foot">
+    <span>An independent project by Raymond Asogwa. Free, never sold.</span>
+    <span>Not affiliated with the KJV Update Project.</span>
+    <span class="grow"></span>
+    <button class="linkish" data-join>Become a reviewer</button>
+    <button class="linkish" data-how>How it's made</button>
+    <a href="https://github.com/raymond-UI/KJME-Bible-Project">Source on GitHub</a>
+    <a href="https://review.kjmebible.com">Reviewers sign in</a>
+  </footer>
+
+  <nav class="dock" id="dock" aria-label="Reading controls">
+    <button data-open="view" id="viewBtn"></button><span class="grow"></span>
+    <button data-open="list" id="listBtn"></button>
+  </nav>
+  <div class="scrim" id="scrim"></div>
+  <section class="sheet" id="sheet" role="dialog" aria-modal="false" aria-labelledby="sheetTitle"><div class="grab" id="grab"></div><div class="sbody" id="sbody" tabindex="-1"></div></section>
+
+  <dialog class="join" id="join" aria-labelledby="joinTitle">
+    <form method="dialog" id="joinForm" novalidate>
+      <h2 id="joinTitle">Become a reviewer</h2>
+      <p class="lead">Reviewers read new wordings one at a time, on a phone or computer, and say whether each reads naturally and keeps the meaning. No Greek or Hebrew needed, just a good knowledge of the scriptures.</p>
+      <label><span>Name</span><input name="name" autocomplete="name" required maxlength="80"></label>
+      <label><span>Email</span><input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+      <label><span>Facebook or LinkedIn profile</span><input name="profile" type="url" inputmode="url" placeholder="linkedin.com/in/yourname" required maxlength="300"></label>
+      <label class="hp" aria-hidden="true"><span>Website</span><input name="website" tabindex="-1" autocomplete="off"></label>
+      <p class="fine">Raymond reads every request and writes back by email. Your details are used for nothing else and never shown.</p>
+      <p class="err" id="joinErr" role="alert"></p>
+      <div class="acts"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="primary" id="joinSend">Send request</button></div>
+    </form>
+    <div class="done" id="joinDone" hidden>
+      <h2>Thank you<span id="joinName"></span></h2>
+      <p class="lead">Raymond will write to you by email.</p>
+      <div class="acts"><button type="button" class="primary" data-close>Back to reading</button></div>
+    </div>
+  </dialog>
+
+  <dialog class="join how" id="how" aria-labelledby="howTitle">
+    <div class="done">
+      <h2 id="howTitle">How KJME is made</h2>
+      <p class="lead">The 1769 King James Bible with its old English brought up to date. The meaning stays exactly the same.</p>
+      <ol class="steps">
+        <li><b>It starts from the King James text.</b> Only the English is updated. It is not a new translation from Hebrew or Greek.</li>
+        <li><b>Old forms change the same way everywhere.</b> "Hath" becomes "has", and "ye" and "thee" become "you".</li>
+        <li><b>AI suggests, AI checks.</b> Models from different companies each suggest a wording for harder words. Others check that the meaning hasn't moved, and automatic checks catch slips.</li>
+        <li><b>People decide.</b> Reviewers read new wordings and say if they sound natural and keep the meaning. Raymond makes the final call on hard cases.</li>
+        <li><b>Nothing changes quietly.</b> Every change is marked. Tap one to see the old words and why they changed.</li>
+      </ol>
+      <p class="rules"><b>The rules:</b> never change the meaning, change as little as possible, keep the King James sound, and show whether "you" means one person (sg) or more (pl).</p>
+      <div class="acts"><button type="button" class="ghost" data-close>Close</button><button type="button" class="primary" data-join>Become a reviewer</button></div>
+    </div>
+  </dialog>
+
+  <script type="module" src="./app.ts"></script>
+</body>
+</html>

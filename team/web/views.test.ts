@@ -165,3 +165,14 @@ test("the shell wraps a page with its bar, error and toast, all escaped", () => 
   expect(signedOut("No <access>")).toContain("No &#60;access&#62;");
   expect(signedOut(undefined)).toContain(`<p class="sub"></p>`);
 });
+
+test("people who asked to join show above the team, with a safe profile link", () => {
+  const a = { email: "grace@example.com", name: "Grace <b>", profile: "https://www.linkedin.com/in/grace\"x", asked_at: "2026-12-02T10:00:00Z" };
+  const html = teamPage([], false, [a]);
+  expect(html).toContain("Asked to join");
+  expect(html).toContain(">linkedin.com<");
+  expect(html).toContain('data-act="accept"');
+  expect(html).not.toContain("<b>");
+  expect(html).not.toContain('grace"x');
+  expect(teamPage([], false, [])).not.toContain("Asked to join");
+});

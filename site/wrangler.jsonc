@@ -1,0 +1,18 @@
+// kjmebible.com, the public reader. Account: "Mzed studio - personal".
+{
+  "name": "kjme-site",
+  "main": "src/worker.ts",
+  // The page (web/) and the finished books (books.json) are built into public/ before every dev run and deploy.
+  "build": { "command": "bun run build", "watch_dir": "web" },
+  "compatibility_date": "2026-11-01",
+  "account_id": "445e358b1623d6ffb48781c35b20bd4d",
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  // "Become a reviewer" writes into the review site's database (team/migrations/0002_applicants.sql).
+  "d1_databases": [{ "binding": "DB", "database_name": "kjme-team", "database_id": "e1a33ad7-c81c-4eb0-99b9-101986c08667", "migrations_dir": "../team/migrations" }],
+  "routes": [
+    { "pattern": "kjmebible.com", "custom_domain": true },
+    { "pattern": "www.kjmebible.com", "custom_domain": true }
+  ],
+  "workers_dev": false,
+  "preview_urls": false
+}

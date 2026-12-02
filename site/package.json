@@ -1,0 +1,22 @@
+{
+  "name": "kjme-site",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "kjmebible.com: the finished books of the King James Margin Edition, every change marked and explained",
+  "packageManager": "bun@1.4.4",
+  "scripts": {
+    "build": "rm -rf public && bun build web/index.html --outdir public --minify && bun scripts/data.ts",
+    "dev": "bun run build && npx wrangler dev",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint",
+    "check": "bun run typecheck && bun run lint",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "oxlint": "^1.92.0",
+    "typescript": "^5.9.3"
+  }
+}
