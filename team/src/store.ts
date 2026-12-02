@@ -2,6 +2,7 @@
 // bun:sqlite. Every function takes `now` so time can be fixed in tests.
 import { cardStatus, decide, sampled, wordingOf, type Outcome, type Value, type Vote, type Wording } from "./rule";
 import type { Card, Decided, SpotAnswer } from "./types";
+import { Stale, Told } from "./http";
 
 export interface Stmt {
   bind(...values: unknown[]): Stmt;
@@ -18,6 +19,10 @@ export type Who = { kind: "helper" | "owner"; email: string; name: string } | { 
 const LEASE_MS = 24 * 60 * 60 * 1000;
 /** Practice cards each helper answers before real ones. */
 const PRACTICE = 10;
+/** The share of practice cards a helper must answer as Raymond ruled to start real checks without him letting them in. */
+const PASS = 0.7;
+/** The longest wording a helper may type. */
+const MAX_WORDING = 200;
 
 /** Book order: the canonical order, or the books a pilot is limited to. */
 const CANON = "GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO ECC SNG ISA JER LAM EZK DAN HOS JOL AMO OBA JON MIC NAH HAB ZEP HAG ZEC MAL MAT MRK LUK JHN ACT ROM 1CO 2CO GAL EPH PHP COL 1TH 2TH 1TI 2TI TIT PHM HEB JAS 1PE 2PE 1JN 2JN 3JN JUD REV".split(" ");
@@ -39,10 +44,24 @@ export interface Helper { email: string; name: string; added_at: string }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/**
+ * The name a helper goes by on rulings: their first name, or with their last initial when another helper (or Raymond)
+ * already goes by it, so two people never sign a ruling the same way.
+ */
+async function nameFor(db: Db, full: string, email: string): Promise<string> {
+  const [first = "", ...rest] = full.trim().split(/\s+/);
+  if (!first) throw new Told("Add a first name.");
+  const taken = new Set([ownerName.current, ...(await db.prepare("SELECT name FROM helpers WHERE removed_at IS NULL AND email <> ?").bind(email).all<{ name: string }>()).results.map((r) => r.name)].map((x) => x.toLowerCase()));
+  const last = rest.at(-1), withInitial = last ? `${first} ${last[0]!.toUpperCase()}.` : "";
+  const name = [first, withInitial].find((x) => x && !taken.has(x.toLowerCase()));
+  if (!name) throw new Told(`Someone on the team already goes by ${withInitial || first}. Add their full name.`);
+  return name;
+}
+
 export async function addHelper(db: Db, name: string, email: string, now: number): Promise<Helper> {
-  const e = email.trim().toLowerCase(), n = name.trim().split(/\s+/)[0] ?? "";
-  if (!EMAIL.test(e)) throw new Error("That email doesn't look right.");
-  if (!n) throw new Error("Add a first name.");
+  const e = email.trim().toLowerCase();
+  if (!EMAIL.test(e)) throw new Told("That email doesn't look right.");
+  const n = await nameFor(db, name, e);
   await db.prepare(`INSERT INTO helpers (email, name, added_at) VALUES (?, ?, ?)
     ON CONFLICT(email) DO UPDATE SET name = excluded.name, removed_at = NULL`).bind(e, n, iso(now)).run();
   return { email: e, name: n, added_at: iso(now) };
@@ -55,6 +74,10 @@ export async function removeHelper(db: Db, email: string, now: number): Promise<
     db.prepare("DELETE FROM leases WHERE email = ?").bind(e),
   ]);
 }
+
+/** Lets in a helper who finished practice below the bar. */
+export const clearHelper = (db: Db, email: string, now: number) =>
+  db.prepare("UPDATE helpers SET cleared_at = ? WHERE email = ?").bind(iso(now), email.trim().toLowerCase()).run();
 
 export const findHelper = (db: Db, email: string) =>
   db.prepare("SELECT email, name, added_at FROM helpers WHERE email = ? AND removed_at IS NULL").bind(email.toLowerCase()).first<Helper>();
@@ -69,12 +92,12 @@ export const findHelper = (db: Db, email: string) =>
  */
 export async function upload(db: Db, book: string, cards: Card[], now: number): Promise<{ added: number; updated: number; closed: number }> {
   const bad = cards.find((c) => c.book !== book);
-  if (bad) throw new Error(`Card ${bad.id} is for ${bad.book}, not ${book}.`);
+  if (bad) throw new Told(`Card ${bad.id} is for ${bad.book}, not ${book}.`);
   const empty = cards.find((c) => !Array.isArray(c.spots) || !c.spots.length);
-  if (empty) throw new Error(`Card ${empty.id} has nothing to answer.`);
+  if (empty) throw new Told(`Card ${empty.id} has nothing to answer.`);
   const ids = JSON.stringify(cards.map((c) => c.id));
   const clash = await db.prepare("SELECT id, book FROM cards WHERE book <> ? AND id IN (SELECT value FROM json_each(?)) LIMIT 1").bind(book, ids).first<{ id: string; book: string }>();
-  if (clash) throw new Error(`Card ${clash.id} is already on the site for ${clash.book}.`);
+  if (clash) throw new Told(`Card ${clash.id} is already on the site for ${clash.book}.`);
   const have = new Map((await db.prepare("SELECT id, status, body FROM cards WHERE book = ?").bind(book).all<{ id: string; status: string; body: string }>()).results.map((r) => [r.id, r]));
   const bodies = new Map(cards.map((c) => [c.id, JSON.stringify(c)]));
   // A decided or hard card keeps its decision; an open one takes the new body if it changed; a closed one reopens.
@@ -107,13 +130,23 @@ function forHelper(c: Card): Card {
  * How far a person is through practice. The owner has none (practice is his own rulings). Practice ends once a
  * helper has answered a real check, so practice cards uploaded later don't send them back to it.
  */
-async function practiceDone(db: Db, email: string, owner = false): Promise<{ done: number; total: number }> {
+type Practice = { done: number; total: number; started?: boolean };
+async function practiceDone(db: Db, email: string, owner = false): Promise<Practice> {
   if (owner) return { done: 0, total: 0 };
   const count = async (sql: string, ...b: unknown[]) => (await db.prepare(sql).bind(...b).first<{ n: number }>())?.n ?? 0;
   const done = await count(`SELECT COUNT(DISTINCT a.card_id) AS n FROM answers a JOIN cards c ON c.id = a.card_id WHERE c.practice = 1 AND a.email = ?`, email);
-  if (await count(`SELECT COUNT(*) AS n FROM answers a JOIN cards c ON c.id = a.card_id WHERE c.practice = 0 AND a.email = ?`, email)) return { done, total: done };
+  if (await count(`SELECT COUNT(*) AS n FROM answers a JOIN cards c ON c.id = a.card_id WHERE c.practice = 0 AND a.email = ?`, email)) return { done, total: done, started: true };
   const total = Math.min(PRACTICE, await count("SELECT COUNT(*) AS n FROM cards WHERE practice = 1 AND status = 'open'"));
   return { done: Math.min(done, total), total };
+}
+
+/**
+ * Whether a helper finished practice short of the bar and waits for Raymond. Someone who already answered real checks,
+ * or whom Raymond let in, isn't held; nor is anyone when there is no practice.
+ */
+async function held(db: Db, email: string, p: Practice): Promise<boolean> {
+  if (p.started || !p.total || p.done < p.total || (await practiceScore(db, email)) >= Math.ceil(p.total * PASS)) return false;
+  return !(await db.prepare("SELECT cleared_at FROM helpers WHERE email = ?").bind(email).first<{ cleared_at: string | null }>())?.cleared_at;
 }
 
 const lease = (db: Db, id: string, email: string, now: number) =>
@@ -124,8 +157,9 @@ const lease = (db: Db, id: string, email: string, now: number) =>
  * decided card picked to measure agreement, else the first open card in book order nobody else is looking at.
  * With a book, only that book's cards; cards they were holding in other books go back to the others.
  */
-export async function next(db: Db, email: string, books: string[], now: number, opts: { owner?: boolean; book?: string } = {}): Promise<{ card: Card; practice: { done: number; total: number } } | null> {
+export async function next(db: Db, email: string, books: string[], now: number, opts: { owner?: boolean; book?: string } = {}): Promise<{ card: Card; practice: Practice } | { card: null; held: true } | null> {
   const t = iso(now), practice = await practiceDone(db, email, opts.owner);
+  if (!opts.owner && (await held(db, email, practice))) return { card: null, held: true };
   if (opts.book) {
     if (!books.includes(opts.book)) return null;
     books = [opts.book];
@@ -149,13 +183,13 @@ export async function next(db: Db, email: string, books: string[], now: number, 
   const free = `NOT EXISTS (SELECT 1 FROM answers a WHERE a.card_id = c.id AND a.email = ?)
     AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.card_id = c.id AND l.email <> ? AND l.until > ?)`;
   // Decided cards answered by one helper only, a fixed one in five of them, go to a second helper.
+  // In reading order: books as listed, then chapter and verse.
+  const order = `ORDER BY instr(?, c.book), c.seq`, list = books.join(" ");
   const extras = (await db.prepare(`SELECT c.* FROM cards c WHERE c.practice = 0 AND c.status IN ('decided','applied') AND ${inBooks} AND ${free}
-      AND (SELECT COUNT(DISTINCT a.email) FROM answers a WHERE a.card_id = c.id) = 1 LIMIT 200`).bind(...books, email, email, t).all<CardRow>()).results
+      AND (SELECT COUNT(DISTINCT a.email) FROM answers a WHERE a.card_id = c.id) = 1 ${order} LIMIT 200`).bind(...books, email, email, t, list).all<CardRow>()).results
     .filter((r) => sampled(r.id));
-  const open = (await db.prepare(`SELECT c.* FROM cards c WHERE c.practice = 0 AND c.status = 'open' AND ${inBooks} AND ${free} LIMIT 500`)
-    .bind(...books, email, email, t).all<CardRow>()).results;
-  const rank = (r: CardRow) => books.indexOf(r.book) * 1e7 + r.seq;
-  const pick = [...extras.sort((a, b) => rank(a) - rank(b)), ...open.sort((a, b) => rank(a) - rank(b))][0];
+  const pick = extras[0] ?? (await db.prepare(`SELECT c.* FROM cards c WHERE c.practice = 0 AND c.status = 'open' AND ${inBooks} AND ${free} ${order} LIMIT 1`)
+    .bind(...books, email, email, t, list).first<CardRow>());
   return pick ? hand(pick) : null;
 }
 
@@ -163,7 +197,7 @@ export async function next(db: Db, email: string, books: string[], now: number, 
 
 const validValue = (v: unknown): v is Value =>
   !!v && typeof v === "object" && (("unsure" in v && (v as { unsure: unknown }).unsure === true) ||
-    ("w" in v && ((v as { w: unknown }).w === null || (typeof (v as { w: unknown }).w === "string" && ((v as { w: string }).w.trim() !== "")))));
+    ("w" in v && ((v as { w: unknown }).w === null || (typeof (v as { w: unknown }).w === "string" && ((v as { w: string }).w.trim() !== "") && (v as { w: string }).w.length <= MAX_WORDING))));
 
 /**
  * Saves a helper's answers to a card's spots, frees the card, and settles it. Answers to a practice card come back
@@ -173,9 +207,11 @@ const validValue = (v: unknown): v is Value =>
 export async function answer(db: Db, email: string, cardId: string, answers: SpotAnswer[], now: number):
   Promise<{ status: string; ruled?: { key: string; ruled: Wording | undefined }[]; note?: string }> {
   const row = await db.prepare("SELECT * FROM cards WHERE id = ?").bind(cardId).first<CardRow>();
-  if (!row) throw new Error("That check is no longer here.");
+  if (!row) throw new Told("That check is no longer here.");
   const card = parse(row), keys = new Set(card.spots.map((s) => s.key));
-  if (!answers.length || answers.some((a) => !keys.has(a.key) || !validValue(a.value))) throw new Error("Those answers don't match the check.");
+  // Spots the card no longer has: it was changed on the Mac while the helper had it open.
+  if (answers.some((a) => !keys.has(a.key))) throw new Stale("This check was updated while you had it open. Here it is again.");
+  if (!answers.length || answers.some((a) => !validValue(a.value))) throw new Told(`Those answers don't match the check. A wording can be up to ${MAX_WORDING} letters.`);
   const decided = row.status !== "open" && !row.practice;
   if (decided && (await db.prepare("SELECT 1 AS x FROM answers WHERE card_id = ? AND email = ? LIMIT 1").bind(cardId, email).first())) return { status: row.status };
   const t = iso(now);
@@ -194,10 +230,10 @@ export async function answer(db: Db, email: string, cardId: string, answers: Spo
 const ownerName = { current: "Raymond" };
 export const setOwnerName = (n: string | undefined) => { if (n) ownerName.current = n; };
 
-/** Each spot's helper votes in answer order, with names. */
+/** Each spot's votes in answer order, with names. A removed helper's answers no longer count; Raymond has no row. */
 async function votes(db: Db, cardId: string): Promise<Map<string, Vote[]>> {
   const rows = (await db.prepare(`SELECT a.spot, a.email, a.value, a.at, h.name FROM answers a LEFT JOIN helpers h ON h.email = a.email
-    WHERE a.card_id = ? ORDER BY a.at, a.rowid`).bind(cardId).all<AnswerRow>()).results;
+    WHERE a.card_id = ? AND h.removed_at IS NULL ORDER BY a.at, a.rowid`).bind(cardId).all<AnswerRow>()).results;
   const out = new Map<string, Vote[]>();
   for (const r of rows) out.set(r.spot, [...(out.get(r.spot) ?? []), { name: r.name ?? ownerName.current, value: JSON.parse(r.value) as Value }]);
   return out;
@@ -226,9 +262,9 @@ async function settle(db: Db, cardId: string, now: number): Promise<string> {
 /** Raymond's ruling on a card, final whatever helpers said: used for hard cards, or to overrule. */
 export async function rule(db: Db, cardId: string, answers: { key: string; w: Wording }[], now: number): Promise<void> {
   const row = await db.prepare("SELECT * FROM cards WHERE id = ?").bind(cardId).first<CardRow>();
-  if (!row || row.practice) throw new Error("That check is no longer here.");
+  if (!row || row.practice) throw new Told("That check is no longer here.");
   const card = parse(row), given = new Map(answers.map((a) => [a.key, a.w]));
-  if (card.spots.some((s) => !given.has(s.key))) throw new Error("Answer every spot on the card.");
+  if (card.spots.some((s) => !given.has(s.key))) throw new Told("Answer every spot on the card.");
   const record: Record<string, Outcome> = Object.fromEntries(card.spots.map((s) =>
     [s.key, { status: "decided", wording: given.get(s.key)!, by: [ownerName.current], judge: s.judge !== undefined && s.judge === given.get(s.key) }]));
   await db.prepare("UPDATE cards SET status = 'decided', outcome = ?, decided_at = ?, applied_at = NULL WHERE id = ?").bind(JSON.stringify(record), iso(now), cardId).run();
@@ -264,14 +300,23 @@ export async function markFailed(db: Db, ids: string[]): Promise<void> {
 
 // ---- what people see --------------------------------------------------------------------------------------
 
-/** A person's counts (today, all time, practice) and the book they last checked in. */
-export async function me(db: Db, email: string, now: number, owner = false) {
-  const day = iso(now).slice(0, 10);
+/**
+ * When the person's day began, from their clock's offset in minutes (as `getTimezoneOffset` gives it), else UTC's.
+ */
+export function dayStart(now: number, offset = 0): string {
+  const o = Number.isFinite(offset) && Math.abs(offset) <= 840 ? offset : 0, local = now - o * 60_000;
+  return iso(local - (local % 86_400_000) + o * 60_000);
+}
+
+/** A person's counts (today, all time, practice), the book they last checked in, and whether practice holds them. */
+export async function me(db: Db, email: string, now: number, owner = false, offset = 0) {
+  const day = dayStart(now, offset), practice = await practiceDone(db, email, owner);
   const q = (where: string, ...b: unknown[]) => db.prepare(`SELECT COUNT(DISTINCT a.card_id) AS n FROM answers a JOIN cards c ON c.id = a.card_id WHERE a.email = ? AND c.practice = 0 ${where}`).bind(email, ...b).first<{ n: number }>();
   const last = await db.prepare(`SELECT c.book FROM answers a JOIN cards c ON c.id = a.card_id WHERE a.email = ? AND c.practice = 0 ORDER BY a.at DESC LIMIT 1`).bind(email).first<{ book: string }>();
   return {
     today: (await q("AND a.at >= ?", day))?.n ?? 0, total: (await q(""))?.n ?? 0, book: last?.book,
-    practice: { ...(await practiceDone(db, email, owner)), score: await practiceScore(db, email) },
+    practice: { done: practice.done, total: practice.total, score: await practiceScore(db, email) },
+    held: !owner && (await held(db, email, practice)),
   };
 }
 

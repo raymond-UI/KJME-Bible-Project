@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { answersOf, hardChoices, keepTyped, practiceRows, progressRows, ruling, shown, verses, type SpotView } from "./logic";
+import { answersOf, hardChoices, keepTyped, practiceRows, progressRows, ruling, shown, shuffled, verses, draftOf, failMessage, shuffleSpots, emptyPicks, type SpotView } from "./logic";
 
 const verse = "Thus says the LORD; in the cities of the vale, and of him that telleth them.";
 const spot = (kjv: string, opts: string[] = [], v = "JER.33.13", text = verse): SpotView => {
@@ -80,4 +80,34 @@ test("choosing Write my own again keeps the words typed, and a ruling keeps spot
   expect(ruling([vale, telleth], { [vale.key]: { own: " dale " }, [telleth.key]: { w: "counts" } })).toEqual([{ key: vale.key, w: "dale" }, { key: telleth.key, w: "counts" }]);
   expect(ruling([vale], { [vale.key]: { unsure: true } })).toEqual([{ key: vale.key, w: null }]);
   expect(ruling([vale], {})).toEqual([{ key: vale.key, w: null }]);
+});
+
+test("options come in an order fixed by the card, not always keep first", () => {
+  const opts = spot("vale", ["valley", "dale", "glen"]).options;
+  expect(shuffled(opts, "card-1")).toEqual(shuffled(opts, "card-1"));
+  expect(shuffled(opts, "card-1").map((o) => o.label).sort()).toEqual(opts.map((o) => o.label).sort());
+  const firsts = new Set(Array.from({ length: 20 }, (_, i) => shuffled(opts, `card-${i}`)[0]!.label));
+  expect(firsts.size).toBeGreaterThan(1);
+});
+
+test("a saved draft comes back only if it fits the card", () => {
+  expect(draftOf(JSON.stringify({ picks: [{ w: "x" }, null], reason: "r" }), 2)).toEqual({ picks: [{ w: "x" }, undefined], reason: "r" });
+  expect(draftOf(JSON.stringify({ picks: [{ w: "x" }] }), 2)).toBeNull();
+  expect(draftOf(null, 1)).toBeNull();
+});
+
+test("a failed request says what happened in plain words", () => {
+  expect(failMessage({ type: "opaqueredirect", status: 0, ok: false }, undefined)).toContain("sign-in ran out");
+  expect(failMessage({ type: "basic", status: 401, ok: false }, undefined)).toContain("sign-in ran out");
+  expect(failMessage({ type: "basic", status: 400, ok: false }, "Add a name.")).toBe("Add a name.");
+  expect(failMessage({ type: "basic", status: 500, ok: false }, undefined)).toBe("Something went wrong (500).");
+  expect(failMessage({ type: "basic", status: 200, ok: true }, undefined)).toBeNull();
+});
+
+test("each spot's options get the card's own order", () => {
+  const options = ["a", "b", "c", "d"].map((label) => ({ label }));
+  const view = { spots: [{ key: "1|x", options: [...options] }] } as unknown as Parameters<typeof shuffleSpots>[0];
+  expect(shuffleSpots(view, "P:1")).toBe(1);
+  expect(view.spots[0].options.map((o) => o.label).sort()).toEqual(["a", "b", "c", "d"]);
+  expect(emptyPicks(2)).toEqual({ picks: [undefined, undefined], reason: "" });
 });

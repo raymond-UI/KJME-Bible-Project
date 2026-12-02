@@ -43,6 +43,20 @@ export function holdLock(path: string): void {
   throw new Error(`could not lock ${path}`);
 }
 
+/**
+ * Take `<path>.lock` like `holdLock`, but wait for a live holder to finish (up to `ms`) instead of failing at once.
+ * The viewer and the team sync both save rulings; each waits its turn rather than one of them failing.
+ */
+export function waitLock(path: string, ms = 120_000, pause = 250): void {
+  const until = Date.now() + ms;
+  for (;;) {
+    try { return holdLock(path); } catch (e) {
+      if (!/is in use/.test(String(e)) || Date.now() > until) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pause);
+    }
+  }
+}
+
 export function appendJsonl(path: string, record: unknown): void {
   mkdirSync(dirname(path), { recursive: true });
   appendFileSync(path, JSON.stringify(record) + "\n");

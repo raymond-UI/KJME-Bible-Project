@@ -4,8 +4,8 @@ import type { Wording } from "../src/rule";
 import type { Card } from "../src/types";
 import { answersOf, hardChoices, homeBook, practiceRows, progressRows, shown, verses, type CardView, type HardAnswer, type Pick, type SpotView } from "./logic";
 
-export interface Me { name: string; owner: boolean; today: number; total: number; book?: string; practice: { done: number; total: number; score: number } }
-export interface Helper { email: string; name: string; added_at: string; total: number; today: number; practice: { done: number; total: number; score: number }; agreement: { same: number; of: number } }
+export interface Me { name: string; owner: boolean; today: number; total: number; book?: string; practice: { done: number; total: number; score: number }; held?: boolean }
+export interface Helper { email: string; name: string; added_at: string; total: number; today: number; practice: { done: number; total: number; score: number }; held?: boolean; agreement: { same: number; of: number } }
 export interface Hard { card: Card; answers: HardAnswer[]; unsaved?: boolean }
 export type Progress = { books: Record<string, Record<string, number>>; active?: Record<string, number>; order: string[] };
 export type PracticeResult = { ruled: { key: string; ruled: Wording | undefined }[]; note?: string };
@@ -99,8 +99,12 @@ function progLine(c: Check, today: number): string {
   return `<div class="prog"><span>${label}</span><div class="meter"><i style="width:${width}%"></i></div></div>`;
 }
 
-export function check(c: Check | null | undefined, today: number, busy: boolean, book?: string): string {
+/** A helper whose practice fell short of the bar, until Raymond lets them in. */
+const HELD = `<main class="pad narrow"><h1 class="t">Thanks for doing the practice</h1><p class="sub">Raymond will look over your answers and let you know when you can start on real checks.</p></main>`;
+
+export function check(c: Check | null | undefined, today: number, busy: boolean, book?: string, held = false): string {
   if (c === undefined) return loading("narrow");
+  if (c === null && held) return HELD;
   if (c === null) return book
     ? `<main class="pad narrow"><h1 class="t">${esc(bookName(book))} is done for now</h1><p class="sub">There are no checks waiting for you in it. Thank you.</p><a class="btn" href="#/home">Pick another book</a></main>`
     : `<main class="pad narrow"><h1 class="t">All done for now</h1><p class="sub">There are no checks waiting for you. Thank you.</p><a class="btn ghost" href="#/home">Home</a></main>`;
@@ -166,6 +170,7 @@ function books(me: Me, progress: Progress | undefined): string {
 }
 
 export function home(me: Me, progress: Progress | undefined): string {
+  if (me.held) return HELD;
   const first = me.total === 0 && me.practice.done === 0, p = me.practice, practising = p.done < p.total;
   return `<main class="pad narrow">
     <h1 class="t">${first ? "Welcome" : "Thank you"}, ${esc(me.name)}</h1>
@@ -177,12 +182,12 @@ export function home(me: Me, progress: Progress | undefined): string {
 // ---- Raymond's pages --------------------------------------------------------------------------------------
 
 function helperRow(h: Helper): string {
-  const practice = h.practice.done < h.practice.total ? `${h.practice.done} of ${h.practice.total} done` : `${h.practice.score} of ${h.practice.total}`;
+  const practice = h.practice.done < h.practice.total ? `${h.practice.done} of ${h.practice.total} done` : `${h.practice.score} of ${h.practice.total}${when(h.held, ` <span class="pill call">waiting</span>`)}`;
   const agree = h.agreement.of ? `${Math.round(pct(h.agreement.same, h.agreement.of))}% <span class="small">of ${n(h.agreement.of)}</span>` : `<span class="small">none yet</span>`;
   return `<tr>
     <td><span class="who-cell"><span class="av">${esc(h.name.slice(0, 1))}</span><span>${esc(h.name)}<br><span class="small">${esc(h.email)}</span></span></span></td>
     <td class="n">${practice}</td><td class="n">${n(h.total)}</td><td class="n">${n(h.today)}</td><td class="n">${agree}</td>
-    <td><button class="link" data-act="remove" data-email="${esc(h.email)}" data-name="${esc(h.name)}">Remove</button></td>
+    <td class="n">${when(h.held, `<button class="btn small-btn" data-act="clear" data-email="${esc(h.email)}" data-name="${esc(h.name)}">Let in</button> `)}<button class="link" data-act="remove" data-email="${esc(h.email)}" data-name="${esc(h.name)}">Remove</button></td>
   </tr>`;
 }
 
@@ -206,11 +211,11 @@ export function teamPage(team: Helper[] | undefined, busy: boolean, applicants?:
     <tr><th>Helper</th><th>Practice</th><th>Answered</th><th>Today</th><th>Matched the final answer</th><th></th></tr>${team.map(helperRow).join("")}</table></div>`;
   return `<main class="pad wide">
     <form class="add" data-form="add">
-      <label><span class="l">First name</span><input class="field" name="name" required autocomplete="off"></label>
+      <label><span class="l">Name</span><input class="field" name="name" required autocomplete="off"></label>
       <label><span class="l">Email</span><input class="field" name="email" type="email" required autocomplete="off"></label>
       <button class="btn" type="submit"${disabled(busy)}>Add helper</button>
     </form>
-    <p class="small">They can sign in at this site's address with that email straight away. Send them the link yourself.</p>
+    <p class="small">They can sign in with that email straight away. Adding someone copies a message you can paste to them. A helper who matches you on fewer than 7 in 10 practice checks waits for you to let them in.</p>
     ${asked(applicants, busy)}
     ${applicants?.length ? `<h2 class="t2">Helpers</h2>` : ""}
     ${table}

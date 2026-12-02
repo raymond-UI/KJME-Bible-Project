@@ -1,7 +1,7 @@
 // The decision rule, kept pure so it can be tested on its own. One "spot" is one disputed span in one verse; a
 // card holds one or more. Each spot is decided on its own: the judge's answer counts as one vote, each helper's as
 // one, and "Not sure" counts as none. Two matching votes that nothing else equals decide it. A spot still undecided
-// after three helpers goes to Raymond.
+// after three real answers, or after five people looked at it, goes to Raymond.
 
 /** A wording for a spot: a string changes the KJV words, null keeps them. */
 export type Wording = string | null;
@@ -14,8 +14,10 @@ export type Outcome =
   | { status: "decided"; wording: Wording; by: string[]; judge: boolean }
   | { status: "hard" };
 
-/** Helpers a spot may ask before it goes to Raymond. */
-const MAX_HELPERS = 3;
+/** Real answers a spot may gather before it goes to Raymond. */
+const MAX_ANSWERS = 3;
+/** People who may look at a spot, "Not sure" included, before it goes to Raymond, so it can't go round for ever. */
+const MAX_PEOPLE = 5;
 
 /** The form two wordings are compared in: case, spacing and edge punctuation don't make them differ. */
 export const norm = (w: Wording): string => (w === null ? "\u0000keep" : w.toLowerCase().replace(/\s+/g, " ").replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, ""));
@@ -63,7 +65,8 @@ export function decide(judge: Wording | undefined, votes: Vote[], listed: Wordin
     const wording = listed.find((w) => norm(w) === norm(top.wording)) ?? top.wording;
     return { status: "decided", wording, by: top.by, judge: top.judge };
   }
-  return votes.length >= MAX_HELPERS ? { status: "hard" } : { status: "open" };
+  const real = votes.filter((v) => "w" in v.value).length;
+  return real >= MAX_ANSWERS || votes.length >= MAX_PEOPLE ? { status: "hard" } : { status: "open" };
 }
 
 /** A card's state from its spots: open while any spot is, hard if any went to Raymond, else decided. */

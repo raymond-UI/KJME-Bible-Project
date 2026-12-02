@@ -1,7 +1,7 @@
 // kjmebible.com: the public reader (static files in public/) and one endpoint, "Become a reviewer".
 // Requests go into the review site's database, where Raymond adds people as helpers or lets them go.
 import { apply, sender, tidy } from "../../team/src/apply";
-import { crossSite, json } from "../../team/src/http";
+import { crossSite, failure, json } from "../../team/src/http";
 import type { Db } from "../../team/src/store";
 
 export interface Env {
@@ -20,7 +20,7 @@ export async function join(req: Request, env: Env, now = Date.now()): Promise<Re
     await apply(env.DB, a, await sender(req.headers.get("cf-connecting-ip") ?? "local", now), now);
     return json({ ok: true });
   } catch (e) {
-    return json({ error: e instanceof Error ? e.message : "That didn't send." }, 400);
+    return failure(e);
   }
 }
 

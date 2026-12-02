@@ -3,16 +3,39 @@
 // data attributes to small handlers. Anything with a decision in it lives in logic.ts or views.ts, where it is tested.
 import "./app.css";
 import type { Card } from "../src/types";
-import { answersOf, keepTyped, ruling, type CardView, type Pick } from "./logic";
+import { answersOf, draftOf, emptyPicks, failMessage, keepTyped, ruling, shuffleSpots, type CardView, type Pick } from "./logic";
 import { bookIn, check, practiceOver, staleCheck, hardPage, home, pageFor, progressPage, shell, signedOut, teamPage, type Applicant, type Check, type Hard, type Helper, type Me, type Page, type PracticeResult, type Progress } from "./views";
 
+/** A failed request, with its status: 409 means the check changed while it was open. */
+class ApiError extends Error { constructor(message: string, readonly status: number) { super(message); } }
+
+async function reach(path: string, init: RequestInit): Promise<Response> {
+  try { return await fetch(path, { ...init, credentials: "same-origin", redirect: "manual" }); }
+  catch { throw new ApiError("Couldn't reach the site. Check your connection and try again.", 0); }
+}
+
+const initOf = (method: string, body?: unknown): RequestInit =>
+  body === undefined ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
+
 async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const init: RequestInit = body === undefined ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
-  const r = await fetch(path, { ...init, credentials: "same-origin" });
+  const r = await reach(path, initOf(method, body));
   const data = (await r.json().catch(() => ({}))) as T & { error?: string };
-  if (!r.ok) throw new Error(data.error ?? `Something went wrong (${r.status}).`);
+  const m = failMessage(r, data.error);
+  if (m) throw new ApiError(m, r.status);
   return data;
 }
+
+// ---- drafts: a helper's picks survive a reload (after a sign-in runs out, say) until they are sent --------------
+
+const draftKey = (id: string) => `kjme-draft:${id}`;
+function saveDraft(): void {
+  const c = state.check;
+  if (c && !c.result) try { sessionStorage.setItem(draftKey(c.card.id), JSON.stringify({ picks: c.picks, reason: c.reason })); } catch { /* storage full or off */ }
+}
+function draftFor(id: string, spots: number): ReturnType<typeof draftOf> {
+  try { return draftOf(sessionStorage.getItem(draftKey(id)), spots); } catch { return null; }
+}
+const dropDraft = (id: string) => { try { sessionStorage.removeItem(draftKey(id)); } catch { /* storage off */ } };
 
 const state: {
   me?: Me; error?: string; toast?: string; busy: boolean;
@@ -25,7 +48,7 @@ const app = document.getElementById("app")!;
 
 const BODIES: Record<Page, () => string> = {
   home: () => home(state.me!, state.progress),
-  check: () => check(state.check, state.me?.today ?? 0, state.busy, bookIn(location.hash)),
+  check: () => check(state.check, state.me?.today ?? 0, state.busy, bookIn(location.hash), state.me?.held === true),
   team: () => teamPage(state.team, state.busy, state.applicants),
   progress: () => progressPage(state.progress),
   hard: () => hardPage(state.hard, state.hardAt, state.hardPicks, state.busy),
@@ -77,7 +100,7 @@ function toast(msg: string): void {
 
 // ---- loading ----------------------------------------------------------------------------------------------
 
-const loadMe = async () => { state.me = await api<Me>("GET", "/api/me"); };
+const loadMe = async () => { state.me = await api<Me>("GET", `/api/me?tz=${new Date().getTimezoneOffset()}`); };
 const loadProgress = async () => { state.progress = await api<Progress>("GET", "/api/progress"); };
 const loadHard = async () => { state.hard = (await api<{ cards: Hard[] }>("GET", "/api/hard")).cards; };
 const loadTeam = async () => {
@@ -85,14 +108,21 @@ const loadTeam = async () => {
   state.team = t.helpers; state.applicants = a.applicants;
 };
 
-type Next = { card: Card | null; practice?: { done: number; total: number } };
-const checkOf = (r: Next): Check | null =>
-  r.card ? { card: r.card, practice: r.practice ?? { done: 0, total: 0 }, picks: (r.card.view as CardView).spots.map(() => undefined), reason: "" } : null;
+type Next = { card: Card | null; practice?: { done: number; total: number }; held?: boolean };
+
+/** A check from the server, its options in the card's own order and any unsent draft put back. */
+function checkOf(r: Next): Check | null {
+  if (!r.card) return null;
+  const spots = shuffleSpots(r.card.view as CardView, r.card.id);
+  return { card: r.card, practice: r.practice ?? { done: 0, total: 0 }, ...(draftFor(r.card.id, spots) ?? emptyPicks(spots)) };
+}
 
 async function loadCheck(): Promise<void> {
   state.check = undefined; render();
   const book = bookIn(location.hash);
-  state.check = checkOf(await api<Next>("GET", `/api/next${book ? `?book=${book}` : ""}`));
+  const r = await api<Next>("GET", `/api/next${book ? `?book=${book}` : ""}`);
+  if (r.held && state.me) state.me.held = true;
+  state.check = checkOf(r);
   scrollTo(0, 0);
 }
 
@@ -119,10 +149,15 @@ async function afterSend(c: Check, r: { status: string } & Partial<PracticeResul
   scrollTo(0, 0);
 }
 
+/** Sends the answers. A check changed while it was open comes back fresh, with the reason the send failed. */
 async function send(): Promise<void> {
   const c = state.check;
   if (!c) return;
-  const r = await api<{ status: string } & Partial<PracticeResult>>("POST", "/api/answer", { card: c.card.id, answers: answersFor(c) });
+  const r = await api<{ status: string } & Partial<PracticeResult>>("POST", "/api/answer", { card: c.card.id, answers: answersFor(c) }).catch(async (e: unknown) => {
+    if (e instanceof ApiError && e.status === 409) { dropDraft(c.card.id); await loadCheck(); }
+    throw e;
+  });
+  dropDraft(c.card.id);
   await loadMe();
   await afterSend(c, r);
 }
@@ -141,6 +176,13 @@ async function removeHelper(email: string): Promise<void> {
   await loadTeam();
 }
 
+/** Copies a welcome message for a new helper, so Raymond can paste it to them; says so, or what to send if it can't. */
+async function invite(name: string): Promise<void> {
+  const text = `Hi ${name}, you're on the KJME review team. Go to ${location.origin} and sign in with this email address; you'll be sent a code. You'll start with a few practice checks.`;
+  try { await navigator.clipboard.writeText(text); toast(`Added ${name}. A welcome message is copied; paste it to them.`); }
+  catch { toast(`Added ${name}. Send them ${location.origin} to sign in.`); }
+}
+
 const parsePick = (s: string | undefined): Pick | undefined => { try { return JSON.parse(s ?? "") as Pick; } catch { return undefined; } };
 
 function allUnsure(): void {
@@ -156,7 +198,8 @@ const ACTIONS: Record<string, (d: DOMStringMap) => void> = {
   // The last practice card leads home, to pick a book.
   next: () => { if (practiceOver(location.hash, state.me?.practice)) location.hash = "#/home"; else void run(loadCheck); },
   remove: (d) => { if (d.email && confirm(`Remove ${d.name}? Their answers stay, but they can no longer sign in.`)) void run(() => removeHelper(d.email!)); },
-  accept: (d) => { if (d.email) void run(async () => { const r = await api<{ name: string }>("POST", "/api/applicants/add", { email: d.email }); await loadTeam(); toast(`Added ${r.name}. Send them the link yourself.`); }); },
+  accept: (d) => { if (d.email) void run(async () => { const r = await api<{ name: string }>("POST", "/api/applicants/add", { email: d.email }); await loadTeam(); await invite(r.name); }); },
+  clear: (d) => { if (d.email && confirm(`Let ${d.name} start on real checks?`)) void run(async () => { await api("POST", "/api/helpers/clear", { email: d.email }); await loadTeam(); }); },
   dismiss: (d) => { if (d.email && confirm(`Dismiss ${d.name}'s request?`)) void run(async () => { await api("DELETE", `/api/applicants?email=${encodeURIComponent(d.email!)}`); await loadTeam(); }); },
   rule: (d) => { if (d.card) void run(() => ruleCard(d.card!)); },
 };
@@ -165,7 +208,7 @@ function pickSpot(d: DOMStringMap): void {
   if (!state.check) return;
   const i = Number(d.pick), p = parsePick(d.val);
   state.check.picks[i] = keepTyped(p, state.check.picks[i]);
-  state.error = undefined; render();
+  state.error = undefined; saveDraft(); render();
   if (p && "own" in p) document.getElementById(`own-${i}`)?.focus();
 }
 
@@ -189,9 +232,9 @@ app.addEventListener("click", (e) => {
 });
 
 const INPUTS: Record<string, (t: HTMLInputElement) => void> = {
-  own: (t) => { if (state.check) { state.check.picks[Number(t.dataset.own)] = { own: t.value }; refresh(); } },
+  own: (t) => { if (state.check) { state.check.picks[Number(t.dataset.own)] = { own: t.value }; saveDraft(); refresh(); } },
   hown: (t) => { state.hardPicks[t.dataset.hown!] = { own: t.value }; refresh(); },
-  reason: (t) => { if (state.check) state.check.reason = t.value; },
+  reason: (t) => { if (state.check) { state.check.reason = t.value; saveDraft(); } },
 };
 
 app.addEventListener("input", (e) => {
@@ -205,7 +248,7 @@ app.addEventListener("submit", (e) => {
   if (f.dataset.form !== "add") return;
   e.preventDefault();
   const data = new FormData(f), name = String(data.get("name") ?? ""), email = String(data.get("email") ?? "");
-  void run(async () => { await api("POST", "/api/helpers", { name, email }); await loadTeam(); toast(`Added ${name.trim().split(/\s+/)[0]}.`); });
+  void run(async () => { const h = await api<{ name: string }>("POST", "/api/helpers", { name, email }); await loadTeam(); await invite(h.name); });
 });
 
 const show = () => run(LOADS[page()]);

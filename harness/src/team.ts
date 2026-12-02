@@ -243,9 +243,15 @@ export function applyArgs(d: Decided, data: BookData): string[] {
   return ["resolve", "--run", d.run, "--batch", batch, "--answers", JSON.stringify(answers), "--by", decidedBy(d)];
 }
 
-/** How saving a decided card went: saved, already ruled by Raymond (his ruling stands), or it no longer fits. */
-export type Saved = "saved" | "ruled" | "failed";
-export const savedAs = (ok: boolean, out: string): Saved => (ok ? "saved" : /no open escalation/i.test(out) ? "ruled" : "failed");
+/**
+ * How saving a decided card went: saved, already ruled by Raymond (his ruling stands), no longer fits the text (it
+ * goes to him), or failed for some other reason (a busy file, a crash), so it stays decided and is tried again.
+ */
+export type Saved = "saved" | "ruled" | "failed" | "retry";
+/** The harness's errors for wording that can't be set into the text, as the checks and `applyAnswers` word them. */
+const NO_FIT = /is not in the provisional text|is not in this passage|no answer for|has no provisional text|^Error: [0-9A-Z]{3}\.\d+\.\d+ [\w-]+: /m;
+export const savedAs = (ok: boolean, out: string): Saved =>
+  ok ? "saved" : /no open escalation/i.test(out) ? "ruled" : NO_FIT.test(out) ? "failed" : "retry";
 
 /** The error line from a harness command's output. */
 export const firstError = (out: string): string => out.split("\n").find((l) => l.startsWith("Error")) ?? out.split("\n")[0] ?? "";

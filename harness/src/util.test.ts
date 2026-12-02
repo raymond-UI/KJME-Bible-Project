@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { extractJson, limiter } from "./util.js";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { extractJson, limiter, waitLock } from "./util.js";
 
 test("a limiter runs at most n at once and runs every one", async () => {
   const run = limiter(2);
@@ -24,4 +27,14 @@ test("extractJson reads fenced JSON and drops a closing bracket that matches not
   expect(extractJson('Here:\n```json\n{"a":[1,{"b":"x]}"}]}\n```')).toEqual({ a: [1, { b: "x]}" }] });
   expect(extractJson('{"ranking":["A"],"summary":"A wins."],"next":[]} trailing')).toEqual({ ranking: ["A"], summary: "A wins.", next: [] });
   expect(() => extractJson('{"a":[1,2')).toThrow("unterminated");
+});
+
+test("waitLock waits for a live holder, then gives up; a free lock it takes at once", () => {
+  const dir = mkdtempSync(join(tmpdir(), "kjme-lock-")), busy = join(dir, "busy"), free = join(dir, "free");
+  writeFileSync(`${busy}.lock`, "1"); // pid 1 is always alive
+  const t = Date.now();
+  expect(() => waitLock(busy, 300, 50)).toThrow("is in use");
+  expect(Date.now() - t).toBeGreaterThanOrEqual(250);
+  waitLock(free, 300, 50);
+  expect(readFileSync(`${free}.lock`, "utf8")).toBe(String(process.pid));
 });

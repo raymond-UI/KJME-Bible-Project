@@ -26,10 +26,14 @@ test("still split after three helpers goes to Raymond", () => {
   expect(decide("a", [v("1", "b"), v("2", "c"), v("3", "b")])).toMatchObject({ status: "decided", wording: "b" });
 });
 
-test("Not sure counts as no vote but uses up a helper", () => {
+test("Not sure counts as no vote: Raymond gets a spot after three real answers or five people", () => {
   expect(decide("a", [unsure("1")]).status).toBe("open");
   expect(decide("a", [unsure("1"), v("2", "a")])).toMatchObject({ status: "decided", by: ["2"] });
-  expect(decide("a", [unsure("1"), unsure("2"), unsure("3")]).status).toBe("hard");
+  expect(decide("a", [unsure("1"), unsure("2"), unsure("3")]).status).toBe("open");
+  expect(decide("a", [unsure("1"), unsure("2"), unsure("3"), unsure("4")]).status).toBe("open");
+  expect(decide("a", [unsure("1"), unsure("2"), unsure("3"), unsure("4"), unsure("5")]).status).toBe("hard");
+  expect(decide("a", [v("1", "b"), unsure("2"), v("3", "c"), v("4", "d")]).status).toBe("hard");
+  expect(decide("a", [v("1", "b"), unsure("2"), v("3", "c")]).status).toBe("open");
 });
 
 test("with no judge answer two helpers must agree", () => {
