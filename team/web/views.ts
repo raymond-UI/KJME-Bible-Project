@@ -2,12 +2,12 @@
 // text from a card or a person goes through `esc`.
 import type { Wording } from "../src/rule";
 import type { Card } from "../src/types";
-import { answersOf, hardChoices, practiceRows, progressRows, shown, verses, type CardView, type HardAnswer, type Pick, type SpotView } from "./logic";
+import { answersOf, hardChoices, homeBook, practiceRows, progressRows, shown, verses, type CardView, type HardAnswer, type Pick, type SpotView } from "./logic";
 
-export interface Me { name: string; owner: boolean; today: number; total: number; practice: { done: number; total: number; score: number } }
+export interface Me { name: string; owner: boolean; today: number; total: number; book?: string; practice: { done: number; total: number; score: number } }
 export interface Helper { email: string; name: string; added_at: string; total: number; today: number; practice: { done: number; total: number; score: number }; agreement: { same: number; of: number } }
 export interface Hard { card: Card; answers: HardAnswer[]; unsaved?: boolean }
-export type Progress = { books: Record<string, Record<string, number>>; order: string[] };
+export type Progress = { books: Record<string, Record<string, number>>; active?: Record<string, number>; order: string[] };
 export type PracticeResult = { ruled: { key: string; ruled: Wording | undefined }[]; note?: string };
 export interface Check { card: Card; practice: { done: number; total: number }; picks: (Pick | undefined)[]; reason: string; result?: PracticeResult }
 export type Page = "home" | "check" | "team" | "progress" | "hard";
@@ -26,9 +26,19 @@ const PAGES: Page[] = ["home", "check", "team", "progress", "hard"];
 const OWNER_ONLY: Page[] = ["team", "progress", "hard"];
 /** The page a location hash asks for; owner pages, or anything unknown, fall back to home for helpers. */
 export function pageFor(hash: string, owner: boolean): Page {
-  const p = hash.replace(/^#\/?/, "") as Page;
+  const p = hash.replace(/^#\/?/, "").replace(/^check\/.*/, "check") as Page;
   return PAGES.includes(p) && (owner || !OWNER_ONLY.includes(p)) ? p : "home";
 }
+
+/** The book a check address names (#/check/JER), if any. */
+export const bookIn = (hash: string): string | undefined => /^#\/?check\/([0-9A-Z]{3})$/i.exec(hash)?.[1]?.toUpperCase();
+
+/** Whether the check on screen is stale: none yet, "All done", a practice result, or from another book than the address. */
+export const staleCheck = (c: Check | null | undefined, book: string | undefined): boolean =>
+  !c || !!c.result || (!!book && !c.card.practice && c.card.book !== book);
+
+/** Whether Next after a practice result should go home to pick a book: practice is over and no book was picked. */
+export const practiceOver = (hash: string, p: Me["practice"] | undefined): boolean => !bookIn(hash) && !!p && p.done >= p.total;
 
 /** Before signing in works: the name of the site and why it can't go on. */
 export const signedOut = (error: string | undefined) => `<main class="pad narrow"><h1 class="t">KJME review</h1><p class="sub">${esc(error)}</p></main>`;
@@ -84,14 +94,16 @@ function why(v: CardView): string {
 }
 
 function progLine(c: Check, today: number): string {
-  const label = c.card.practice ? `Practice ${Math.min(c.practice.done + 1, c.practice.total)} of ${c.practice.total}` : `${n(today)} answered today`;
+  const label = c.card.practice ? `Practice ${Math.min(c.practice.done + 1, c.practice.total)} of ${c.practice.total}` : `${esc(bookName(c.card.book))} · ${n(today)} answered today`;
   const width = c.card.practice ? pct(c.practice.done, c.practice.total) : Math.min(100, today);
   return `<div class="prog"><span>${label}</span><div class="meter"><i style="width:${width}%"></i></div></div>`;
 }
 
-export function check(c: Check | null | undefined, today: number, busy: boolean): string {
+export function check(c: Check | null | undefined, today: number, busy: boolean, book?: string): string {
   if (c === undefined) return loading("narrow");
-  if (c === null) return `<main class="pad narrow"><h1 class="t">All done for now</h1><p class="sub">There are no checks waiting for you. Thank you.</p><a class="btn ghost" href="#/home">Home</a></main>`;
+  if (c === null) return book
+    ? `<main class="pad narrow"><h1 class="t">${esc(bookName(book))} is done for now</h1><p class="sub">There are no checks waiting for you in it. Thank you.</p><a class="btn" href="#/home">Pick another book</a></main>`
+    : `<main class="pad narrow"><h1 class="t">All done for now</h1><p class="sub">There are no checks waiting for you. Thank you.</p><a class="btn ghost" href="#/home">Home</a></main>`;
   const v = c.card.view as CardView;
   if (c.result) return practiceResult(v, c.result, c.picks);
   const ready = !("missing" in answersOf(v.spots, c.picks, ""));
@@ -131,34 +143,34 @@ const FIRST_VISIT = `<p class="sub">You'll see one passage at a time, with the K
     <div class="li"><span class="pill">Not sure</span><span class="grow">Pass it to someone else. That's fine.</span></div>
   </div>`;
 
-function practiceLine(me: Me): string {
-  const p = me.practice;
-  if (p.done >= p.total) return when(p.total, `<p class="small">Practice: you matched Raymond on ${p.score} of ${p.total}.</p>`);
-  if (p.done) return `<p>Practice: ${p.done} of ${p.total} done.</p>`;
-  return `<p>First, ${p.total} practice checks ${me.owner ? "you have" : "Raymond has"} already ruled, so you can see how your answers compare.</p>`;
+const practiceLine = ({ done, total }: Me["practice"]) =>
+  done ? `<p>Practice: ${done} of ${total} done.</p>` : `<p>First, ${total} practice checks Raymond has already ruled, so you can see how your answers compare.</p>`;
+
+const OT = new Set(Object.keys(BOOKS).slice(0, 39));
+type BookRow = ReturnType<typeof progressRows>[number];
+
+function bookRow(r: BookRow, people: number, here: boolean): string {
+  const finished = r.open === 0, count = finished ? "Done" : r.done ? `${n(r.done)} of ${n(r.total)}` : n(r.total);
+  return `<a class="book${here ? " here" : ""}${finished ? " done" : ""}" href="#/check/${esc(r.book)}"><b>${esc(bookName(r.book))}</b><span class="n">${count}</span>${when(people, `<span class="small people">${people === 1 ? "1 person" : `${n(people)} people`} this week</span>`)}${when(r.done && !finished, `<span class="meter"><i style="width:${pct(r.done, r.total)}%"></i></span>`)}</a>`;
 }
 
-function bookCard(progress: Progress | undefined): string {
-  const rows = progress ? progressRows(progress.books, progress.order) : [];
-  const book = rows.find((b) => b.open) ?? rows[0];
-  if (!book) return "";
+/** Every book with its checks and how many people are in it, and a button to carry on (or start where few are). */
+function books(me: Me, progress: Progress | undefined): string {
+  if (!progress) return `<p class="small">Loading…</p>`;
+  const rows = progressRows(progress.books, progress.order), active = progress.active ?? {}, go = homeBook(rows, active, me.book);
+  const list = (title: string, part: BookRow[]) => when(part.length, `<div class="sect">${title}</div>${part.map((r) => bookRow(r, active[r.book] ?? 0, r.book === go?.row.book)).join("")}`);
   const done = rows.reduce((a, b) => a + b.done, 0), total = rows.reduce((a, b) => a + b.total, 0);
-  return `<div class="card">
-    <div class="row-between"><b>${esc(bookName(book.book))}</b><span class="small">${n(book.done)} of ${n(book.total)} checks done</span></div>
-    <div class="meter"><i style="width:${pct(book.done, book.total)}%"></i></div>
-    ${when(rows.length > 1, `<p class="small">All books: ${n(done)} of ${n(total)} checks done.</p>`)}
-  </div>`;
+  return `${go ? `<a class="btn wide" href="#/check/${esc(go.row.book)}">${go.carry ? `Carry on with ${esc(bookName(go.row.book))}<small>${n(go.row.open)} left</small>` : `Start with ${esc(bookName(go.row.book))}`}</a>` : `<p class="sub">Every check is done for now.</p>`}
+    ${list("Old Testament", rows.filter((r) => OT.has(r.book)))}${list("New Testament", rows.filter((r) => !OT.has(r.book)))}
+    ${when(total, `<p class="small total">All books: ${n(done)} of ${n(total)} checks done.</p>`)}`;
 }
 
 export function home(me: Me, progress: Progress | undefined): string {
-  const first = me.total === 0 && me.practice.done === 0, p = me.practice;
-  const go = p.done >= p.total ? "Next check" : p.done ? "Go on with practice" : "Start practice";
+  const first = me.total === 0 && me.practice.done === 0, p = me.practice, practising = p.done < p.total;
   return `<main class="pad narrow">
     <h1 class="t">${first ? "Welcome" : "Thank you"}, ${esc(me.name)}</h1>
     ${first ? FIRST_VISIT : `<p class="sub">${n(me.today)} answered today, ${n(me.total)} in all.</p>`}
-    ${practiceLine(me)}
-    ${bookCard(progress)}
-    <a class="btn wide" href="#/check">${go}</a>
+    ${practising ? `${practiceLine(p)}<a class="btn wide" href="#/check">${p.done ? "Go on with practice" : "Start practice"}</a><p class="small total">After practice you'll pick a book.</p>` : books(me, progress)}
   </main>`;
 }
 

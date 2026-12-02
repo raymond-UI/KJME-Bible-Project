@@ -103,9 +103,16 @@ function forHelper(c: Card): Card {
   return { ...c, spots: c.spots.map(({ key }) => ({ key })), note: undefined };
 }
 
-async function practiceDone(db: Db, email: string): Promise<{ done: number; total: number }> {
-  const total = Math.min(PRACTICE, (await db.prepare("SELECT COUNT(*) AS n FROM cards WHERE practice = 1 AND status = 'open'").first<{ n: number }>())?.n ?? 0);
-  const done = (await db.prepare(`SELECT COUNT(DISTINCT a.card_id) AS n FROM answers a JOIN cards c ON c.id = a.card_id WHERE c.practice = 1 AND a.email = ?`).bind(email).first<{ n: number }>())?.n ?? 0;
+/**
+ * How far a person is through practice. The owner has none (practice is his own rulings). Practice ends once a
+ * helper has answered a real check, so practice cards uploaded later don't send them back to it.
+ */
+async function practiceDone(db: Db, email: string, owner = false): Promise<{ done: number; total: number }> {
+  if (owner) return { done: 0, total: 0 };
+  const count = async (sql: string, ...b: unknown[]) => (await db.prepare(sql).bind(...b).first<{ n: number }>())?.n ?? 0;
+  const done = await count(`SELECT COUNT(DISTINCT a.card_id) AS n FROM answers a JOIN cards c ON c.id = a.card_id WHERE c.practice = 1 AND a.email = ?`, email);
+  if (await count(`SELECT COUNT(*) AS n FROM answers a JOIN cards c ON c.id = a.card_id WHERE c.practice = 0 AND a.email = ?`, email)) return { done, total: done };
+  const total = Math.min(PRACTICE, await count("SELECT COUNT(*) AS n FROM cards WHERE practice = 1 AND status = 'open'"));
   return { done: Math.min(done, total), total };
 }
 
@@ -113,14 +120,21 @@ const lease = (db: Db, id: string, email: string, now: number) =>
   db.prepare("INSERT INTO leases (card_id, email, until) VALUES (?, ?, ?) ON CONFLICT(card_id, email) DO UPDATE SET until = excluded.until").bind(id, email, iso(now + LEASE_MS)).run();
 
 /**
- * The next card for a helper: one already handed to them, else a practice card while practice lasts, else a
+ * The next card for a person: one already handed to them, else a practice card while practice lasts, else a
  * decided card picked to measure agreement, else the first open card in book order nobody else is looking at.
+ * With a book, only that book's cards; cards they were holding in other books go back to the others.
  */
-export async function next(db: Db, email: string, books: string[], now: number): Promise<{ card: Card; practice: { done: number; total: number } } | null> {
-  const t = iso(now), practice = await practiceDone(db, email);
+export async function next(db: Db, email: string, books: string[], now: number, opts: { owner?: boolean; book?: string } = {}): Promise<{ card: Card; practice: { done: number; total: number } } | null> {
+  const t = iso(now), practice = await practiceDone(db, email, opts.owner);
+  if (opts.book) {
+    if (!books.includes(opts.book)) return null;
+    books = [opts.book];
+    await db.prepare("DELETE FROM leases WHERE email = ? AND card_id IN (SELECT id FROM cards WHERE practice = 0 AND book <> ?)").bind(email, opts.book).run();
+  }
   const mine = await db.prepare(`SELECT c.* FROM leases l JOIN cards c ON c.id = l.card_id
     WHERE l.email = ? AND l.until > ? AND c.status IN ('open','decided','applied','hard')
-      AND NOT EXISTS (SELECT 1 FROM answers a WHERE a.card_id = c.id AND a.email = l.email) ORDER BY c.seq LIMIT 1`).bind(email, t).first<CardRow>();
+      AND (c.practice = 0 OR ?) AND NOT EXISTS (SELECT 1 FROM answers a WHERE a.card_id = c.id AND a.email = l.email)
+    ORDER BY c.practice DESC, c.seq LIMIT 1`).bind(email, t, practice.done < practice.total ? 1 : 0).first<CardRow>();
   const hand = async (r: CardRow) => { await lease(db, r.id, email, now); return { card: forHelper(parse(r)), practice }; };
   // A card already handed out keeps its lease: opening the page again doesn't hold it longer.
   if (mine) return { card: forHelper(parse(mine)), practice };
@@ -250,11 +264,15 @@ export async function markFailed(db: Db, ids: string[]): Promise<void> {
 
 // ---- what people see --------------------------------------------------------------------------------------
 
-/** A helper's counts: today, all time, and practice. */
-export async function me(db: Db, email: string, now: number) {
+/** A person's counts (today, all time, practice) and the book they last checked in. */
+export async function me(db: Db, email: string, now: number, owner = false) {
   const day = iso(now).slice(0, 10);
   const q = (where: string, ...b: unknown[]) => db.prepare(`SELECT COUNT(DISTINCT a.card_id) AS n FROM answers a JOIN cards c ON c.id = a.card_id WHERE a.email = ? AND c.practice = 0 ${where}`).bind(email, ...b).first<{ n: number }>();
-  return { today: (await q("AND a.at >= ?", day))?.n ?? 0, total: (await q(""))?.n ?? 0, practice: { ...(await practiceDone(db, email)), score: await practiceScore(db, email) } };
+  const last = await db.prepare(`SELECT c.book FROM answers a JOIN cards c ON c.id = a.card_id WHERE a.email = ? AND c.practice = 0 ORDER BY a.at DESC LIMIT 1`).bind(email).first<{ book: string }>();
+  return {
+    today: (await q("AND a.at >= ?", day))?.n ?? 0, total: (await q(""))?.n ?? 0, book: last?.book,
+    practice: { ...(await practiceDone(db, email, owner)), score: await practiceScore(db, email) },
+  };
 }
 
 /** How many practice cards a helper answered the way Raymond ruled. */
@@ -275,6 +293,15 @@ export async function progress(db: Db) {
   const books: Record<string, Record<string, number>> = {};
   for (const r of rows) (books[r.book] ??= {})[r.status] = r.n;
   return books;
+}
+
+/** How many people checked in each book in the last week, or hold a card there now, so helpers can spread out. */
+export async function active(db: Db, now: number): Promise<Record<string, number>> {
+  const rows = (await db.prepare(`SELECT book, COUNT(DISTINCT email) AS n FROM (
+      SELECT c.book, a.email FROM answers a JOIN cards c ON c.id = a.card_id WHERE c.practice = 0 AND a.at >= ?
+      UNION SELECT c.book, l.email FROM leases l JOIN cards c ON c.id = l.card_id WHERE c.practice = 0 AND l.until > ?
+    ) GROUP BY book`).bind(iso(now - 7 * 24 * 60 * 60 * 1000), iso(now)).all<{ book: string; n: number }>()).results;
+  return Object.fromEntries(rows.map((r) => [r.book, r.n]));
 }
 
 /** Each helper with how much they answered and how often the final answer matched theirs. */

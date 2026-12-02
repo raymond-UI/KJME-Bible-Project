@@ -136,4 +136,16 @@ export function progressRows(books: Record<string, Record<string, number>>, orde
   });
 }
 
+type Row = ReturnType<typeof progressRows>[number];
+/**
+ * The book home's main button goes to: the one this person last checked in while it has checks left, else the first
+ * book in order that nobody is working in, else the one with fewest people, so helpers spread across the Bible.
+ */
+export function homeBook(rows: Row[], active: Record<string, number>, last: string | undefined): { row: Row; carry: boolean } | undefined {
+  const open = rows.filter((r) => r.open > 0), mine = open.find((r) => r.book === last);
+  if (mine) return { row: mine, carry: true };
+  const quiet = [...open].sort((a, b) => (active[a.book] ?? 0) - (active[b.book] ?? 0))[0];
+  return quiet && { row: quiet, carry: false };
+}
+
 const rank = (order: string[], b: string) => { const i = order.indexOf(b); return i < 0 ? 1e3 : i; };

@@ -1,7 +1,7 @@
 // The review team's API. Helpers fetch a check and answer it; Raymond manages helpers and rules hard cards; the
 // Mac uploads cards and pulls decided ones. Everything else is the helper screen, served from public/.
 import { identity, type AuthEnv } from "./auth";
-import { addHelper, answer, bookOrder, decidedCards, findHelper, hardCards, markApplied, markFailed, me, next, progress, removeHelper, rule, setOwnerName, team, upload, type Db, type Who } from "./store";
+import { active, addHelper, answer, bookOrder, decidedCards, findHelper, hardCards, markApplied, markFailed, me, next, progress, removeHelper, rule, setOwnerName, team, upload, type Db, type Who } from "./store";
 import type { Card, SpotAnswer } from "./types";
 
 export interface Env extends AuthEnv {
@@ -33,14 +33,17 @@ type Route = (c: Ctx) => Promise<Response>;
 type Gate = "person" | "owner" | "sync";
 
 const ROUTES: Record<string, [Gate, Route]> = {
-  "GET /api/me": ["person", async (c) => json({ name: c.name, owner: c.owner, ...(await me(c.db, c.email, c.now)) })],
-  "GET /api/next": ["person", async (c) => json((await next(c.db, c.email, bookOrder(c.env.BOOK_ORDER), c.now)) ?? { card: null })],
+  "GET /api/me": ["person", async (c) => json({ name: c.name, owner: c.owner, ...(await me(c.db, c.email, c.now, c.owner)) })],
+  "GET /api/next": ["person", async (c) => {
+    const book = new URL(c.req.url).searchParams.get("book")?.toUpperCase() || undefined;
+    return json((await next(c.db, c.email, bookOrder(c.env.BOOK_ORDER), c.now, { owner: c.owner, book })) ?? { card: null });
+  }],
   "POST /api/answer": ["person", async (c) => {
     const b = await read<{ card: string; answers: SpotAnswer[] }>(c.req);
     if (typeof b.card !== "string" || !Array.isArray(b.answers)) return fail(400, "Those answers don't match the check.");
     return json(await answer(c.db, c.email, b.card, b.answers, c.now));
   }],
-  "GET /api/progress": ["person", async (c) => json({ books: await progress(c.db), order: bookOrder(c.env.BOOK_ORDER) })],
+  "GET /api/progress": ["person", async (c) => json({ books: await progress(c.db), active: await active(c.db, c.now), order: bookOrder(c.env.BOOK_ORDER) })],
 
   "GET /api/team": ["owner", async (c) => json({ helpers: await team(c.db, c.now) })],
   "POST /api/helpers": ["owner", async (c) => {

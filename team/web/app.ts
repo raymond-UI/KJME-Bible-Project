@@ -4,7 +4,7 @@
 import "./app.css";
 import type { Card } from "../src/types";
 import { answersOf, keepTyped, ruling, type CardView, type Pick } from "./logic";
-import { check, hardPage, home, pageFor, progressPage, shell, signedOut, teamPage, type Check, type Hard, type Helper, type Me, type Page, type PracticeResult, type Progress } from "./views";
+import { bookIn, check, practiceOver, staleCheck, hardPage, home, pageFor, progressPage, shell, signedOut, teamPage, type Check, type Hard, type Helper, type Me, type Page, type PracticeResult, type Progress } from "./views";
 
 async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
   const init: RequestInit = body === undefined ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
@@ -25,7 +25,7 @@ const app = document.getElementById("app")!;
 
 const BODIES: Record<Page, () => string> = {
   home: () => home(state.me!, state.progress),
-  check: () => check(state.check, state.me?.today ?? 0, state.busy),
+  check: () => check(state.check, state.me?.today ?? 0, state.busy, bookIn(location.hash)),
   team: () => teamPage(state.team, state.busy),
   progress: () => progressPage(state.progress),
   hard: () => hardPage(state.hard, state.hardAt, state.hardPicks, state.busy),
@@ -88,14 +88,15 @@ const checkOf = (r: Next): Check | null =>
 
 async function loadCheck(): Promise<void> {
   state.check = undefined; render();
-  state.check = checkOf(await api<Next>("GET", "/api/next"));
+  const book = bookIn(location.hash);
+  state.check = checkOf(await api<Next>("GET", `/api/next${book ? `?book=${book}` : ""}`));
   scrollTo(0, 0);
 }
 
 const LOADS: Record<Page, () => Promise<void>> = {
-  home: loadProgress,
+  home: async () => { await Promise.all([loadMe(), loadProgress()]); },
   // After "All done" too, so cards uploaded since then show up.
-  check: async () => { if (!state.check || state.check.result) await loadCheck(); },
+  check: async () => { if (staleCheck(state.check, bookIn(location.hash))) await loadCheck(); },
   team: loadTeam,
   progress: loadProgress,
   hard: loadHard,
@@ -149,7 +150,8 @@ function allUnsure(): void {
 const ACTIONS: Record<string, (d: DOMStringMap) => void> = {
   send: () => void run(send),
   "all-unsure": allUnsure,
-  next: () => void run(loadCheck),
+  // The last practice card leads home, to pick a book.
+  next: () => { if (practiceOver(location.hash, state.me?.practice)) location.hash = "#/home"; else void run(loadCheck); },
   remove: (d) => { if (d.email && confirm(`Remove ${d.name}? Their answers stay, but they can no longer sign in.`)) void run(() => removeHelper(d.email!)); },
   rule: (d) => { if (d.card) void run(() => ruleCard(d.card!)); },
 };

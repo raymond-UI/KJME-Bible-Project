@@ -20,8 +20,8 @@ A private site where Raymond and invited helpers review the judge's cards. Helpe
 - In a passage, every span is its own answer, so one wrong word doesn't hold back the rest. Changes already settled for the whole Bible are listed under the verses, not asked about.
 - Helpers answer blind: the judge's answer stays hidden, so agreement means something. Cards carry the passage's plain-language context, or the translator's question without its bookkeeping. The 1611 meaning, the Hebrew or Greek and other verses are still to add.
 - Word cards offer **Keep** plus any wording the translator's question names (about half do), and **Suggest a word**. A judge pass could write a plain question and candidate wordings for the rest; not run yet, since it costs subscription time.
-- New helpers start with 10 practice cards Raymond has already ruled on, and see his ruling and reason after each. A low score doesn't lock anyone out.
-- Helpers don't pick books: the next check in book order comes up. The pilot is limited to Jeremiah (`BOOK_ORDER`).
+- New helpers start with 10 practice cards Raymond has already ruled on, and see his ruling and reason after each. A low score doesn't lock anyone out. Practice ends once a helper answers a real check, so later uploads don't send them back. Raymond has no practice.
+- Every book is open. Home lists the books with checks done and how many people worked in each this week; anyone can tap a book. The main button carries on in the last book checked, or starts in the first book nobody is working in, so helpers spread out. Picking a book frees the cards held in others. `BOOK_ORDER` can still limit the site to some books.
 
 ## How a card gets decided (no waiting on Raymond)
 
@@ -61,7 +61,7 @@ Account: "Mzed studio - personal". Raymond's email and the Access settings are W
 2. ~~Worker and D1: helpers, card assignment, answers, the decision rule.~~ Built and tested locally (`team/`, `bun test`); not deployed yet.
 3. ~~Mac job: pull decided cards, save rulings, re-export, upload.~~ Built; tested end to end against a local site and a throwaway copy of the Jeremiah run. Not installed.
 4. ~~Helper screen, practice cards, and Raymond's pages: Team (add, remove, practice score, agreement), Progress per book, and Hard cards with every answer and reason and a form to rule.~~ Built (`team/web/`, bundled into `team/public/app.js`); tested against a local site.
-5. Pilot on Jeremiah with two helpers, then open it up. The Worker and database are deployed to "Mzed studio - personal"; until Access is set up the site refuses every request.
+5. ~~Go live.~~ Deployed to "Mzed studio - personal" behind Access, every book open, sync job installed on the Mac.
 
 ## Going live
 

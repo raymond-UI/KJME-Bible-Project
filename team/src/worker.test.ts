@@ -136,6 +136,42 @@ test("practice comes first, and shows Raymond's ruling after answering", async (
   expect((await call(OWNER, "GET", "/api/sync/decided")).body.cards).toEqual([]);
 });
 
+test("the owner has no practice, and a helper's practice ends once they answer a real check", async () => {
+  const p = (n: number) => card(`W:practice-${n}`, n, [{ key: `JER.1.${n}|x`, ruled: null }], { practice: true });
+  await setUp([wax, p(1)]);
+  expect((await call(OWNER, "GET", "/api/me")).body.practice).toEqual({ done: 0, total: 0, score: 0 });
+  expect((await call(OWNER, "GET", "/api/next")).body.card.id).toBe(wax.id);
+  // A practice card the owner held from before isn't handed back.
+  await db.prepare("INSERT INTO leases (card_id, email, until) VALUES ('W:practice-1', ?, '2027-01-01')").bind(OWNER).run();
+  expect((await call(OWNER, "GET", "/api/next")).body.card.id).toBe(wax.id);
+  await call("grace@example.com", "GET", "/api/next");
+  await call("grace@example.com", "POST", "/api/answer", { card: "W:practice-1", answers: [say("JER.1.1|x", null)] });
+  await call("grace@example.com", "POST", "/api/answer", { card: wax.id, answers: [say("JER.6.24|wax feeble", null)] });
+  // More practice arrives later: Grace is past practice already, so it doesn't come back.
+  await call(OWNER, "POST", "/api/sync/cards", { book: "JER", cards: [wax, passage, p(1), p(2), p(3)] });
+  expect((await call("grace@example.com", "GET", "/api/me")).body.practice).toEqual({ done: 1, total: 1, score: 1 });
+  expect((await call("grace@example.com", "GET", "/api/next")).body.card.id).toBe(passage.id);
+});
+
+test("a person can check one book; it frees what they held elsewhere, and home learns where they were", async () => {
+  const gen = card("W:Q-gen", 1, [{ key: "GEN.1.1|x", judge: null }], { book: "GEN", run: "main-GEN" });
+  await setUp();
+  await call(OWNER, "POST", "/api/sync/cards", { book: "GEN", cards: [gen] });
+  const all = { BOOK_ORDER: "" };
+  // Without a book, Bible order: Genesis first. Grace holds it.
+  expect((await call("grace@example.com", "GET", "/api/next", undefined, all)).body.card.id).toBe(gen.id);
+  expect((await call("tom@example.com", "GET", "/api/next?book=gen", undefined, all)).body).toEqual({ card: null });
+  // Grace goes to Jeremiah, so Genesis is free for Tom.
+  expect((await call("grace@example.com", "GET", "/api/next?book=JER", undefined, all)).body.card.id).toBe(wax.id);
+  expect((await call("tom@example.com", "GET", "/api/next?book=GEN", undefined, all)).body.card.id).toBe(gen.id);
+  expect((await call("ada@example.com", "GET", "/api/next?book=XYZ", undefined, all)).body).toEqual({ card: null });
+  await call("grace@example.com", "POST", "/api/answer", { card: wax.id, answers: [say("JER.6.24|wax feeble", null)] });
+  expect((await call("grace@example.com", "GET", "/api/me", undefined, all)).body.book).toBe("JER");
+  expect((await call("tom@example.com", "GET", "/api/me", undefined, all)).body.book).toBeUndefined();
+  // Grace answered in Jeremiah; Tom holds a Genesis card.
+  expect((await call("ada@example.com", "GET", "/api/progress", undefined, all)).body.active).toEqual({ JER: 1, GEN: 1 });
+});
+
 test("re-uploading closes cards ruled on the Mac and keeps decisions", async () => {
   await setUp();
   await call("grace@example.com", "POST", "/api/answer", { card: wax.id, answers: [say("JER.6.24|wax feeble", "grow feeble")] });

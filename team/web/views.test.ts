@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Card } from "../src/types";
 import type { CardView, SpotView } from "./logic";
-import { bar, check, esc, hardPage, hardReady, home, pageFor, practiceResult, progressPage, shell, signedOut, teamPage, type Hard, type Helper, type Me } from "./views";
+import { bar, bookIn, check, esc, hardPage, hardReady, home, pageFor, practiceResult, progressPage, shell, signedOut, practiceOver, staleCheck, teamPage, type Hard, type Helper, type Me } from "./views";
 
 const verse = "Thus says the LORD; in the cities of the vale.";
 const spot = (kjv: string, opts: string[]): SpotView => {
@@ -43,6 +43,24 @@ test("a check waits for loading, says when all is done, and sends only once ever
   expect(check({ ...c, picks: [{ own: "low ground" }] }, 5, false)).toContain(`value="low ground"`);
 });
 
+test("a check in a book names it, says when the book is done, and is stale once the address names another book", () => {
+  const c = { card: card(), practice: { done: 0, total: 0 }, picks: [undefined], reason: "" };
+  expect(check(c, 2, false)).toContain("Jeremiah · 2 answered today");
+  expect(check(null, 0, false, "JER")).toContain("Jeremiah is done for now");
+  expect(check(null, 0, false, "JER")).toContain("Pick another book");
+  expect(staleCheck(undefined, "JER")).toBe(true);
+  expect(staleCheck(c, "JER")).toBe(false);
+  expect(staleCheck(c, undefined)).toBe(false);
+  expect(staleCheck(c, "GEN")).toBe(true);
+  expect(staleCheck({ ...c, card: card({ practice: true }) }, "GEN")).toBe(false);
+  expect(staleCheck({ ...c, result: { ruled: [] } }, "JER")).toBe(true);
+  // After the last practice card, Next goes home to pick a book.
+  expect(practiceOver("#/check", { done: 10, total: 10, score: 7 })).toBe(true);
+  expect(practiceOver("#/check", { done: 9, total: 10, score: 7 })).toBe(false);
+  expect(practiceOver("#/check/JER", { done: 10, total: 10, score: 7 })).toBe(false);
+  expect(practiceOver("#/check", undefined)).toBe(false);
+});
+
 test("a practice check shows its place in practice, then how Raymond ruled", () => {
   const c = { card: card({ practice: true }), practice: { done: 2, total: 10 }, picks: [{ w: "Valley" } as const], reason: "" };
   expect(check(c, 0, false)).toContain("Practice 3 of 10");
@@ -52,19 +70,30 @@ test("a practice check shows its place in practice, then how Raymond ruled", () 
   expect(practiceResult(view, { ruled: [{ key: vale.key, ruled: null }] }, [{ w: "Valley" }])).toContain("Differed");
 });
 
-test("home welcomes a first visit, then counts", () => {
+test("home welcomes a first visit, keeps helpers in practice, then lists every book", () => {
   const first = home(me({ total: 0, practice: { done: 0, total: 10, score: 0 } }), undefined);
   expect(first).toContain("Welcome, Grace");
   expect(first).toContain("Start practice");
   expect(first).toContain("Raymond has already ruled");
-  expect(home(me({ total: 4, practice: { done: 4, total: 10, score: 3 } }), undefined)).toContain("Go on with practice");
-  const later = home(me(), { books: { JER: { decided: 1, open: 3 }, ISA: { open: 2 } }, order: ["JER", "ISA"] });
+  const practising = home(me({ total: 0, practice: { done: 4, total: 10, score: 3 } }), { books: { JER: { open: 3 } }, order: ["JER"] });
+  expect(practising).toContain("Go on with practice");
+  expect(practising).not.toContain("#/check/JER");
+  const progress = { books: { GEN: { open: 2 }, JER: { decided: 1, open: 3 }, RUT: { applied: 3 }, MAT: { open: 5 } }, active: { GEN: 2, JER: 1 }, order: ["GEN", "RUT", "JER", "MAT"] };
+  const later = home(me(), progress);
   expect(later).toContain("Thank you, Grace");
-  expect(later).toContain("matched Raymond on 8 of 10");
-  expect(later).toContain("<b>Jeremiah</b>");
-  expect(later).toContain("1 of 4 checks done");
-  expect(later).toContain("All books: 1 of 6");
-  expect(later).toContain("Next check");
+  expect(later).not.toContain("Practice");
+  // Nowhere to carry on, so the first book nobody is in: Matthew.
+  expect(later).toContain(`<a class="btn wide" href="#/check/MAT">Start with Matthew</a>`);
+  expect(later).toContain("Old Testament");
+  expect(later).toContain("New Testament");
+  expect(later).toContain("2 people this week");
+  expect(later).toContain("1 person this week");
+  expect(later).toMatch(/href="#\/check\/RUT"><b>Ruth<\/b><span class="n">Done/);
+  expect(later).toContain("1 of 4");
+  expect(later).toContain("All books: 4 of 14 checks done.");
+  expect(home(me({ book: "JER" }), progress)).toContain("Carry on with Jeremiah<small>3 left</small>");
+  expect(home(me(), { books: { RUT: { applied: 3 } }, order: ["RUT"] })).toContain("Every check is done");
+  expect(home(me(), undefined)).toContain("Loading");
 });
 
 test("the team page lists helpers with practice, counts and agreement", () => {
@@ -121,6 +150,10 @@ test("the page follows the address, and helpers can't open the owner's pages", (
   expect(pageFor("#/team", false)).toBe("home");
   expect(pageFor("#/nope", true)).toBe("home");
   expect(pageFor("", false)).toBe("home");
+  expect(pageFor("#/check/JER", false)).toBe("check");
+  expect(bookIn("#/check/1sa")).toBe("1SA");
+  expect(bookIn("#/check")).toBeUndefined();
+  expect(bookIn("#/check/JER/x")).toBeUndefined();
 });
 
 test("the shell wraps a page with its bar, error and toast, all escaped", () => {

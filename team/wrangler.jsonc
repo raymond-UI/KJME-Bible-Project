@@ -8,8 +8,8 @@
   "account_id": "445e358b1623d6ffb48781c35b20bd4d",
   "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "d1_databases": [{ "binding": "DB", "database_name": "kjme-team", "database_id": "e1a33ad7-c81c-4eb0-99b9-101986c08667", "migrations_dir": "migrations" }],
-  // Pilot on Jeremiah. Clear it to open every book in canonical order.
-  "vars": { "BOOK_ORDER": "JER", "OWNER_NAME": "Raymond" }
+  // Every book is open, in canonical order. Set BOOK_ORDER (e.g. "JER") to limit the site to some books.
+  "vars": { "OWNER_NAME": "Raymond" }
   // Secrets, set with `npx wrangler secret put`: OWNER_EMAIL, ACCESS_TEAM, ACCESS_AUD, MACHINE_CLIENT_ID.
   // Local development reads .dev.vars (never committed): OWNER_EMAIL and DEV_EMAIL.
 }
