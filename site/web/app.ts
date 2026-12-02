@@ -209,6 +209,7 @@ function setView(v: View): void {
 const join = $<HTMLDialogElement & HTMLElement>("join"), form = $<HTMLFormElement>("joinForm");
 function openJoin(): void {
   if (sheet) close();
+  how.close();
   form.hidden = false; $("joinDone").hidden = true; $("joinErr").textContent = "";
   join.showModal();
 }
@@ -241,9 +242,15 @@ form.addEventListener("submit", async (e) => {
     err.textContent = x instanceof TypeError ? "You seem to be offline. Try again in a moment." : (x as Error).message;
   } finally { send.disabled = false; send.textContent = "Send request"; }
 });
-join.addEventListener("click", (e) => {
+const how = $<HTMLDialogElement & HTMLElement>("how");
+function openHow(): void {
+  if (sheet) close();
+  how.showModal();
+}
+// A tap on the backdrop or a Close button closes the dialog it is in.
+for (const d of [join, how]) d.addEventListener("click", (e) => {
   const t = e.target as HTMLElement;
-  if (t === join || t.closest("[data-close]")) join.close();
+  if (t === d || t.closest("[data-close]")) d.close();
 });
 
 // ---- events -----------------------------------------------------------------------------------------------
@@ -257,6 +264,7 @@ function toggleSheet(k: Sheet): void {
 /** What a tap does, by the nearest element carrying one of these attributes. First match wins. */
 const CLICKS: [selector: string, act: (el: HTMLElement) => void][] = [
   ["[data-join]", openJoin],
+  ["[data-how]", openHow],
   ["dialog", () => {}],
   ["[data-k]", (el) => (wide() ? pick(el.dataset.k!, el.closest("#side") ? "rail" : "text") : show(el.dataset.k!))],
   ["[data-go]", (el) => { setSheet(null); setTimeout(() => show(el.dataset.go!), 200); }],
@@ -281,7 +289,7 @@ document.addEventListener("click", (e) => {
 });
 
 const KEYS: Record<string, number> = { j: 1, k: -1 };
-const typing = (e: KeyboardEvent) => join.open || (e.target instanceof Element && !!e.target.closest("input,textarea"));
+const typing = (e: KeyboardEvent) => join.open || how.open || (e.target instanceof Element && !!e.target.closest("input,textarea"));
 const chord = (e: KeyboardEvent) => e.metaKey || e.ctrlKey || e.altKey;
 const stepKey = (e: KeyboardEvent) => (book && !chord(e) ? KEYS[e.key] : undefined);
 addEventListener("keydown", (e: KeyboardEvent) => {
