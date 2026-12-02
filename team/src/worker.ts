@@ -5,13 +5,17 @@ import { active, addHelper, clearHelper, answer, bookOrder, decidedCards, findHe
 import type { Card, SpotAnswer } from "./types";
 import { accept, applicants, settle } from "./apply";
 import { crossSite, failure, json, Told } from "./http";
+import { alert, TEAM_PAGE, type AlertEnv } from "./alert";
 
-export interface Env extends AuthEnv {
+export interface Env extends AuthEnv, AlertEnv {
   DB: Db;
   /** Books helpers work through, in order (e.g. "JER" for the pilot). Empty means every book in canonical order. */
   BOOK_ORDER?: string;
   ASSETS?: { fetch(req: Request): Promise<Response> };
 }
+
+const heldText = (name: string) =>
+  `${name} finished the practice checks but matched your rulings on fewer than 7 in 10, so they won't get real checks yet.\n\nLook over their answers, then let them in or remove them on the Team page:\n${TEAM_PAGE}\n`;
 
 const fail = (status: number, error: string) => json({ error }, status);
 
@@ -42,7 +46,9 @@ const ROUTES: Record<string, [Gate, Route]> = {
   "POST /api/answer": ["person", async (c) => {
     const b = await read<{ card: string; answers: SpotAnswer[] }>(c.req);
     if (typeof b.card !== "string" || !Array.isArray(b.answers)) return fail(400, "Those answers don't match the check.");
-    return json(await answer(c.db, c.email, b.card, b.answers, c.now));
+    const { heldNow, ...r } = await answer(c.db, c.email, b.card, b.answers, c.now);
+    if (heldNow) await alert(c.env, `${heldNow} is waiting for you`, heldText(heldNow), c.now);
+    return json(r);
   }],
   "GET /api/progress": ["person", async (c) => json({ books: await progress(c.db), active: await active(c.db, c.now), order: bookOrder(c.env.BOOK_ORDER) })],
 

@@ -35,17 +35,19 @@ export async function sender(ip: string, now: number): Promise<string> {
 
 /**
  * Saves a request. Asking again updates it. Someone already added is left as they are; someone let go may ask again
- * after a month, and their request waits for Raymond once more.
+ * after a month, and their request waits for Raymond once more. True when the request is new to Raymond.
  */
-export async function apply(db: Db, a: Application, ip: string, now: number): Promise<void> {
+export async function apply(db: Db, a: Application, ip: string, now: number): Promise<boolean> {
   const since = iso(now - 24 * 60 * 60 * 1000);
   const recent = await db.prepare("SELECT COUNT(*) AS n FROM applicants WHERE ip = ? AND asked_at > ?").bind(ip, since).first<{ n: number }>();
   if ((recent?.n ?? 0) >= PER_DAY) throw new Told("We've had a few requests from you today. Try again tomorrow.");
+  const prior = await db.prepare("SELECT status, settled_at FROM applicants WHERE email = ?").bind(a.email).first<{ status: string; settled_at: string | null }>();
   await db.prepare(`INSERT INTO applicants (email, name, profile, ip, asked_at) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(email) DO UPDATE SET name = excluded.name, profile = excluded.profile, ip = excluded.ip, asked_at = excluded.asked_at,
       status = 'waiting', settled_at = NULL
     WHERE applicants.status = 'waiting' OR (applicants.status = 'dismissed' AND applicants.settled_at < ?)`)
     .bind(a.email, a.name, a.profile, ip, iso(now), iso(now - AGAIN)).run();
+  return !prior || (prior.status === "dismissed" && (prior.settled_at ?? "") < iso(now - AGAIN));
 }
 
 export const applicants = async (db: Db): Promise<Applicant[]> =>

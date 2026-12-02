@@ -149,6 +149,14 @@ async function held(db: Db, email: string, p: Practice): Promise<boolean> {
   return !(await db.prepare("SELECT cleared_at FROM helpers WHERE email = ?").bind(email).first<{ cleared_at: string | null }>())?.cleared_at;
 }
 
+/** The helper's name if this answer just finished their practice short of the bar, so Raymond hears once. */
+async function justHeld(db: Db, email: string): Promise<string | undefined> {
+  const h = await db.prepare("SELECT name FROM helpers WHERE email = ? AND removed_at IS NULL").bind(email).first<{ name: string }>();
+  if (!h) return undefined;
+  const p = await practiceDone(db, email);
+  return p.done === p.total && (await held(db, email, p)) ? h.name : undefined;
+}
+
 const lease = (db: Db, id: string, email: string, now: number) =>
   db.prepare("INSERT INTO leases (card_id, email, until) VALUES (?, ?, ?) ON CONFLICT(card_id, email) DO UPDATE SET until = excluded.until").bind(id, email, iso(now + LEASE_MS)).run();
 
@@ -205,7 +213,7 @@ const validValue = (v: unknown): v is Value =>
  * who hadn't answered it (a second look, to measure agreement) can add theirs, and a repeat send changes nothing.
  */
 export async function answer(db: Db, email: string, cardId: string, answers: SpotAnswer[], now: number):
-  Promise<{ status: string; ruled?: { key: string; ruled: Wording | undefined }[]; note?: string }> {
+  Promise<{ status: string; ruled?: { key: string; ruled: Wording | undefined }[]; note?: string; heldNow?: string }> {
   const row = await db.prepare("SELECT * FROM cards WHERE id = ?").bind(cardId).first<CardRow>();
   if (!row) throw new Told("That check is no longer here.");
   const card = parse(row), keys = new Set(card.spots.map((s) => s.key));
@@ -214,6 +222,7 @@ export async function answer(db: Db, email: string, cardId: string, answers: Spo
   if (!answers.length || answers.some((a) => !validValue(a.value))) throw new Told(`Those answers don't match the check. A wording can be up to ${MAX_WORDING} letters.`);
   const decided = row.status !== "open" && !row.practice;
   if (decided && (await db.prepare("SELECT 1 AS x FROM answers WHERE card_id = ? AND email = ? LIMIT 1").bind(cardId, email).first())) return { status: row.status };
+  const before = row.practice ? await db.prepare("SELECT 1 AS x FROM answers WHERE card_id = ? AND email = ? LIMIT 1").bind(cardId, email).first() : null;
   const t = iso(now);
   // Typed wording equal to the KJV words is a vote to keep them.
   const valueOf = (a: SpotAnswer): Value => ("w" in a.value ? { w: wordingOf(a.value.w, a.key.slice(a.key.indexOf("|") + 1)) ?? null } : a.value);
@@ -223,7 +232,10 @@ export async function answer(db: Db, email: string, cardId: string, answers: Spo
       .bind(cardId, a.key, email, JSON.stringify(valueOf(a)), a.reason?.trim().slice(0, 500) || null, t, decided ? 1 : 0)),
     db.prepare("DELETE FROM leases WHERE card_id = ? AND email = ?").bind(cardId, email),
   ]);
-  if (row.practice) return { status: "practice", ruled: card.spots.map((s) => ({ key: s.key, ruled: s.ruled })), note: card.note };
+  if (row.practice) {
+    const heldNow = before ? undefined : await justHeld(db, email);
+    return { status: "practice", ruled: card.spots.map((s) => ({ key: s.key, ruled: s.ruled })), note: card.note, ...(heldNow ? { heldNow } : {}) };
+  }
   return { status: decided ? row.status : await settle(db, cardId, now) };
 }
 

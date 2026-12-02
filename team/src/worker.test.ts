@@ -1,12 +1,19 @@
 import { beforeEach, expect, test } from "bun:test";
 import { testDb } from "./testdb";
 import type { Db } from "./store";
+import { mail } from "./alert";
 import type { Card } from "./types";
 import { api, type Env } from "./worker";
 
 const OWNER = "owner@example.com";
 let db: Db, now: number;
-beforeEach(() => { db = testDb(); now = Date.parse("2026-12-01T10:00:00Z"); });
+beforeEach(() => { db = testDb(); now = Date.parse("2026-12-01T10:00:00Z"); inbox.length = 0; });
+
+// Alerts to Raymond, caught here instead of sent.
+const inbox: { to: string; raw: string }[] = [];
+mail.make = async (_from, to, raw) => ({ to, raw });
+const alerts: Partial<Env> = { ALERT: { send: async (m) => { inbox.push(m as { to: string; raw: string }); } }, ALERT_TO: "raymond@example.com" };
+const subject = (raw: string) => atob(raw.match(/Subject: =\?UTF-8\?B\?(.*)\?=/)![1]);
 
 async function call(email: string, method: string, path: string, body?: unknown, extra: Partial<Env> = {}) {
   const env: Env = { DB: db, OWNER_EMAIL: OWNER, DEV_EMAIL: email, BOOK_ORDER: "JER", ...extra };
@@ -142,10 +149,13 @@ test("practice comes first, and shows Raymond's ruling after answering", async (
   expect(first.body.card.id).toBe("W:practice-1");
   expect(JSON.stringify(first.body.card)).not.toContain("why 1");
   expect(first.body.practice).toEqual({ done: 0, total: 2 });
-  const r = await call("grace@example.com", "POST", "/api/answer", { card: "W:practice-1", answers: [say("JER.1.1|x", null)] });
+  const r = await call("grace@example.com", "POST", "/api/answer", { card: "W:practice-1", answers: [say("JER.1.1|x", null)] }, alerts);
   expect(r.body).toEqual({ status: "practice", ruled: [{ key: "JER.1.1|x", ruled: null }], note: "why 1" });
   await call("grace@example.com", "GET", "/api/next");
-  await call("grace@example.com", "POST", "/api/answer", { card: "W:practice-2", answers: [say("JER.1.2|x", null)] });
+  await call("grace@example.com", "POST", "/api/answer", { card: "W:practice-2", answers: [say("JER.1.2|x", null)] }, alerts);
+  // Raymond hears once, even if she answers the last one again.
+  await call("grace@example.com", "POST", "/api/answer", { card: "W:practice-2", answers: [say("JER.1.2|x", "z")] }, alerts);
+  expect(inbox.map((m) => [m.to, subject(m.raw)])).toEqual([["raymond@example.com", "Grace is waiting for you"]]);
   // One of two matched Raymond, under the bar: Grace waits until he lets her in.
   expect((await call("grace@example.com", "GET", "/api/next")).body).toEqual({ card: null, held: true });
   const me = (await call("grace@example.com", "GET", "/api/me")).body;
@@ -269,8 +279,9 @@ test("a helper who matches Raymond on enough practice goes straight on", async (
   await setUp([wax, p(1), p(2)]);
   for (const n of [1, 2]) {
     await call("tom@example.com", "GET", "/api/next");
-    await call("tom@example.com", "POST", "/api/answer", { card: `W:practice-${n}`, answers: [say(`JER.1.${n}|x`, null)] });
+    await call("tom@example.com", "POST", "/api/answer", { card: `W:practice-${n}`, answers: [say(`JER.1.${n}|x`, null)] }, alerts);
   }
+  expect(inbox).toEqual([]);
   expect((await call("tom@example.com", "GET", "/api/next")).body.card.id).toBe(wax.id);
 });
 
