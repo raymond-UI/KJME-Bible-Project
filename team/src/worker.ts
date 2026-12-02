@@ -3,6 +3,8 @@
 import { identity, type AuthEnv } from "./auth";
 import { active, addHelper, answer, bookOrder, decidedCards, findHelper, hardCards, markApplied, markFailed, me, next, progress, removeHelper, rule, setOwnerName, team, upload, type Db, type Who } from "./store";
 import type { Card, SpotAnswer } from "./types";
+import { accept, applicants, settle } from "./apply";
+import { crossSite, json } from "./http";
 
 export interface Env extends AuthEnv {
   DB: Db;
@@ -11,7 +13,6 @@ export interface Env extends AuthEnv {
   ASSETS?: { fetch(req: Request): Promise<Response> };
 }
 
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const fail = (status: number, error: string) => json({ error }, status);
 
 async function who(req: Request, env: Env, now: number, fetcher?: typeof fetch): Promise<Who | null> {
@@ -51,6 +52,9 @@ const ROUTES: Record<string, [Gate, Route]> = {
     return json(await addHelper(c.db, String(b.name ?? ""), String(b.email ?? ""), c.now));
   }],
   "DELETE /api/helpers": ["owner", async (c) => { await removeHelper(c.db, c.url.searchParams.get("email") ?? "", c.now); return json({ ok: true }); }],
+  "GET /api/applicants": ["owner", async (c) => json({ applicants: await applicants(c.db) })],
+  "POST /api/applicants/add": ["owner", async (c) => json(await accept(c.db, String((await read<{ email: string }>(c.req)).email ?? ""), c.now))],
+  "DELETE /api/applicants": ["owner", async (c) => { await settle(c.db, c.url.searchParams.get("email") ?? "", "dismissed", c.now); return json({ ok: true }); }],
   "GET /api/hard": ["owner", async (c) => json({ cards: await hardCards(c.db) })],
   "POST /api/rule": ["owner", async (c) => {
     const b = await read<{ card: string; answers: { key: string; w: string | null }[] }>(c.req);
@@ -78,12 +82,6 @@ const ROUTES: Record<string, [Gate, Route]> = {
 
 const allowed = (gate: Gate, w: Who) => (gate === "sync" ? w.kind !== "helper" : gate === "owner" ? w.kind === "owner" : w.kind !== "machine");
 
-/** A request that changes something must come from a page on this site (or from no page at all, like the Mac). */
-function crossSite(req: Request, url: URL): boolean {
-  const origin = req.headers.get("origin");
-  if (req.method === "GET" || req.method === "HEAD" || !origin) return false;
-  try { return new URL(origin).host !== url.host; } catch { return true; }
-}
 
 /** Handles one API request. `now` and `fetcher` are passed in by tests. */
 export async function api(req: Request, env: Env, now = Date.now(), fetcher?: typeof fetch): Promise<Response> {

@@ -4,7 +4,7 @@
 import "./app.css";
 import type { Card } from "../src/types";
 import { answersOf, keepTyped, ruling, type CardView, type Pick } from "./logic";
-import { bookIn, check, practiceOver, staleCheck, hardPage, home, pageFor, progressPage, shell, signedOut, teamPage, type Check, type Hard, type Helper, type Me, type Page, type PracticeResult, type Progress } from "./views";
+import { bookIn, check, practiceOver, staleCheck, hardPage, home, pageFor, progressPage, shell, signedOut, teamPage, type Applicant, type Check, type Hard, type Helper, type Me, type Page, type PracticeResult, type Progress } from "./views";
 
 async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
   const init: RequestInit = body === undefined ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
@@ -16,7 +16,7 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
 
 const state: {
   me?: Me; error?: string; toast?: string; busy: boolean;
-  check?: Check | null; team?: Helper[]; progress?: Progress; hard?: Hard[]; hardAt?: string; hardPicks: Record<string, Pick>;
+  check?: Check | null; team?: Helper[]; applicants?: Applicant[]; progress?: Progress; hard?: Hard[]; hardAt?: string; hardPicks: Record<string, Pick>;
 } = { busy: false, hardPicks: {} };
 
 const page = (): Page => pageFor(location.hash, state.me?.owner === true);
@@ -26,7 +26,7 @@ const app = document.getElementById("app")!;
 const BODIES: Record<Page, () => string> = {
   home: () => home(state.me!, state.progress),
   check: () => check(state.check, state.me?.today ?? 0, state.busy, bookIn(location.hash)),
-  team: () => teamPage(state.team, state.busy),
+  team: () => teamPage(state.team, state.busy, state.applicants),
   progress: () => progressPage(state.progress),
   hard: () => hardPage(state.hard, state.hardAt, state.hardPicks, state.busy),
 };
@@ -80,7 +80,10 @@ function toast(msg: string): void {
 const loadMe = async () => { state.me = await api<Me>("GET", "/api/me"); };
 const loadProgress = async () => { state.progress = await api<Progress>("GET", "/api/progress"); };
 const loadHard = async () => { state.hard = (await api<{ cards: Hard[] }>("GET", "/api/hard")).cards; };
-const loadTeam = async () => { state.team = (await api<{ helpers: Helper[] }>("GET", "/api/team")).helpers; };
+const loadTeam = async () => {
+  const [t, a] = await Promise.all([api<{ helpers: Helper[] }>("GET", "/api/team"), api<{ applicants: Applicant[] }>("GET", "/api/applicants")]);
+  state.team = t.helpers; state.applicants = a.applicants;
+};
 
 type Next = { card: Card | null; practice?: { done: number; total: number } };
 const checkOf = (r: Next): Check | null =>
@@ -153,6 +156,8 @@ const ACTIONS: Record<string, (d: DOMStringMap) => void> = {
   // The last practice card leads home, to pick a book.
   next: () => { if (practiceOver(location.hash, state.me?.practice)) location.hash = "#/home"; else void run(loadCheck); },
   remove: (d) => { if (d.email && confirm(`Remove ${d.name}? Their answers stay, but they can no longer sign in.`)) void run(() => removeHelper(d.email!)); },
+  accept: (d) => { if (d.email) void run(async () => { const r = await api<{ name: string }>("POST", "/api/applicants/add", { email: d.email }); await loadTeam(); toast(`Added ${r.name}. Send them the link yourself.`); }); },
+  dismiss: (d) => { if (d.email && confirm(`Dismiss ${d.name}'s request?`)) void run(async () => { await api("DELETE", `/api/applicants?email=${encodeURIComponent(d.email!)}`); await loadTeam(); }); },
   rule: (d) => { if (d.card) void run(() => ruleCard(d.card!)); },
 };
 
