@@ -39,7 +39,7 @@ const manifest = (JSON.parse(readFileSync(join(DATA, "index.json"), "utf8")) as 
 const bookData = (file: string): BookData => JSON.parse(readFileSync(join(DATA, file), "utf8")) as BookData;
 
 function harness(args: string[]): { ok: boolean; out: string } {
-  const p = Bun.spawnSync(["bun", "src/cli.ts", ...args], { cwd: HARNESS, stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawnSync([process.execPath, "src/cli.ts", ...args], { cwd: HARNESS, stdout: "pipe", stderr: "pipe" });
   return { ok: p.exitCode === 0, out: `${p.stdout.toString()}${p.stderr.toString()}`.trim() };
 }
 
