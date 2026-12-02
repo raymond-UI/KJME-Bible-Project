@@ -149,10 +149,13 @@ function passageCard(book: string, run: string, d: Passage): Card {
 function wordCard(book: string, run: string, w: Word): Card {
   const first = w.verses[0]!;
   const judge = new Map((w.judge?.answer ?? []).map((a) => [keyOf(a.verse_id, a.kjv), a.wording]));
-  const spots: SpotView[] = w.verses.map((v) => ({
-    key: keyOf(v.verse, v.kjv), ref: v.ref, kjv: v.kjv, parts: v.parts,
-    options: [keepOption(v.parts), ...suggested(v.question, v.parts).map((s) => ({ wording: s, label: s, parts: [v.parts[0], s, v.parts[2]] as Parts }))],
-  }));
+  const spots: SpotView[] = w.verses.map((v) => {
+    const keep: Parts = [v.parts[0], v.kjv, v.parts[2]], option = (s: string) => ({ wording: s, label: s, parts: [v.parts[0], s, v.parts[2]] as Parts });
+    // A ruled word's verse already reads with the ruling, so the KJV words are put back and the ruling is offered.
+    const applied = !v.parts[1] || v.parts[1].toLowerCase() === v.kjv.toLowerCase() ? [] : [v.parts[1]];
+    const offered = [...applied, ...suggested(v.question, keep).filter((s) => !applied.some((a) => a.toLowerCase() === s.toLowerCase()))];
+    return { key: keyOf(v.verse, v.kjv), ref: v.ref, kjv: v.kjv, parts: applied.length ? keep : v.parts, options: [keepOption(applied.length ? keep : v.parts), ...offered.map(option)] };
+  });
   return {
     id: `W:${w.id}`, book, run, kind: "word", seq: seqOf(first.verse),
     view: { title: w.forms[0] ?? first.kjv, question: plainQuestion(first.question), spots } satisfies WordView,

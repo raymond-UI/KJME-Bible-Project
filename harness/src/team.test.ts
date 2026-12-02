@@ -71,6 +71,21 @@ test("open passages and words become cards with the judge's answer, and Raymond'
   expect((w!.view as any).question).toBe("Should 'wax feeble' become 'grow feeble'?");
 });
 
+test("a word Raymond ruled is practice that keeps the KJV words, offering his wording though the verse already has it", () => {
+  const ruled: BookData = { run: { id: "main-JER" }, decisions: [], words: [{
+    id: "Q-vale", status: "answered", forms: ["vale"], answer: [{ kjv: "vale", wording: "Valley" }],
+    verses: [{ verse: "JER.33.13", ref: "33:13", kjv: "vale", question: "Should 'the vale' become 'valley'?", status: "answered", parts: ["of the ", "Valley", ", and"] }],
+  }] };
+  const [card] = teamCards(ruled, "JER");
+  expect(card).toMatchObject({ id: "W:Q-vale#practice", spots: [{ key: "JER.33.13|vale", ruled: "Valley" }] });
+  const spot = (card!.view as any).spots[0];
+  expect(spot.parts).toEqual(["of the ", "vale", ", and"]);
+  expect(spot.options.slice(0, 2)).toEqual([
+    { wording: null, label: "vale", parts: ["of the ", "vale", ", and"] },
+    { wording: "Valley", label: "Valley", parts: ["of the ", "Valley", ", and"] },
+  ]);
+});
+
 test("a decided card is saved with the commands the viewer uses, by the helpers who decided it", () => {
   const passage = applyArgs({ id: "P:JER.33.b02", book: "JER", run: "main-JER", kind: "passage", spots: [
     { key: "JER.33.13|vale", wording: "valley", by: ["Grace"] }, { key: "JER.33.13|telleth", wording: "Counts them", by: ["Grace", "Tom"] },
