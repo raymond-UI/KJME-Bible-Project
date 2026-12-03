@@ -13,13 +13,13 @@ interface Choice { kjv: string; wording: Wording; category?: string; recommended
 interface Question { verse: string; ref: string; kjv: string; choices: Choice[]; chosen: number }
 interface Judged<A> { answer: A; reason: string }
 interface Passage {
-  batch: string; status: string; passage: string; question: string; context: string;
+  batch: string; status: string; bulk?: boolean; passage: string; question: string; context: string;
   questions: Question[]; settled: { from: string; to: string; verse: string }[];
   judge?: Judged<{ verse_id: string; kjv: string; choice: number | null; wording: Wording }[]> | null;
 }
 interface WordVerse { verse: string; ref: string; kjv: string; question: string; status: string; parts: Parts }
 interface Word {
-  id: string; status: string; forms: string[]; verses: WordVerse[];
+  id: string; status: string; bulk?: boolean; forms: string[]; verses: WordVerse[];
   answer: { kjv: string; wording: Wording }[] | null;
   judge?: Judged<{ verse_id: string; kjv: string; wording: Wording }[]> | null;
 }
@@ -197,6 +197,8 @@ function passageCards(book: string, run: string, d: Passage): Card[] {
   if (!askable(d)) return [];
   const card = passageCard(book, run, d);
   if (d.status === "open") return [card];
+  // Confirmed in bulk with the judge's answer, not ruled one by one: not a ruling to show helpers.
+  if (d.bulk) return [];
   const ruled = new Map(d.questions.filter((q) => q.chosen >= 0).map((q) => [keyOf(q.verse, q.kjv), q.choices[q.chosen]!.wording]));
   return [practiceOf(card, ruled, d.judge?.reason)].filter((c): c is Card => !!c);
 }
@@ -205,7 +207,7 @@ function wordCards(book: string, run: string, w: Word): Card[] {
   if (!w.verses.length) return [];
   const card = wordCard(book, run, w);
   if (w.status === "open") return [card];
-  return w.answer ? [practiceOf(card, wordRulings(w), w.judge?.reason)].filter((c): c is Card => !!c) : [];
+  return w.answer && !w.bulk ? [practiceOf(card, wordRulings(w), w.judge?.reason)].filter((c): c is Card => !!c) : [];
 }
 
 /**

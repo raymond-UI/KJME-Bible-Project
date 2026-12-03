@@ -38,6 +38,9 @@ test("doubted words export one card per question, open while any verse is, and a
   expect(w).toMatchObject({ id: "Q-ass", status: "open", forms: ["asses", "ass"], escalations: ["E1", "E2"] });
   expect(w!.verses.map((v) => v.parts)).toEqual([["and camels, and ", "donkeys", "."], ["loaded every man his ", "ass", ","]]);
   expect(w!.verses[0]!.question).toBe("donkey?");
+  expect(w).not.toHaveProperty("bulk");
+  // A word confirmed in bulk says so, so it isn't shown to helpers as a ruling.
+  expect(wordsFor([{ ...es[0]!, bulk: true }], accepted, src)[0]).toMatchObject({ status: "resolved", bulk: true });
 });
 
 test("a book's open cards count held passages, doubted words and drift groups still open", () => {

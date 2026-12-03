@@ -74,10 +74,10 @@ function useSave(runId: string, clear: (batch: string) => void, reload: () => Pr
   const [errors, setErrors] = useState<Record<string, string>>({});
   /** Passages the run took but the viewer file did not catch up with: what to tell the reader (A1-16c). */
   const [savedOnly, setSavedOnly] = useState<Record<string, string>>({});
-  /** Save under `key`: a passage's batch, or "w|<question>" for a doubted word, saved through one of its batches. */
-  const save = async (key: string, list: Answer[], word?: { batch: string; question: string }): Promise<boolean> => {
+  /** Save under `key`: a passage's batch, or "w|<question>" for a doubted word, saved through one of its batches. `bulk`: one of many confirmed at once. */
+  const save = async (key: string, list: Answer[], word?: { batch: string; question: string }, bulk?: boolean): Promise<boolean> => {
     setSaving(key);
-    const r = await saveDecision(runId, word?.batch ?? key, list, word?.question);
+    const r = await saveDecision(runId, word?.batch ?? key, list, word?.question, bulk);
     setErrors((e) => { const o = { ...e }; if (!r.saved && r.note) o[key] = r.note; else delete o[key]; return o; });
     if (r.saved && r.note) setSavedOnly((s) => ({ ...s, [key]: r.note! }));
     if (r.saved) { clear(key); await reload(); }

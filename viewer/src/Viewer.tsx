@@ -237,7 +237,7 @@ function noted(dec: ReturnType<typeof useDecisions>, model: Model, cal: CalibSta
   if (!cal.calib) return {};
   const then = async (ok: Promise<boolean>, key: string, norm: () => Norm) => { const saved = await ok; if (saved) cal.note(key, norm()); return saved; };
   return {
-    save: (key: string, list: Answer[], word?: { batch: string; question: string }) => then(dec.save(key, list, word), key, () => normAnswers(list)),
+    save: (key: string, list: Answer[], word?: { batch: string; question: string }, bulk?: boolean) => then(dec.save(key, list, word, bulk), key, () => normAnswers(list)),
     rule: (key: string, list: GlossaryRuling[]) => then(dec.rule(key, list), key, () => normRulings(list)),
     drift: (key: string, group: string, list: DriftAnswer[]) => then(dec.drift(key, group, list), key, () => normDrift(model.drifts.find((x) => x.key === key)!.f, list)),
   };

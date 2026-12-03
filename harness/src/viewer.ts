@@ -197,7 +197,7 @@ function decisionFor(b: any, raw: any[], rawEsc: any, n: any, source: Map<string
     { question: e.question, focus: [...new Set(disputed.map((d) => d.verse_id))] });
   const focus: string[] = words.focus.length ? words.focus : [b.verses[0]];
   return {
-    batch: b.id, status: e.status, resolved_by: e.resolved_by, resolution: e.resolution,
+    batch: b.id, status: e.status, resolved_by: e.resolved_by, resolution: e.resolution, ...(e.bulk ? { bulk: true } : {}),
     verses: b.verses, ...words, passage: `${USFM_NAME.get(b.verses[0].split(".")[0])} ${span(b.verses)}`,
     focus: span(focus), focus_verses: focus, technical: e.question, trigger: e.trigger,
     questions: questionsFor(disputed, raw, b, e.recommended, source), settled: settledOf(raw, disputed),
@@ -237,6 +237,7 @@ export function wordsFor(escById: any[], accepted: Record<string, any>, source: 
     const answers = es.flatMap((e) => e.answers ?? []);
     return {
       id, key: id.replace(/^Q-/, "").replace(/-/g, " "), status: es.some((e) => e.status === "open") ? "open" : "resolved",
+      ...(es.some((e) => e.bulk) ? { bulk: true } : {}),
       forms: [...new Set(verses.map((v) => v.kjv.toLowerCase()))],
       escalations: es.map((e) => e.id), verses,
       answer: answers.length ? [...new Map(answers.map((a: any) => [a.kjv.toLowerCase(), { kjv: a.kjv.toLowerCase(), wording: a.wording }])).values()] : null,

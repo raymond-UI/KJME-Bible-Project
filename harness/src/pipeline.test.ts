@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { acceptedEscalation, AUDITOR, concernNotes, auditorClear, debateReasons, dedupePool, eligibleIds, otherReview, relabel, SCORER, type Review } from "./pipeline.js";
+import { acceptedEscalation, AUDITOR, concernNotes, auditorClear, debateReasons, dedupePool, eligibleIds, marked, otherReview, relabel, SCORER, type Review } from "./pipeline.js";
 import type { Candidate, CheckReport } from "./checks.js";
 
 const pass = { G1: "pass", G2: "pass", G3: "pass", G4: "pass", G5: "pass" };
@@ -86,4 +86,10 @@ test("only a reviewer's objections or failed-gate notes can back a doubt", () =>
   expect(concernNotes(passing)).toEqual([]);
   const failing = { gates: { G1: "fail" }, gate_notes: ["'kindred' misleads"], change_comments: [{ verdict: "alternative", reason: "clearer", alternative_text: "relatives" }] };
   expect(concernNotes(failing)).toEqual(["'kindred' misleads", "clearer relatives"]);
+});
+
+test("a save confirmed in bulk marks its escalation, and a later save drops an old mark", () => {
+  const esc = { id: "E1", batch_id: "GEN.1.b01", status: "open" };
+  expect(marked(esc, true)).toEqual({ ...esc, bulk: true });
+  expect(marked({ ...esc, bulk: true }, false)).toEqual(esc);
 });

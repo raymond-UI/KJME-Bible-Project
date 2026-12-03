@@ -62,9 +62,9 @@ export async function canSave(): Promise<boolean> {
 }
 
 /** Resolve an escalated passage with these answers, then re-export the book: whether the run took it, and what to say. */
-export async function saveDecision(run: string, batch: string, answers: Answer[], question?: string): Promise<SaveResult> {
+export async function saveDecision(run: string, batch: string, answers: Answer[], question?: string, bulk?: boolean): Promise<SaveResult> {
   try {
-    const r = await fetch("api/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ run, batch, answers, question }) });
+    const r = await fetch("api/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ run, batch, answers, question, bulk }) });
     return readReply(run, r.status, await r.text());
   } catch (e) { return { saved: false, note: `Could not reach the server: ${(e as Error).message}` }; }
 }
