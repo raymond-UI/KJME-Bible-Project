@@ -372,7 +372,7 @@ export function buildViewerData(store: Store, source: Map<string, SourceVerse>) 
       id: bid, verses: verseIds,
       decision: d ? { id: d.id, outcome: d.outcome, winner: d.winner, winner_author: winnerAuthor, decided_by: d.decided_by, confidence: d.confidence, rationale: d.rationale, debate: d.debate, eligible: d.eligible, supersedes: d.supersedes ?? null, at: d.at } : null,
       reviews: revs, candidates,
-      escalation: esc ? { id: esc.id, status: esc.status, trigger: esc.trigger, question: esc.question, options: esc.options ?? [], recommended: esc.recommended_candidate ?? esc.recommendation ?? null, resolved_by: esc.resolved_by ?? null, resolution: esc.resolution ?? null } : null,
+      escalation: esc ? { id: esc.id, status: esc.status, trigger: esc.trigger, question: esc.question, options: esc.options ?? [], recommended: esc.recommended_candidate ?? esc.recommendation ?? null, resolved_by: esc.resolved_by ?? null, resolution: esc.resolution ?? null, ...(esc.bulk ? { bulk: true } : {}) } : null,
     };
   }
 
