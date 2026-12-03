@@ -23,6 +23,12 @@ test("asking again updates the request; a settled one stays settled", async () =
   await settle(db, "grace@example.com", "dismissed", now);
   await apply(db, tidy(grace), "ip1", now + 2000);
   expect(await applicants(db)).toEqual([]);
+  // A month on, someone let go may ask again.
+  await apply(db, tidy(grace), "ip2", now + 31 * 86400000);
+  expect((await applicants(db)).map((a) => a.email)).toEqual(["grace@example.com"]);
+  await accept(db, "grace@example.com", now + 31 * 86400000);
+  await apply(db, tidy(grace), "ip3", now + 99 * 86400000);
+  expect(await applicants(db)).toEqual([]);
 });
 
 test("one address can't flood the list", async () => {

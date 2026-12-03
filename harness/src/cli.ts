@@ -4,7 +4,7 @@ import { existsSync, rmSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { limiter, loadEnv, readJson, type Limiter } from "./util.js";
+import { limiter, loadEnv, readJson, waitLock, type Limiter } from "./util.js";
 import { loadOsis, bookChapters } from "./source.js";
 import { Questions } from "./doubts.js";
 import { applyRulings, Glossary, glossaryFile, reviewArgs, reviewLine, rulingsArg, sharedGlossary } from "./glossary.js";
@@ -289,8 +289,12 @@ async function bibleCmd(opts: Record<string, string | boolean>) {
   process.exitCode = left.length ? 2 : 0;
 }
 
+/** Commands that write runs, the glossary or the viewer's data: one at a time across the machine. */
+const WRITES = new Set(["resolve", "answer-question", "conflicts", "hold", "report", "export-viewer", "glossary-rule", "drift-rule"]);
+
 async function main() {
   const { cmd, opts } = args();
+  if (WRITES.has(cmd)) waitLock(join(HARNESS, "runs", "harness-writes"));
   switch (cmd) {
     case "setup": {
       execFileSync("bash", [join(HARNESS, "scripts", "fetch-source.sh")], { stdio: "inherit" });

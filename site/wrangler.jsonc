@@ -13,6 +13,7 @@
     { "pattern": "kjmebible.com", "custom_domain": true },
     { "pattern": "www.kjmebible.com", "custom_domain": true }
   ],
+  "send_email": [{ "name": "ALERT" }],
   "workers_dev": false,
   "preview_urls": false
 }

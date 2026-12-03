@@ -149,3 +149,36 @@ export function homeBook(rows: Row[], active: Record<string, number>, last: stri
 }
 
 const rank = (order: string[], b: string) => { const i = order.indexOf(b); return i < 0 ? 1e3 : i; };
+
+/**
+ * A spot's options in an order fixed by the card, so the first one listed isn't always "keep" and a helper who taps
+ * the top option every time doesn't lean every card the same way.
+ */
+export function shuffled<T extends { label: string }>(options: T[], seed: string): T[] {
+  const h = (s: string) => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); return x >>> 0; };
+  return [...options].sort((a, b) => h(`${seed}|${a.label}`) - h(`${seed}|${b.label}`));
+}
+
+/** A helper's unsent picks as saved in the browser, if they still fit a card with this many spots. */
+export function draftOf(saved: string | null, spots: number): { picks: (Pick | undefined)[]; reason: string } | null {
+  const d = JSON.parse(saved ?? "null") as { picks?: (Pick | null)[]; reason?: string } | null;
+  if (d?.picks?.length !== spots) return null;
+  return { picks: d.picks.map((p) => p ?? undefined), reason: d.reason ?? "" };
+}
+
+/**
+ * What to tell the person when a request fails, or null when it didn't. Access answers a request whose sign-in ran
+ * out with a redirect to its login page, which the page sees as an opaque redirect.
+ */
+export function failMessage(r: { type: string; status: number; ok: boolean }, error: string | undefined): string | null {
+  if (r.type === "opaqueredirect" || r.status === 401) return "Your sign-in ran out. Reload the page to sign in again; your picks are kept.";
+  return r.ok ? null : (error ?? `Something went wrong (${r.status}).`);
+}
+
+/** Puts each spot's options in the card's own order, so the judge's answer isn't always first. Returns the spot count. */
+export function shuffleSpots(view: CardView, id: string): number {
+  for (const s of view.spots) s.options = shuffled(s.options, `${id}|${s.key}`);
+  return view.spots.length;
+}
+
+export const emptyPicks = (spots: number) => ({ picks: Array.from({ length: spots }, (): Pick | undefined => undefined), reason: "" });

@@ -176,3 +176,13 @@ test("people who asked to join show above the team, with a safe profile link", (
   expect(html).not.toContain('grace"x');
   expect(teamPage([], false, [])).not.toContain("Asked to join");
 });
+
+test("a helper below the practice bar is told to wait, and Raymond sees who waits with a Let in button", () => {
+  expect(home(me({ held: true }), undefined)).toContain("Raymond will look over your answers");
+  expect(check(null, 0, false, "JER", true)).toContain("Raymond will look over your answers");
+  expect(check(null, 0, false, "JER", false)).toContain("done for now");
+  const h: Helper = { email: "a@b.c", name: "Ada", added_at: "", total: 0, today: 0, practice: { done: 10, total: 10, score: 4 }, held: true, agreement: { same: 0, of: 0 } };
+  const page = teamPage([h, { ...h, email: "b@b.c", name: "Ben", held: false, practice: { done: 10, total: 10, score: 9 } }], false);
+  expect(page.match(/data-act="clear"/g)?.length).toBe(1);
+  expect(page).toContain("waiting");
+});

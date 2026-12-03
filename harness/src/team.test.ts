@@ -100,10 +100,18 @@ test("a decided card is saved with the commands the viewer uses, by the helpers 
   expect(word).toEqual(["answer-question", "--run", "main-JER", "--question", "Q-wax-feeble", "--answers", JSON.stringify([{ verse_id: "JER.6.24", kjv: "wax feeble", wording: null }]), "--by", "team: Ada"]);
 });
 
-test("a save that fails because Raymond already ruled counts as done; any other failure goes to him", () => {
+test("a save that fails because Raymond already ruled counts as done; wording that doesn't fit goes to him", () => {
   expect(savedAs(true, "Resolved")).toBe("saved");
   expect(savedAs(false, "Error: no open escalation for JER.3.b02\n    at x")).toBe("ruled");
   const out = "Error: JER.3.7: \"Turn thou unto me\" is not in the provisional text\n    at checkedAnswers";
   expect(savedAs(false, out)).toBe("failed");
   expect(firstError(out)).toBe("Error: JER.3.7: \"Turn thou unto me\" is not in the provisional text");
+  expect(savedAs(false, "Error: JER.3.b02.human: JER.3.7 kjv-form: archaic form left in\n    at x")).toBe("retry");
+  expect(savedAs(false, "Error: JER.3.7 kjv-form: archaic form left in\n    at x")).toBe("failed");
+});
+
+test("a save that fails for any other reason is tried again on the next sync", () => {
+  expect(savedAs(false, "Error: glossary.json is in use by process 412; wait for it to finish")).toBe("retry");
+  expect(savedAs(false, "Segmentation fault")).toBe("retry");
+  expect(savedAs(false, "")).toBe("retry");
 });

@@ -44,13 +44,15 @@ function harness(args: string[]): { ok: boolean; out: string } {
   return { ok: p.exitCode === 0, out: `${p.stdout.toString()}${p.stderr.toString()}`.trim() };
 }
 
+const SAID: Record<Saved, string> = { saved: "saved", ruled: "already ruled on the Mac:", failed: "! to Raymond:", retry: "! will retry" };
+
 /** Saves one decided card and says how it went. */
 function save(d: Decided): Saved | "skip" {
   const book = manifest.find((b) => b.run === d.run);
   if (!book) { console.log(`skip ${d.id}: run ${d.run} isn't exported here`); return "skip"; }
   const r = harness(applyArgs(d, bookData(book.file)));
   const how = savedAs(r.ok, r.out);
-  console.log(how === "saved" ? `saved ${d.id} (${decidedBy(d)})` : how === "ruled" ? `${d.id}: already ruled on the Mac` : `! ${d.id} to Raymond: ${firstError(r.out)}`);
+  console.log(`${SAID[how]} ${d.id}${how === "saved" ? ` (${decidedBy(d)})` : how === "ruled" ? "" : `: ${firstError(r.out)}`}`);
   return how;
 }
 
@@ -67,7 +69,7 @@ async function applyDecided(): Promise<void> {
   const failed = results.filter((r) => r.how === "failed").map((r) => r.id);
   await call("POST", "/api/sync/applied", { ids: done.map((r) => r.id) });
   await call("POST", "/api/sync/failed", { ids: failed });
-  console.log(`Decided: ${cards.length}, saved ${done.length}, sent to Raymond ${failed.length}.`);
+  console.log(`Decided: ${cards.length}, saved ${done.length}, sent to Raymond ${failed.length}, left to retry ${results.filter((r) => r.how === "retry").length}.`);
 }
 
 function reexport(run: string): void {

@@ -1,12 +1,19 @@
 import { beforeEach, expect, test } from "bun:test";
 import { testDb } from "./testdb";
 import type { Db } from "./store";
+import { mail } from "./alert";
 import type { Card } from "./types";
 import { api, type Env } from "./worker";
 
 const OWNER = "owner@example.com";
 let db: Db, now: number;
-beforeEach(() => { db = testDb(); now = Date.parse("2026-12-01T10:00:00Z"); });
+beforeEach(() => { db = testDb(); now = Date.parse("2026-12-01T10:00:00Z"); inbox.length = 0; });
+
+// Alerts to Raymond, caught here instead of sent.
+const inbox: { to: string; raw: string }[] = [];
+mail.make = async (_from, to, raw) => ({ to, raw });
+const alerts: Partial<Env> = { ALERT: { send: async (m) => { inbox.push(m as { to: string; raw: string }); } }, ALERT_TO: "raymond@example.com" };
+const subject = (raw: string) => atob(raw.match(/Subject: =\?UTF-8\?B\?(.*)\?=/)![1]);
 
 async function call(email: string, method: string, path: string, body?: unknown, extra: Partial<Env> = {}) {
   const env: Env = { DB: db, OWNER_EMAIL: OWNER, DEV_EMAIL: email, BOOK_ORDER: "JER", ...extra };
@@ -85,15 +92,18 @@ test("a passage is decided spot by spot, and waits for its last spot", async () 
   expect(d.spots).toEqual([{ key: "JER.33.13|vale", wording: null, by: ["Grace", "Tom"] }, { key: "JER.33.13|telleth", wording: "counts", by: ["Grace"] }]);
 });
 
-test("three helpers still split goes to Raymond's hard cards, and his ruling decides it", async () => {
+test("three real answers still split go to Raymond's hard cards, and his ruling decides it", async () => {
   await setUp([wax]);
+  await call(OWNER, "POST", "/api/helpers", { name: "Ben", email: "ben@example.com" });
   const k = "JER.6.24|wax feeble";
   await call("grace@example.com", "POST", "/api/answer", { card: wax.id, answers: [say(k, null)] });
   await call("tom@example.com", "POST", "/api/answer", { card: wax.id, answers: [{ key: k, value: { unsure: true }, reason: "Not sure what wax means" }] });
-  expect((await call("ada@example.com", "POST", "/api/answer", { card: wax.id, answers: [say(k, "become weak")] })).body.status).toBe("hard");
+  // "Not sure" doesn't count toward the three.
+  expect((await call("ada@example.com", "POST", "/api/answer", { card: wax.id, answers: [say(k, "become weak")] })).body.status).toBe("open");
+  expect((await call("ben@example.com", "POST", "/api/answer", { card: wax.id, answers: [say(k, "waste away")] })).body.status).toBe("hard");
   const hard = (await call(OWNER, "GET", "/api/hard")).body.cards;
   expect(hard[0].card.spots[0].judge).toBe("grow feeble");
-  expect(hard[0].answers.map((a: any) => a.name)).toEqual(["Grace", "Tom", "Ada"]);
+  expect(hard[0].answers.map((a: any) => a.name)).toEqual(["Grace", "Tom", "Ada", "Ben"]);
   expect(hard[0].answers[1].reason).toBe("Not sure what wax means");
   expect(hard[0].unsaved).toBe(false);
   await call(OWNER, "POST", "/api/rule", { card: wax.id, answers: [{ key: k, w: "grow feeble" }] });
@@ -114,9 +124,22 @@ test("a decided card the Mac can't save goes to Raymond's hard cards", async () 
 
 test("answers that don't fit the card are refused", async () => {
   await setUp();
-  for (const answers of [[], [say("JER.1.1|nope", null)], [{ key: "JER.6.24|wax feeble", value: { w: "  " } }], [{ key: "JER.6.24|wax feeble", value: {} }]]) {
+  for (const answers of [[], [{ key: "JER.6.24|wax feeble", value: { w: "  " } }], [{ key: "JER.6.24|wax feeble", value: {} }], [say("JER.6.24|wax feeble", "x".repeat(201))]]) {
     expect((await call("grace@example.com", "POST", "/api/answer", { card: wax.id, answers })).status).toBe(400);
   }
+});
+
+test("answers to a spot the card no longer has say the check changed, so the page loads it again", async () => {
+  await setUp();
+  const r = await call("grace@example.com", "POST", "/api/answer", { card: wax.id, answers: [say("JER.1.1|nope", null)] });
+  expect([r.status, r.body.stale]).toEqual([409, true]);
+});
+
+test("an error that isn't the sender's shows a plain message, not the database's", async () => {
+  const broken = { prepare: () => { throw new Error("D1_ERROR: too many rows read"); }, batch: async () => [] } as unknown as Db;
+  const r = await api(new Request("http://localhost/api/next"), { DB: broken, OWNER_EMAIL: OWNER, DEV_EMAIL: OWNER }, now);
+  expect(r.status).toBe(503);
+  expect(JSON.stringify(await r.json())).not.toContain("D1_ERROR");
 });
 
 test("practice comes first, and shows Raymond's ruling after answering", async () => {
@@ -126,12 +149,21 @@ test("practice comes first, and shows Raymond's ruling after answering", async (
   expect(first.body.card.id).toBe("W:practice-1");
   expect(JSON.stringify(first.body.card)).not.toContain("why 1");
   expect(first.body.practice).toEqual({ done: 0, total: 2 });
-  const r = await call("grace@example.com", "POST", "/api/answer", { card: "W:practice-1", answers: [say("JER.1.1|x", null)] });
+  const r = await call("grace@example.com", "POST", "/api/answer", { card: "W:practice-1", answers: [say("JER.1.1|x", null)] }, alerts);
   expect(r.body).toEqual({ status: "practice", ruled: [{ key: "JER.1.1|x", ruled: null }], note: "why 1" });
   await call("grace@example.com", "GET", "/api/next");
-  await call("grace@example.com", "POST", "/api/answer", { card: "W:practice-2", answers: [say("JER.1.2|x", null)] });
+  await call("grace@example.com", "POST", "/api/answer", { card: "W:practice-2", answers: [say("JER.1.2|x", null)] }, alerts);
+  // Raymond hears once, even if she answers the last one again.
+  await call("grace@example.com", "POST", "/api/answer", { card: "W:practice-2", answers: [say("JER.1.2|x", "z")] }, alerts);
+  expect(inbox.map((m) => [m.to, subject(m.raw)])).toEqual([["raymond@example.com", "Grace is waiting for you"]]);
+  // One of two matched Raymond, under the bar: Grace waits until he lets her in.
+  expect((await call("grace@example.com", "GET", "/api/next")).body).toEqual({ card: null, held: true });
+  const me = (await call("grace@example.com", "GET", "/api/me")).body;
+  expect([me.practice, me.held]).toEqual([{ done: 2, total: 2, score: 1 }, true]);
+  expect((await call(OWNER, "GET", "/api/team")).body.helpers.find((h: any) => h.name === "Grace").held).toBe(true);
+  await call(OWNER, "POST", "/api/helpers/clear", { email: "grace@example.com" });
   expect((await call("grace@example.com", "GET", "/api/next")).body.card.id).toBe(wax.id);
-  expect((await call("grace@example.com", "GET", "/api/me")).body.practice).toEqual({ done: 2, total: 2, score: 1 });
+  expect((await call("grace@example.com", "GET", "/api/me")).body.held).toBe(false);
   // Practice answers never decide anything.
   expect((await call(OWNER, "GET", "/api/sync/decided")).body.cards).toEqual([]);
 });
@@ -240,4 +272,42 @@ test("a request from another site can't change anything", async () => {
   const env: Env = { DB: db, OWNER_EMAIL: OWNER, DEV_EMAIL: OWNER };
   const r = await api(new Request("http://localhost/api/helpers", { method: "POST", headers: { origin: "https://evil.example" }, body: "{}" }), env, now);
   expect(r.status).toBe(403);
+});
+
+test("a helper who matches Raymond on enough practice goes straight on", async () => {
+  const p = (n: number) => card(`W:practice-${n}`, n, [{ key: `JER.1.${n}|x`, ruled: null }], { practice: true });
+  await setUp([wax, p(1), p(2)]);
+  for (const n of [1, 2]) {
+    await call("tom@example.com", "GET", "/api/next");
+    await call("tom@example.com", "POST", "/api/answer", { card: `W:practice-${n}`, answers: [say(`JER.1.${n}|x`, null)] }, alerts);
+  }
+  expect(inbox).toEqual([]);
+  expect((await call("tom@example.com", "GET", "/api/next")).body.card.id).toBe(wax.id);
+});
+
+test("a removed helper's answers stop counting on cards still open", async () => {
+  await setUp([wax]);
+  const k = "JER.6.24|wax feeble";
+  await call("grace@example.com", "POST", "/api/answer", { card: wax.id, answers: [say(k, "become weak")] });
+  await call(OWNER, "DELETE", "/api/helpers?email=grace@example.com");
+  // Tom agrees with Grace's answer; with hers gone, nothing is decided.
+  expect((await call("tom@example.com", "POST", "/api/answer", { card: wax.id, answers: [say(k, "become weak")] })).body.status).toBe("open");
+});
+
+test("two helpers never go by the same name", async () => {
+  await setUp();
+  expect((await call(OWNER, "POST", "/api/helpers", { name: "Grace Adeyemi", email: "grace.a@example.com" })).body.name).toBe("Grace A.");
+  expect((await call(OWNER, "POST", "/api/helpers", { name: "Tom", email: "tom2@example.com" })).status).toBe(400);
+  expect((await call(OWNER, "POST", "/api/helpers", { name: "Raymond Eze", email: "r@example.com" })).body.name).toBe("Raymond E.");
+  // Adding someone again keeps their own name.
+  expect((await call(OWNER, "POST", "/api/helpers", { name: "Tom", email: "tom@example.com" })).body.name).toBe("Tom");
+});
+
+test("today starts at the person's own midnight", async () => {
+  const { dayStart } = await import("./store");
+  const t = Date.parse("2026-12-02T23:30:00Z");
+  expect(dayStart(t)).toBe("2026-12-02T00:00:00.000Z");
+  expect(dayStart(t, -60)).toBe("2026-12-02T23:00:00.000Z");
+  expect(dayStart(t, 300)).toBe("2026-12-02T05:00:00.000Z");
+  expect(dayStart(t, 99999)).toBe("2026-12-02T00:00:00.000Z");
 });

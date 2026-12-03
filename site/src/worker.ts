@@ -1,10 +1,11 @@
 // kjmebible.com: the public reader (static files in public/) and one endpoint, "Become a reviewer".
 // Requests go into the review site's database, where Raymond adds people as helpers or lets them go.
 import { apply, sender, tidy } from "../../team/src/apply";
-import { crossSite, json } from "../../team/src/http";
+import { crossSite, failure, json } from "../../team/src/http";
 import type { Db } from "../../team/src/store";
+import { alert, TEAM_PAGE, type AlertEnv } from "../../team/src/alert";
 
-export interface Env {
+export interface Env extends AlertEnv {
   DB: Db;
   ASSETS?: { fetch(req: Request): Promise<Response> };
 }
@@ -17,10 +18,11 @@ export async function join(req: Request, env: Env, now = Date.now()): Promise<Re
   if (String(b.website ?? "").trim()) return json({ ok: true });
   try {
     const a = tidy(b);
-    await apply(env.DB, a, await sender(req.headers.get("cf-connecting-ip") ?? "local", now), now);
+    if (await apply(env.DB, a, await sender(req.headers.get("cf-connecting-ip") ?? "local", now), now))
+      await alert(env, `${a.name} asked to join the review team`, `${a.name} asked to join.\n\nProfile: ${a.profile}\nEmail: ${a.email}\n\nAdd them or let them go on the Team page:\n${TEAM_PAGE}\n`, now);
     return json({ ok: true });
   } catch (e) {
-    return json({ error: e instanceof Error ? e.message : "That didn't send." }, 400);
+    return failure(e);
   }
 }
 

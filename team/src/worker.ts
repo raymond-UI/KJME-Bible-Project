@@ -1,17 +1,21 @@
 // The review team's API. Helpers fetch a check and answer it; Raymond manages helpers and rules hard cards; the
 // Mac uploads cards and pulls decided ones. Everything else is the helper screen, served from public/.
 import { identity, type AuthEnv } from "./auth";
-import { active, addHelper, answer, bookOrder, decidedCards, findHelper, hardCards, markApplied, markFailed, me, next, progress, removeHelper, rule, setOwnerName, team, upload, type Db, type Who } from "./store";
+import { active, addHelper, clearHelper, answer, bookOrder, decidedCards, findHelper, hardCards, markApplied, markFailed, me, next, progress, removeHelper, rule, setOwnerName, team, upload, type Db, type Who } from "./store";
 import type { Card, SpotAnswer } from "./types";
 import { accept, applicants, settle } from "./apply";
-import { crossSite, json } from "./http";
+import { crossSite, failure, json, Told } from "./http";
+import { alert, TEAM_PAGE, type AlertEnv } from "./alert";
 
-export interface Env extends AuthEnv {
+export interface Env extends AuthEnv, AlertEnv {
   DB: Db;
   /** Books helpers work through, in order (e.g. "JER" for the pilot). Empty means every book in canonical order. */
   BOOK_ORDER?: string;
   ASSETS?: { fetch(req: Request): Promise<Response> };
 }
+
+const heldText = (name: string) =>
+  `${name} finished the practice checks but matched your rulings on fewer than 7 in 10, so they won't get real checks yet.\n\nLook over their answers, then let them in or remove them on the Team page:\n${TEAM_PAGE}\n`;
 
 const fail = (status: number, error: string) => json({ error }, status);
 
@@ -25,7 +29,7 @@ async function who(req: Request, env: Env, now: number, fetcher?: typeof fetch):
 }
 
 async function read<T>(req: Request): Promise<Partial<T>> {
-  try { return ((await req.json()) ?? {}) as Partial<T>; } catch { throw new Error("That request wasn't readable."); }
+  try { return ((await req.json()) ?? {}) as Partial<T>; } catch { throw new Told("That request wasn't readable."); }
 }
 
 interface Ctx { req: Request; env: Env; db: Db; url: URL; now: number; email: string; name: string; owner: boolean }
@@ -34,7 +38,7 @@ type Route = (c: Ctx) => Promise<Response>;
 type Gate = "person" | "owner" | "sync";
 
 const ROUTES: Record<string, [Gate, Route]> = {
-  "GET /api/me": ["person", async (c) => json({ name: c.name, owner: c.owner, ...(await me(c.db, c.email, c.now, c.owner)) })],
+  "GET /api/me": ["person", async (c) => json({ name: c.name, owner: c.owner, ...(await me(c.db, c.email, c.now, c.owner, Number(c.url.searchParams.get("tz") ?? 0))) })],
   "GET /api/next": ["person", async (c) => {
     const book = new URL(c.req.url).searchParams.get("book")?.toUpperCase() || undefined;
     return json((await next(c.db, c.email, bookOrder(c.env.BOOK_ORDER), c.now, { owner: c.owner, book })) ?? { card: null });
@@ -42,7 +46,9 @@ const ROUTES: Record<string, [Gate, Route]> = {
   "POST /api/answer": ["person", async (c) => {
     const b = await read<{ card: string; answers: SpotAnswer[] }>(c.req);
     if (typeof b.card !== "string" || !Array.isArray(b.answers)) return fail(400, "Those answers don't match the check.");
-    return json(await answer(c.db, c.email, b.card, b.answers, c.now));
+    const { heldNow, ...r } = await answer(c.db, c.email, b.card, b.answers, c.now);
+    if (heldNow) await alert(c.env, `${heldNow} is waiting for you`, heldText(heldNow), c.now);
+    return json(r);
   }],
   "GET /api/progress": ["person", async (c) => json({ books: await progress(c.db), active: await active(c.db, c.now), order: bookOrder(c.env.BOOK_ORDER) })],
 
@@ -51,6 +57,7 @@ const ROUTES: Record<string, [Gate, Route]> = {
     const b = await read<{ name: string; email: string }>(c.req);
     return json(await addHelper(c.db, String(b.name ?? ""), String(b.email ?? ""), c.now));
   }],
+  "POST /api/helpers/clear": ["owner", async (c) => { await clearHelper(c.db, String((await read<{ email: string }>(c.req)).email ?? ""), c.now); return json({ ok: true }); }],
   "DELETE /api/helpers": ["owner", async (c) => { await removeHelper(c.db, c.url.searchParams.get("email") ?? "", c.now); return json({ ok: true }); }],
   "GET /api/applicants": ["owner", async (c) => json({ applicants: await applicants(c.db) })],
   "POST /api/applicants/add": ["owner", async (c) => json(await accept(c.db, String((await read<{ email: string }>(c.req)).email ?? ""), c.now))],
@@ -96,7 +103,7 @@ export async function api(req: Request, env: Env, now = Date.now(), fetcher?: ty
   try {
     return await route[1]({ req, env, db: env.DB, url, now, email: person.email, name: person.name, owner: w.kind === "owner" });
   } catch (e) {
-    return fail(400, e instanceof Error ? e.message : String(e));
+    return failure(e);
   }
 }
 
