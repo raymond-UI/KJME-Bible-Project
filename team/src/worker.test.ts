@@ -1,19 +1,12 @@
 import { beforeEach, expect, test } from "bun:test";
 import { testDb } from "./testdb";
 import type { Db } from "./store";
-import { mail } from "./alert";
 import type { Card } from "./types";
 import { api, type Env } from "./worker";
 
 const OWNER = "owner@example.com";
 let db: Db, now: number;
-beforeEach(() => { db = testDb(); now = Date.parse("2026-12-01T10:00:00Z"); inbox.length = 0; });
-
-// Alerts to Raymond, caught here instead of sent.
-const inbox: { to: string; raw: string }[] = [];
-mail.make = async (_from, to, raw) => ({ to, raw });
-const alerts: Partial<Env> = { ALERT: { send: async (m) => { inbox.push(m as { to: string; raw: string }); } }, ALERT_TO: "raymond@example.com" };
-const subject = (raw: string) => atob(raw.match(/Subject: =\?UTF-8\?B\?(.*)\?=/)![1]);
+beforeEach(() => { db = testDb(); now = Date.parse("2026-12-01T10:00:00Z"); });
 
 async function call(email: string, method: string, path: string, body?: unknown, extra: Partial<Env> = {}) {
   const env: Env = { DB: db, OWNER_EMAIL: OWNER, DEV_EMAIL: email, BOOK_ORDER: "JER", ...extra };
@@ -142,28 +135,25 @@ test("an error that isn't the sender's shows a plain message, not the database's
   expect(JSON.stringify(await r.json())).not.toContain("D1_ERROR");
 });
 
-test("practice comes first, and shows Raymond's ruling after answering", async () => {
-  const p = (n: number) => card(`W:practice-${n}`, n, [{ key: `JER.1.${n}|x`, ruled: n % 2 ? null : "y" }], { practice: true, note: `why ${n}` });
-  await setUp([wax, p(1), p(2)]);
-  const first = await call("grace@example.com", "GET", "/api/next");
-  expect(first.body.card.id).toBe("W:practice-1");
-  expect(JSON.stringify(first.body.card)).not.toContain("why 1");
-  expect(first.body.practice).toEqual({ done: 0, total: 2 });
-  const r = await call("grace@example.com", "POST", "/api/answer", { card: "W:practice-1", answers: [say("JER.1.1|x", null)] }, alerts);
-  expect(r.body).toEqual({ status: "practice", ruled: [{ key: "JER.1.1|x", ruled: null }], note: "why 1" });
-  await call("grace@example.com", "GET", "/api/next");
-  await call("grace@example.com", "POST", "/api/answer", { card: "W:practice-2", answers: [say("JER.1.2|x", null)] }, alerts);
-  // Raymond hears once, even if she answers the last one again.
-  await call("grace@example.com", "POST", "/api/answer", { card: "W:practice-2", answers: [say("JER.1.2|x", "z")] }, alerts);
-  expect(inbox.map((m) => [m.to, subject(m.raw)])).toEqual([["raymond@example.com", "Grace is waiting for you"]]);
-  // One of two matched Raymond, under the bar: Grace waits until he lets her in.
-  expect((await call("grace@example.com", "GET", "/api/next")).body).toEqual({ card: null, held: true });
-  const me = (await call("grace@example.com", "GET", "/api/me")).body;
-  expect([me.practice, me.held]).toEqual([{ done: 2, total: 2, score: 1 }, true]);
-  expect((await call(OWNER, "GET", "/api/team")).body.helpers.find((h: any) => h.name === "Grace").held).toBe(true);
-  await call(OWNER, "POST", "/api/helpers/clear", { email: "grace@example.com" });
+test("practice comes in one go, mixed across books, with Raymond's rulings, and isn't graded", async () => {
+  const p = (book: string, n: number) => card(`W:practice-${book}-${n}`, n, [{ key: `${book}.1.${n}|x`, judge: "j", ruled: n % 2 ? null : "y" }], { book, run: `main-${book}`, practice: true, note: `why ${n}` });
+  await setUp([wax, p("JER", 1), p("JER", 2), p("JER", 3), p("JER", 4)]);
+  await call(OWNER, "POST", "/api/sync/cards", { book: "GEN", cards: [p("GEN", 1), p("GEN", 2)] });
+  const first = (await call("grace@example.com", "GET", "/api/practice")).body;
+  // Each book's first card, then each one's second, in book order; five in all.
+  expect(first.cards.map((c: any) => c.card.id)).toEqual(["W:practice-GEN-1", "W:practice-JER-1", "W:practice-GEN-2", "W:practice-JER-2", "W:practice-JER-3"]);
+  expect([first.done, first.total]).toEqual([0, 5]);
+  expect(first.cards[1]).toMatchObject({ ruled: [{ key: "JER.1.1|x", ruled: null }], note: "why 1" });
+  // The card itself shows neither the judge's answer nor the ruling.
+  expect(first.cards[0].card.spots).toEqual([{ key: "GEN.1.1|x" }]);
+  expect(first.cards[0].card.note).toBeUndefined();
+  // An answer unlike Raymond's ruling is fine: it only counts progress.
+  expect((await call("grace@example.com", "POST", "/api/answer", { card: "W:practice-GEN-1", answers: [say("GEN.1.1|x", "z")] })).body).toEqual({ status: "practice" });
+  const again = (await call("grace@example.com", "GET", "/api/practice")).body;
+  expect([again.cards.length, again.done, again.total]).toEqual([4, 1, 5]);
+  expect((await call("grace@example.com", "GET", "/api/me")).body.practice).toEqual({ done: 1, total: 5 });
+  // Next hands out real checks only.
   expect((await call("grace@example.com", "GET", "/api/next")).body.card.id).toBe(wax.id);
-  expect((await call("grace@example.com", "GET", "/api/me")).body.held).toBe(false);
   // Practice answers never decide anything.
   expect((await call(OWNER, "GET", "/api/sync/decided")).body.cards).toEqual([]);
 });
@@ -171,17 +161,18 @@ test("practice comes first, and shows Raymond's ruling after answering", async (
 test("the owner has no practice, and a helper's practice ends once they answer a real check", async () => {
   const p = (n: number) => card(`W:practice-${n}`, n, [{ key: `JER.1.${n}|x`, ruled: null }], { practice: true });
   await setUp([wax, p(1)]);
-  expect((await call(OWNER, "GET", "/api/me")).body.practice).toEqual({ done: 0, total: 0, score: 0 });
+  expect((await call(OWNER, "GET", "/api/me")).body.practice).toEqual({ done: 0, total: 0 });
+  expect((await call(OWNER, "GET", "/api/practice")).body.cards).toEqual([]);
   expect((await call(OWNER, "GET", "/api/next")).body.card.id).toBe(wax.id);
   // A practice card the owner held from before isn't handed back.
   await db.prepare("INSERT INTO leases (card_id, email, until) VALUES ('W:practice-1', ?, '2027-01-01')").bind(OWNER).run();
   expect((await call(OWNER, "GET", "/api/next")).body.card.id).toBe(wax.id);
-  await call("grace@example.com", "GET", "/api/next");
   await call("grace@example.com", "POST", "/api/answer", { card: "W:practice-1", answers: [say("JER.1.1|x", null)] });
   await call("grace@example.com", "POST", "/api/answer", { card: wax.id, answers: [say("JER.6.24|wax feeble", null)] });
   // More practice arrives later: Grace is past practice already, so it doesn't come back.
   await call(OWNER, "POST", "/api/sync/cards", { book: "JER", cards: [wax, passage, p(1), p(2), p(3)] });
-  expect((await call("grace@example.com", "GET", "/api/me")).body.practice).toEqual({ done: 1, total: 1, score: 1 });
+  expect((await call("grace@example.com", "GET", "/api/me")).body.practice).toEqual({ done: 1, total: 1 });
+  expect((await call("grace@example.com", "GET", "/api/practice")).body.cards).toEqual([]);
   expect((await call("grace@example.com", "GET", "/api/next")).body.card.id).toBe(passage.id);
 });
 
@@ -272,17 +263,6 @@ test("a request from another site can't change anything", async () => {
   const env: Env = { DB: db, OWNER_EMAIL: OWNER, DEV_EMAIL: OWNER };
   const r = await api(new Request("http://localhost/api/helpers", { method: "POST", headers: { origin: "https://evil.example" }, body: "{}" }), env, now);
   expect(r.status).toBe(403);
-});
-
-test("a helper who matches Raymond on enough practice goes straight on", async () => {
-  const p = (n: number) => card(`W:practice-${n}`, n, [{ key: `JER.1.${n}|x`, ruled: null }], { practice: true });
-  await setUp([wax, p(1), p(2)]);
-  for (const n of [1, 2]) {
-    await call("tom@example.com", "GET", "/api/next");
-    await call("tom@example.com", "POST", "/api/answer", { card: `W:practice-${n}`, answers: [say(`JER.1.${n}|x`, null)] }, alerts);
-  }
-  expect(inbox).toEqual([]);
-  expect((await call("tom@example.com", "GET", "/api/next")).body.card.id).toBe(wax.id);
 });
 
 test("a removed helper's answers stop counting on cards still open", async () => {

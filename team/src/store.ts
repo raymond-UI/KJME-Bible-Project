@@ -17,10 +17,8 @@ export type Who = { kind: "helper" | "owner"; email: string; name: string } | { 
 
 /** How long a card handed out stays with that helper. */
 const LEASE_MS = 24 * 60 * 60 * 1000;
-/** Practice cards each helper answers before real ones. */
-const PRACTICE = 10;
-/** The share of practice cards a helper must answer as Raymond ruled to start real checks without him letting them in. */
-const PASS = 0.7;
+/** Practice cards each helper sees before real ones: a walk-through of how checks work, not a test. */
+const PRACTICE = 5;
 /** The longest wording a helper may type. */
 const MAX_WORDING = 200;
 
@@ -74,10 +72,6 @@ export async function removeHelper(db: Db, email: string, now: number): Promise<
     db.prepare("DELETE FROM leases WHERE email = ?").bind(e),
   ]);
 }
-
-/** Lets in a helper who finished practice below the bar. */
-export const clearHelper = (db: Db, email: string, now: number) =>
-  db.prepare("UPDATE helpers SET cleared_at = ? WHERE email = ?").bind(iso(now), email.trim().toLowerCase()).run();
 
 export const findHelper = (db: Db, email: string) =>
   db.prepare("SELECT email, name, added_at FROM helpers WHERE email = ? AND removed_at IS NULL").bind(email.toLowerCase()).first<Helper>();
@@ -140,34 +134,33 @@ async function practiceDone(db: Db, email: string, owner = false): Promise<Pract
   return { done: Math.min(done, total), total };
 }
 
-/**
- * Whether a helper finished practice short of the bar and waits for Raymond. Someone who already answered real checks,
- * or whom Raymond let in, isn't held; nor is anyone when there is no practice.
- */
-async function held(db: Db, email: string, p: Practice): Promise<boolean> {
-  if (p.started || !p.total || p.done < p.total || (await practiceScore(db, email)) >= Math.ceil(p.total * PASS)) return false;
-  return !(await db.prepare("SELECT cleared_at FROM helpers WHERE email = ?").bind(email).first<{ cleared_at: string | null }>())?.cleared_at;
-}
-
-/** The helper's name if this answer just finished their practice short of the bar, so Raymond hears once. */
-async function justHeld(db: Db, email: string): Promise<string | undefined> {
-  const h = await db.prepare("SELECT name FROM helpers WHERE email = ? AND removed_at IS NULL").bind(email).first<{ name: string }>();
-  if (!h) return undefined;
-  const p = await practiceDone(db, email);
-  return p.done === p.total && (await held(db, email, p)) ? h.name : undefined;
-}
-
 const lease = (db: Db, id: string, email: string, now: number) =>
   db.prepare("INSERT INTO leases (card_id, email, until) VALUES (?, ?, ?) ON CONFLICT(card_id, email) DO UPDATE SET until = excluded.until").bind(id, email, iso(now + LEASE_MS)).run();
 
 /**
- * The next card for a person: one already handed to them, else a practice card while practice lasts, else a
- * decided card picked to measure agreement, else the first open card in book order nobody else is looking at.
- * With a book, only that book's cards; cards they were holding in other books go back to the others.
+ * A helper's practice cards not yet answered, all at once so the screen steps through them without asking again.
+ * Mixed across books (each book's first card, then each one's second), each with Raymond's ruling and note to show
+ * once they have answered. Practice isn't graded: helpers may know better than the ruling.
  */
-export async function next(db: Db, email: string, books: string[], now: number, opts: { owner?: boolean; book?: string } = {}): Promise<{ card: Card; practice: Practice } | { card: null; held: true } | null> {
+export async function practiceCards(db: Db, email: string, owner = false) {
+  const p = await practiceDone(db, email, owner), left = p.total - p.done;
+  if (left <= 0) return { cards: [], done: p.done, total: p.total };
+  const rows = (await db.prepare(`SELECT * FROM (SELECT c.*, ROW_NUMBER() OVER (PARTITION BY c.book ORDER BY c.seq) AS rn FROM cards c
+      WHERE c.practice = 1 AND c.status = 'open' AND NOT EXISTS (SELECT 1 FROM answers a WHERE a.card_id = c.id AND a.email = ?))
+    ORDER BY rn, instr(?, book) LIMIT ?`).bind(email, CANON.join(" "), left).all<CardRow>()).results;
+  return {
+    cards: rows.map((r) => { const c = parse(r); return { card: forHelper(c), ruled: c.spots.map((s) => ({ key: s.key, ruled: s.ruled })), note: c.note }; }),
+    done: p.done, total: p.total,
+  };
+}
+
+/**
+ * The next real card for a person: one already handed to them, else a decided card picked to measure agreement, else
+ * the first open card in book order nobody else is looking at. With a book, only that book's cards; cards they were
+ * holding in other books go back to the others. Practice comes from practiceCards.
+ */
+export async function next(db: Db, email: string, books: string[], now: number, opts: { owner?: boolean; book?: string } = {}): Promise<{ card: Card; practice: Practice } | null> {
   const t = iso(now), practice = await practiceDone(db, email, opts.owner);
-  if (!opts.owner && (await held(db, email, practice))) return { card: null, held: true };
   if (opts.book) {
     if (!books.includes(opts.book)) return null;
     books = [opts.book];
@@ -175,17 +168,11 @@ export async function next(db: Db, email: string, books: string[], now: number, 
   }
   const mine = await db.prepare(`SELECT c.* FROM leases l JOIN cards c ON c.id = l.card_id
     WHERE l.email = ? AND l.until > ? AND c.status IN ('open','decided','applied','hard')
-      AND (c.practice = 0 OR ?) AND NOT EXISTS (SELECT 1 FROM answers a WHERE a.card_id = c.id AND a.email = l.email)
-    ORDER BY c.practice DESC, c.seq LIMIT 1`).bind(email, t, practice.done < practice.total ? 1 : 0).first<CardRow>();
+      AND c.practice = 0 AND NOT EXISTS (SELECT 1 FROM answers a WHERE a.card_id = c.id AND a.email = l.email)
+    ORDER BY c.seq LIMIT 1`).bind(email, t).first<CardRow>();
   const hand = async (r: CardRow) => { await lease(db, r.id, email, now); return { card: forHelper(parse(r)), practice }; };
   // A card already handed out keeps its lease: opening the page again doesn't hold it longer.
   if (mine) return { card: forHelper(parse(mine)), practice };
-
-  if (practice.done < practice.total) {
-    const p = await db.prepare(`SELECT c.* FROM cards c WHERE c.practice = 1 AND c.status = 'open'
-      AND NOT EXISTS (SELECT 1 FROM answers a WHERE a.card_id = c.id AND a.email = ?) ORDER BY c.book, c.seq LIMIT 1`).bind(email).first<CardRow>();
-    if (p) return hand(p);
-  }
 
   const inBooks = `c.book IN (${placeholders(books.length)})`;
   const free = `NOT EXISTS (SELECT 1 FROM answers a WHERE a.card_id = c.id AND a.email = ?)
@@ -208,12 +195,12 @@ const validValue = (v: unknown): v is Value =>
     ("w" in v && ((v as { w: unknown }).w === null || (typeof (v as { w: unknown }).w === "string" && ((v as { w: string }).w.trim() !== "") && (v as { w: string }).w.length <= MAX_WORDING))));
 
 /**
- * Saves a helper's answers to a card's spots, frees the card, and settles it. Answers to a practice card come back
- * with Raymond's ruling to compare. An answer can be changed until the card is decided; after that only a helper
+ * Saves a helper's answers to a card's spots, frees the card, and settles it. A practice answer is only kept to count
+ * how far the helper is; the screen already has the ruling. An answer can be changed until the card is decided; after that only a helper
  * who hadn't answered it (a second look, to measure agreement) can add theirs, and a repeat send changes nothing.
  */
 export async function answer(db: Db, email: string, cardId: string, answers: SpotAnswer[], now: number):
-  Promise<{ status: string; ruled?: { key: string; ruled: Wording | undefined }[]; note?: string; heldNow?: string }> {
+  Promise<{ status: string }> {
   const row = await db.prepare("SELECT * FROM cards WHERE id = ?").bind(cardId).first<CardRow>();
   if (!row) throw new Told("That check is no longer here.");
   const card = parse(row), keys = new Set(card.spots.map((s) => s.key));
@@ -222,7 +209,6 @@ export async function answer(db: Db, email: string, cardId: string, answers: Spo
   if (!answers.length || answers.some((a) => !validValue(a.value))) throw new Told(`Those answers don't match the check. A wording can be up to ${MAX_WORDING} letters.`);
   const decided = row.status !== "open" && !row.practice;
   if (decided && (await db.prepare("SELECT 1 AS x FROM answers WHERE card_id = ? AND email = ? LIMIT 1").bind(cardId, email).first())) return { status: row.status };
-  const before = row.practice ? await db.prepare("SELECT 1 AS x FROM answers WHERE card_id = ? AND email = ? LIMIT 1").bind(cardId, email).first() : null;
   const t = iso(now);
   // Typed wording equal to the KJV words is a vote to keep them.
   const valueOf = (a: SpotAnswer): Value => ("w" in a.value ? { w: wordingOf(a.value.w, a.key.slice(a.key.indexOf("|") + 1)) ?? null } : a.value);
@@ -232,10 +218,7 @@ export async function answer(db: Db, email: string, cardId: string, answers: Spo
       .bind(cardId, a.key, email, JSON.stringify(valueOf(a)), a.reason?.trim().slice(0, 500) || null, t, decided ? 1 : 0)),
     db.prepare("DELETE FROM leases WHERE card_id = ? AND email = ?").bind(cardId, email),
   ]);
-  if (row.practice) {
-    const heldNow = before ? undefined : await justHeld(db, email);
-    return { status: "practice", ruled: card.spots.map((s) => ({ key: s.key, ruled: s.ruled })), note: card.note, ...(heldNow ? { heldNow } : {}) };
-  }
+  if (row.practice) return { status: "practice" };
   return { status: decided ? row.status : await settle(db, cardId, now) };
 }
 
@@ -320,28 +303,15 @@ export function dayStart(now: number, offset = 0): string {
   return iso(local - (local % 86_400_000) + o * 60_000);
 }
 
-/** A person's counts (today, all time, practice), the book they last checked in, and whether practice holds them. */
+/** A person's counts (today, all time, practice) and the book they last checked in. */
 export async function me(db: Db, email: string, now: number, owner = false, offset = 0) {
   const day = dayStart(now, offset), practice = await practiceDone(db, email, owner);
   const q = (where: string, ...b: unknown[]) => db.prepare(`SELECT COUNT(DISTINCT a.card_id) AS n FROM answers a JOIN cards c ON c.id = a.card_id WHERE a.email = ? AND c.practice = 0 ${where}`).bind(email, ...b).first<{ n: number }>();
   const last = await db.prepare(`SELECT c.book FROM answers a JOIN cards c ON c.id = a.card_id WHERE a.email = ? AND c.practice = 0 ORDER BY a.at DESC LIMIT 1`).bind(email).first<{ book: string }>();
   return {
     today: (await q("AND a.at >= ?", day))?.n ?? 0, total: (await q(""))?.n ?? 0, book: last?.book,
-    practice: { done: practice.done, total: practice.total, score: await practiceScore(db, email) },
-    held: !owner && (await held(db, email, practice)),
+    practice: { done: practice.done, total: practice.total },
   };
-}
-
-/** How many practice cards a helper answered the way Raymond ruled. */
-async function practiceScore(db: Db, email: string): Promise<number> {
-  const rows = (await db.prepare(`SELECT a.card_id, a.spot, a.value, c.body FROM answers a JOIN cards c ON c.id = a.card_id WHERE c.practice = 1 AND a.email = ?`).bind(email).all<AnswerRow & { body: string }>()).results;
-  const byCard = new Map<string, boolean>();
-  for (const r of rows) {
-    const ruled = (JSON.parse(r.body) as Card).spots.find((s) => s.key === r.spot)?.ruled, v = JSON.parse(r.value) as Value;
-    const ok = "w" in v && ruled !== undefined && decide(ruled, [{ name: "x", value: v }]).status === "decided";
-    byCard.set(r.card_id, (byCard.get(r.card_id) ?? true) && ok);
-  }
-  return [...byCard.values()].filter(Boolean).length;
 }
 
 /** Cards per book by state, for the progress page and the helper's home screen. */
