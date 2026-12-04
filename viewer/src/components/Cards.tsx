@@ -31,7 +31,8 @@ export interface CardApi {
   pickAnswer: (batch: string, q: Question, p: Pick) => void;
   /** Several picks in one passage at once (the judge's answer, used). */
   pickAll: (batch: string, picks: [Question, Pick][]) => void;
-  save: (key: string, answers: Answer[], word?: { batch: string; question: string }) => Promise<boolean>;
+  /** `bulk`: saved with many others by confirming the judge's answers at once, not ruled alone. */
+  save: (key: string, answers: Answer[], word?: { batch: string; question: string }, bulk?: boolean) => Promise<boolean>;
   /** Rule on a form's proposed glossary entries. */
   rule: (key: string, rulings: GlossaryRuling[]) => Promise<boolean>;
   /** Rule on a drift group: how its form reads in each verse shown. */

@@ -1,11 +1,20 @@
 import { expect, test } from "bun:test";
-import { acceptsGzip, coalesced, dataPlan, driftArgs, listenHost, readReply, ruleArgs, sameOrigin, saveReply, staleRun, validDrift, validRule, validSave } from "./save";
+import { acceptsGzip, coalesced, dataPlan, driftArgs, listenHost, readReply, resolveArgs, ruleArgs, sameOrigin, saveReply, staleRun, validDrift, validRule, validSave } from "./save";
 
 test("a save names a run, a batch and answers", () => {
   expect(validSave({ run: "main-rut-1", batch: "RUT.1.b01", answers: [] })).toBe(true);
   expect(validSave({ run: "../x", batch: "RUT.1.b01", answers: [] })).toBe(false);
   expect(validSave({ run: "r", batch: "b" })).toBe(false);
   expect(validSave(null)).toBe(false);
+});
+
+test("a save confirmed with many others at once is marked bulk for the harness", () => {
+  const b = { run: "main-GEN", batch: "GEN.1.b01", answers: [] };
+  expect(validSave({ ...b, bulk: true })).toBe(true);
+  expect(validSave({ ...b, bulk: "yes" })).toBe(false);
+  expect(resolveArgs({ ...b, bulk: true }).slice(-1)).toEqual(["--bulk"]);
+  expect(resolveArgs({ ...b, question: "Q-x", bulk: true })).toEqual(["answer-question", "--run", "main-GEN", "--question", "Q-x", "--answers", "[]", "--bulk"]);
+  expect(resolveArgs(b)).not.toContain("--bulk");
 });
 
 test("an id can't be a path or a flag (A1-16a)", () => {

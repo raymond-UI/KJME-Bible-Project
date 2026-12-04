@@ -99,7 +99,6 @@ export function practiceRows(spots: SpotView[], ruled: { key: string; ruled: Wor
       kjv: s.kjv, ref: s.ref,
       mine: !p || "unsure" in p ? "not sure" : say(mine, s.kjv),
       ruled: say(r, s.kjv),
-      same: mine !== undefined && r !== undefined && norm(mine) === norm(r),
     };
   });
 }

@@ -15,7 +15,7 @@ import { Unpriced } from "./llm.js";
 import { bindRun, missingRun, runTarget } from "./runscope.js";
 import { makeCtx, mergedAccepted, openGlossary, refDir } from "./context.js";
 import { bibleArgs, bibleBooks } from "./bible.js";
-import { runBook, acceptedMap, holdOpenEscalations, openEscalation, answeredCandidate, acceptResolution, answerQuestion, ruleDrift, openConflicts, settleConflict, type PipelineCtx } from "./pipeline.js";
+import { runBook, acceptedMap, holdOpenEscalations, openEscalation, answeredCandidate, acceptResolution, answerQuestion, marked, ruleDrift, openConflicts, settleConflict, type PipelineCtx } from "./pipeline.js";
 import { driftAnswersArg } from "./drift.js";
 import { consistencyPass } from "./consistency.js";
 import { writeReport } from "./report.js";
@@ -162,7 +162,7 @@ function resolveCmd(opts: Record<string, string | boolean>) {
   const esc = openEscalation(store, String(opts.batch));
   const by = String(opts.by ?? editorOf(ctx.config));
   const { answers, cand } = resolution(ctx, store, esc, opts, by);
-  acceptResolution(ctx, esc, cand, by, (opts.note || undefined) as string | undefined, answers);
+  acceptResolution(ctx, marked(esc, opts.bulk === true), cand, by, (opts.note || undefined) as string | undefined, answers);
   writeReport(store, source);
   console.log(`Resolved ${esc.batch_id} with ${cand.id} (by ${by}).`);
 }
@@ -171,7 +171,7 @@ function resolveCmd(opts: Record<string, string | boolean>) {
 function answerQuestionCmd(opts: Record<string, string | boolean>) {
   const { ctx, store, source } = context(opts);
   const by = String(opts.by ?? editorOf(ctx.config));
-  const r = answerQuestion(ctx, String(opts.question), JSON.parse(String(opts.answers)), by);
+  const r = answerQuestion(ctx, String(opts.question), JSON.parse(String(opts.answers)), by, opts.bulk === true);
   writeReport(store, source);
   console.log(`Answered ${opts.question} in ${r.batches.length} batch(es); glossary ${r.ruled.join(", ")} (by ${by}).`);
 }

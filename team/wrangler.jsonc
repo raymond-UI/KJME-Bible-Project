@@ -12,7 +12,6 @@
   "vars": { "OWNER_NAME": "Raymond" },
   // Served on its own subdomain, behind Cloudflare Access; the apex stays free for the public Bible.
   "routes": [{ "pattern": "review.kjmebible.com", "custom_domain": true }],
-  "send_email": [{ "name": "ALERT" }],
   "workers_dev": false,
   "preview_urls": false
   // Secrets, set with `npx wrangler secret put`: OWNER_EMAIL, ACCESS_TEAM, ACCESS_AUD, MACHINE_CLIENT_ID.

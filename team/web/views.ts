@@ -4,12 +4,13 @@ import type { Wording } from "../src/rule";
 import type { Card } from "../src/types";
 import { answersOf, hardChoices, homeBook, practiceRows, progressRows, shown, verses, type CardView, type HardAnswer, type Pick, type SpotView } from "./logic";
 
-export interface Me { name: string; owner: boolean; today: number; total: number; book?: string; practice: { done: number; total: number; score: number }; held?: boolean }
-export interface Helper { email: string; name: string; added_at: string; total: number; today: number; practice: { done: number; total: number; score: number }; held?: boolean; agreement: { same: number; of: number } }
+export interface Me { name: string; owner: boolean; today: number; total: number; book?: string; practice: { done: number; total: number } }
+export interface Helper { email: string; name: string; added_at: string; total: number; today: number; practice: { done: number; total: number }; agreement: { same: number; of: number } }
 export interface Hard { card: Card; answers: HardAnswer[]; unsaved?: boolean }
 export type Progress = { books: Record<string, Record<string, number>>; active?: Record<string, number>; order: string[] };
 export type PracticeResult = { ruled: { key: string; ruled: Wording | undefined }[]; note?: string };
-export interface Check { card: Card; practice: { done: number; total: number }; picks: (Pick | undefined)[]; reason: string; result?: PracticeResult }
+/** A check on screen. A practice one carries Raymond's ruling, shown as `result` once it is answered. */
+export interface Check { card: Card; practice: { done: number; total: number }; picks: (Pick | undefined)[]; reason: string; ruling?: PracticeResult; result?: PracticeResult }
 export type Page = "home" | "check" | "team" | "progress" | "hard";
 
 const BOOKS: Record<string, string> = Object.fromEntries(("GEN Genesis|EXO Exodus|LEV Leviticus|NUM Numbers|DEU Deuteronomy|JOS Joshua|JDG Judges|RUT Ruth|1SA 1 Samuel|2SA 2 Samuel|1KI 1 Kings|2KI 2 Kings|1CH 1 Chronicles|2CH 2 Chronicles|EZR Ezra|NEH Nehemiah|EST Esther|JOB Job|PSA Psalms|PRO Proverbs|ECC Ecclesiastes|SNG Song of Solomon|ISA Isaiah|JER Jeremiah|LAM Lamentations|EZK Ezekiel|DAN Daniel|HOS Hosea|JOL Joel|AMO Amos|OBA Obadiah|JON Jonah|MIC Micah|NAH Nahum|HAB Habakkuk|ZEP Zephaniah|HAG Haggai|ZEC Zechariah|MAL Malachi|MAT Matthew|MRK Mark|LUK Luke|JHN John|ACT Acts|ROM Romans|1CO 1 Corinthians|2CO 2 Corinthians|GAL Galatians|EPH Ephesians|PHP Philippians|COL Colossians|1TH 1 Thessalonians|2TH 2 Thessalonians|1TI 1 Timothy|2TI 2 Timothy|TIT Titus|PHM Philemon|HEB Hebrews|JAS James|1PE 1 Peter|2PE 2 Peter|1JN 1 John|2JN 2 John|3JN 3 John|JUD Jude|REV Revelation").split("|").map((s) => [s.slice(0, 3), s.slice(4)]));
@@ -39,6 +40,12 @@ export const staleCheck = (c: Check | null | undefined, book: string | undefined
 
 /** Whether Next after a practice result should go home to pick a book: practice is over and no book was picked. */
 export const practiceOver = (hash: string, p: Me["practice"] | undefined): boolean => !bookIn(hash) && !!p && p.done >= p.total;
+
+/** Whether practice cards are still to come. */
+export const practising = (p: Me["practice"] | undefined): boolean => !!p && p.done < p.total;
+
+/** Where to ask for the next real check: in the book the address names, if any. */
+export const nextPath = (hash: string): string => { const b = bookIn(hash); return `/api/next${b ? `?book=${b}` : ""}`; };
 
 /** Before signing in works: the name of the site and why it can't go on. */
 export const signedOut = (error: string | undefined) => `<main class="pad narrow"><h1 class="t">KJME review</h1><p class="sub">${esc(error)}</p></main>`;
@@ -99,12 +106,8 @@ function progLine(c: Check, today: number): string {
   return `<div class="prog"><span>${label}</span><div class="meter"><i style="width:${width}%"></i></div></div>`;
 }
 
-/** A helper whose practice fell short of the bar, until Raymond lets them in. */
-const HELD = `<main class="pad narrow"><h1 class="t">Thanks for doing the practice</h1><p class="sub">Raymond will look over your answers and let you know when you can start on real checks.</p></main>`;
-
-export function check(c: Check | null | undefined, today: number, busy: boolean, book?: string, held = false): string {
+export function check(c: Check | null | undefined, today: number, busy: boolean, book?: string): string {
   if (c === undefined) return loading("narrow");
-  if (c === null && held) return HELD;
   if (c === null) return book
     ? `<main class="pad narrow"><h1 class="t">${esc(bookName(book))} is done for now</h1><p class="sub">There are no checks waiting for you in it. Thank you.</p><a class="btn" href="#/home">Pick another book</a></main>`
     : `<main class="pad narrow"><h1 class="t">All done for now</h1><p class="sub">There are no checks waiting for you. Thank you.</p><a class="btn ghost" href="#/home">Home</a></main>`;
@@ -129,10 +132,10 @@ export function check(c: Check | null | undefined, today: number, busy: boolean,
 export function practiceResult(v: CardView, r: PracticeResult, picks: (Pick | undefined)[]): string {
   const rows = practiceRows(v.spots, r.ruled, picks);
   return `<main class="pad narrow">
-    <h1 class="t">${rows.every((x) => x.same) ? "You matched Raymond" : "Here's how Raymond ruled"}</h1>
+    <h1 class="t">How Raymond ruled</h1>
     <div class="title">${esc(v.title)}</div>
     <div class="list">${rows.map((x) => `<div class="li"><span class="grow"><b class="serif">“${esc(x.kjv)}”</b> <span class="small">${esc(x.ref)}</span>
-      <small>You: ${esc(x.mine)}. Raymond: ${esc(x.ruled)}.</small></span><span class="pill ${x.same ? "ok" : "call"}">${x.same ? "Same" : "Differed"}</span></div>`).join("")}</div>
+      <small>You: ${esc(x.mine)}. Raymond: ${esc(x.ruled)}.</small></span></div>`).join("")}</div>
     ${when(r.note, `<p class="note">${esc(r.note)}</p>`)}
     <button class="btn wide" data-act="next">Next</button>
   </main>`;
@@ -148,7 +151,7 @@ const FIRST_VISIT = `<p class="sub">You'll see one passage at a time, with the K
   </div>`;
 
 const practiceLine = ({ done, total }: Me["practice"]) =>
-  done ? `<p>Practice: ${done} of ${total} done.</p>` : `<p>First, ${total} practice checks Raymond has already ruled, so you can see how your answers compare.</p>`;
+  done ? `<p>Practice: ${done} of ${total} done.</p>` : `<p>First, ${total} practice checks to show how this works. After each one you'll see how Raymond ruled it.</p>`;
 
 const OT = new Set(Object.keys(BOOKS).slice(0, 39));
 type BookRow = ReturnType<typeof progressRows>[number];
@@ -170,7 +173,6 @@ function books(me: Me, progress: Progress | undefined): string {
 }
 
 export function home(me: Me, progress: Progress | undefined): string {
-  if (me.held) return HELD;
   const first = me.total === 0 && me.practice.done === 0, p = me.practice, practising = p.done < p.total;
   return `<main class="pad narrow">
     <h1 class="t">${first ? "Welcome" : "Thank you"}, ${esc(me.name)}</h1>
@@ -182,12 +184,12 @@ export function home(me: Me, progress: Progress | undefined): string {
 // ---- Raymond's pages --------------------------------------------------------------------------------------
 
 function helperRow(h: Helper): string {
-  const practice = h.practice.done < h.practice.total ? `${h.practice.done} of ${h.practice.total} done` : `${h.practice.score} of ${h.practice.total}${when(h.held, ` <span class="pill call">waiting</span>`)}`;
+  const practice = h.practice.done < h.practice.total ? `${h.practice.done} of ${h.practice.total}` : "Done";
   const agree = h.agreement.of ? `${Math.round(pct(h.agreement.same, h.agreement.of))}% <span class="small">of ${n(h.agreement.of)}</span>` : `<span class="small">none yet</span>`;
   return `<tr>
     <td><span class="who-cell"><span class="av">${esc(h.name.slice(0, 1))}</span><span>${esc(h.name)}<br><span class="small">${esc(h.email)}</span></span></span></td>
     <td class="n">${practice}</td><td class="n">${n(h.total)}</td><td class="n">${n(h.today)}</td><td class="n">${agree}</td>
-    <td class="n">${when(h.held, `<button class="btn small-btn" data-act="clear" data-email="${esc(h.email)}" data-name="${esc(h.name)}">Let in</button> `)}<button class="link" data-act="remove" data-email="${esc(h.email)}" data-name="${esc(h.name)}">Remove</button></td>
+    <td class="n"><button class="link" data-act="remove" data-email="${esc(h.email)}" data-name="${esc(h.name)}">Remove</button></td>
   </tr>`;
 }
 
@@ -215,7 +217,7 @@ export function teamPage(team: Helper[] | undefined, busy: boolean, applicants?:
       <label><span class="l">Email</span><input class="field" name="email" type="email" required autocomplete="off"></label>
       <button class="btn" type="submit"${disabled(busy)}>Add helper</button>
     </form>
-    <p class="small">They can sign in with that email straight away. Adding someone copies a message you can paste to them. A helper who matches you on fewer than 7 in 10 practice checks waits for you to let them in.</p>
+    <p class="small">They can sign in with that email straight away. Adding someone copies a message you can paste to them.</p>
     ${asked(applicants, busy)}
     ${applicants?.length ? `<h2 class="t2">Helpers</h2>` : ""}
     ${table}

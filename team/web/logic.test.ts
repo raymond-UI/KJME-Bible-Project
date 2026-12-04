@@ -46,8 +46,8 @@ test("answers go only once every spot has one, with the reason on each", () => {
 test("a practice answer is compared with Raymond's ruling, case and spacing aside", () => {
   const rows = practiceRows([vale, telleth], [{ key: vale.key, ruled: "Valley" }, { key: telleth.key, ruled: null }], [{ own: "valley" }, { unsure: true }]);
   expect(rows).toEqual([
-    { kjv: "vale", ref: "33:13", mine: "“valley”", ruled: "“Valley”", same: true },
-    { kjv: "telleth", ref: "33:13", mine: "not sure", ruled: "keep “telleth”", same: false },
+    { kjv: "vale", ref: "33:13", mine: "“valley”", ruled: "“Valley”" },
+    { kjv: "telleth", ref: "33:13", mine: "not sure", ruled: "keep “telleth”" },
   ]);
 });
 

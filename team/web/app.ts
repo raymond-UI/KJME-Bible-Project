@@ -4,7 +4,7 @@
 import "./app.css";
 import type { Card } from "../src/types";
 import { answersOf, draftOf, emptyPicks, failMessage, keepTyped, ruling, shuffleSpots, type CardView, type Pick } from "./logic";
-import { bookIn, check, practiceOver, staleCheck, hardPage, home, pageFor, progressPage, shell, signedOut, teamPage, type Applicant, type Check, type Hard, type Helper, type Me, type Page, type PracticeResult, type Progress } from "./views";
+import { bookIn, check, nextPath, practiceOver, practising, staleCheck, hardPage, home, pageFor, progressPage, shell, signedOut, teamPage, type Applicant, type Check, type Hard, type Helper, type Me, type Page, type PracticeResult, type Progress } from "./views";
 
 /** A failed request, with its status: 409 means the check changed while it was open. */
 class ApiError extends Error { constructor(message: string, readonly status: number) { super(message); } }
@@ -39,7 +39,7 @@ const dropDraft = (id: string) => { try { sessionStorage.removeItem(draftKey(id)
 
 const state: {
   me?: Me; error?: string; toast?: string; busy: boolean;
-  check?: Check | null; team?: Helper[]; applicants?: Applicant[]; progress?: Progress; hard?: Hard[]; hardAt?: string; hardPicks: Record<string, Pick>;
+  check?: Check | null; practice?: Practice[]; team?: Helper[]; applicants?: Applicant[]; progress?: Progress; hard?: Hard[]; hardAt?: string; hardPicks: Record<string, Pick>;
 } = { busy: false, hardPicks: {} };
 
 const page = (): Page => pageFor(location.hash, state.me?.owner === true);
@@ -48,7 +48,7 @@ const app = document.getElementById("app")!;
 
 const BODIES: Record<Page, () => string> = {
   home: () => home(state.me!, state.progress),
-  check: () => check(state.check, state.me?.today ?? 0, state.busy, bookIn(location.hash), state.me?.held === true),
+  check: () => check(state.check, state.me?.today ?? 0, state.busy, bookIn(location.hash)),
   team: () => teamPage(state.team, state.busy, state.applicants),
   progress: () => progressPage(state.progress),
   hard: () => hardPage(state.hard, state.hardAt, state.hardPicks, state.busy),
@@ -108,7 +108,9 @@ const loadTeam = async () => {
   state.team = t.helpers; state.applicants = a.applicants;
 };
 
-type Next = { card: Card | null; practice?: { done: number; total: number }; held?: boolean };
+type Next = { card: Card | null; practice?: { done: number; total: number } };
+/** A practice card with Raymond's ruling, fetched with the rest so practice steps on without asking the server. */
+type Practice = { card: Card } & PracticeResult;
 
 /** A check from the server, its options in the card's own order and any unsent draft put back. */
 function checkOf(r: Next): Check | null {
@@ -117,12 +119,19 @@ function checkOf(r: Next): Check | null {
   return { card: r.card, practice: r.practice ?? { done: 0, total: 0 }, ...(draftFor(r.card.id, spots) ?? emptyPicks(spots)) };
 }
 
+/** The next practice card, from the set fetched once; none once they run out. */
+async function practiceCheck(p: Me["practice"]): Promise<Check | null> {
+  state.practice ??= (await api<{ cards: Practice[] }>("GET", "/api/practice")).cards;
+  const q = state.practice.shift();
+  return q ? { ...checkOf({ card: q.card, practice: p })!, ruling: { ruled: q.ruled, note: q.note } } : null;
+}
+
+const realCheck = async () => checkOf(await api<Next>("GET", nextPath(location.hash)));
+
 async function loadCheck(): Promise<void> {
   state.check = undefined; render();
-  const book = bookIn(location.hash);
-  const r = await api<Next>("GET", `/api/next${book ? `?book=${book}` : ""}`);
-  if (r.held && state.me) state.me.held = true;
-  state.check = checkOf(r);
+  const p = state.me?.practice;
+  state.check = (practising(p) ? await practiceCheck(p!) : null) ?? (await realCheck());
   scrollTo(0, 0);
 }
 
@@ -143,23 +152,29 @@ function answersFor(c: Check) {
   return answers;
 }
 
-async function afterSend(c: Check, r: { status: string } & Partial<PracticeResult>): Promise<void> {
-  if (r.status !== "practice") { toast("Saved. Next one."); return loadCheck(); }
-  c.result = { ruled: r.ruled ?? [], note: r.note };
+/** A practice answer shows Raymond's ruling straight away; it is sent in the background, only to count progress. */
+function sendPractice(c: Check, ruling: PracticeResult): void {
+  const answers = answersFor(c);
+  dropDraft(c.card.id);
+  c.result = ruling;
+  if (state.me) state.me.practice.done++;
   scrollTo(0, 0);
+  void api("POST", "/api/answer", { card: c.card.id, answers }).catch((e: unknown) => { state.error = message(e); render(); });
 }
 
 /** Sends the answers. A check changed while it was open comes back fresh, with the reason the send failed. */
 async function send(): Promise<void> {
   const c = state.check;
   if (!c) return;
-  const r = await api<{ status: string } & Partial<PracticeResult>>("POST", "/api/answer", { card: c.card.id, answers: answersFor(c) }).catch(async (e: unknown) => {
+  if (c.ruling) return sendPractice(c, c.ruling);
+  await api("POST", "/api/answer", { card: c.card.id, answers: answersFor(c) }).catch(async (e: unknown) => {
     if (e instanceof ApiError && e.status === 409) { dropDraft(c.card.id); await loadCheck(); }
     throw e;
   });
   dropDraft(c.card.id);
   await loadMe();
-  await afterSend(c, r);
+  toast("Saved. Next one.");
+  await loadCheck();
 }
 
 async function ruleCard(id: string): Promise<void> {
@@ -199,7 +214,6 @@ const ACTIONS: Record<string, (d: DOMStringMap) => void> = {
   next: () => { if (practiceOver(location.hash, state.me?.practice)) location.hash = "#/home"; else void run(loadCheck); },
   remove: (d) => { if (d.email && confirm(`Remove ${d.name}? Their answers stay, but they can no longer sign in.`)) void run(() => removeHelper(d.email!)); },
   accept: (d) => { if (d.email) void run(async () => { const r = await api<{ name: string }>("POST", "/api/applicants/add", { email: d.email }); await loadTeam(); await invite(r.name); }); },
-  clear: (d) => { if (d.email && confirm(`Let ${d.name} start on real checks?`)) void run(async () => { await api("POST", "/api/helpers/clear", { email: d.email }); await loadTeam(); }); },
   dismiss: (d) => { if (d.email && confirm(`Dismiss ${d.name}'s request?`)) void run(async () => { await api("DELETE", `/api/applicants?email=${encodeURIComponent(d.email!)}`); await loadTeam(); }); },
   rule: (d) => { if (d.card) void run(() => ruleCard(d.card!)); },
 };

@@ -535,6 +535,15 @@ function checkedVerses(ctx: PipelineCtx, b: string, verses: PretaggedVerse[], ra
   return m.candidate;
 }
 
+/**
+ * An escalation as a save will record it: marked when the person confirmed it in bulk ("Confirm all" in the viewer)
+ * rather than ruling it alone, so it isn't shown to helpers as a ruling. An earlier mark never carries over.
+ */
+export function marked(esc: any, bulk: boolean): any {
+  const { bulk: _old, ...rest } = esc;
+  return bulk ? { ...rest, bulk: true } : rest;
+}
+
 /** Record a human's resolution of an escalation and accept the chosen text. */
 export function acceptResolution(ctx: PipelineCtx, esc: any, cand: Candidate, by: string, note?: string, answers?: Answer[]): void {
   const decisionId = newId("D");
@@ -552,7 +561,7 @@ export function acceptResolution(ctx: PipelineCtx, esc: any, cand: Candidate, by
  * (another sense) is ruled per verse. A KEEP resolves the escalation as it is; a change is written into the
  * batch's accepted text and checked like any human answer.
  */
-export function answerQuestion(ctx: PipelineCtx, questionId: string, answers: Answer[], by: string): { batches: string[]; ruled: string[] } {
+export function answerQuestion(ctx: PipelineCtx, questionId: string, answers: Answer[], by: string, bulk = false): { batches: string[]; ruled: string[] } {
   const open = latest(ctx.store.all("escalations")).filter((e) => e.trigger === "doubt_question" && e.question_id === questionId && e.status === "open");
   if (!open.length) throw new Error(`no open escalation for question ${questionId}`);
   const answerOf = (d: Disputed) => answers.find((a) => a.verse_id === d.verse_id && a.kjv.toLowerCase() === d.kjv.toLowerCase());
@@ -560,8 +569,8 @@ export function answerQuestion(ctx: PipelineCtx, questionId: string, answers: An
   if (missing.length) throw new Error(`no answer for ${missing.map((d) => `${d.verse_id} "${d.kjv}"`).join(", ")}`);
   const ruled = ruleWord(ctx, answers, by, questionId);
   const accepted: Record<string, any> = readJson(ctx.store.path("accepted.json"));
-  for (const esc of open) {
-    const mine: Answer[] = esc.disputed.map((d: Disputed) => answerOf(d)!);
+  for (const found of open) {
+    const esc = marked(found, bulk), mine: Answer[] = esc.disputed.map((d: Disputed) => answerOf(d)!);
     if (mine.every((a) => a.wording === null)) {
       ctx.store.add("escalations", { ...esc, status: "resolved", resolved_by: by, resolution: "KEEP", answers: mine, resolved_at: now() });
       continue;

@@ -22,13 +22,13 @@ export function JudgeNote({ c, use }: { c: Call; use: () => void }) {
   );
 }
 
-/** Save one card's judged answer as the person's, if the judge gave a complete one. */
+/** Save one card's judged answer as the person's, if the judge gave a complete one, marked as confirmed in bulk. */
 async function confirmOne(c: Call, api: CardApi) {
   if (isProp(c)) { const r = judgeRulings(c.g); return r && api.rule(c.key, r); }
   if (isDrift(c)) { const a = judgeDrift(c.f); return a && api.drift(c.key, c.f.id, a); }
   const list = judgeAnswers(c);
   if (!list) return;
-  return isWord(c) ? api.save(c.key, list, { batch: c.w.verses[0]!.batch, question: c.w.id }) : api.save(c.d.batch, list);
+  return isWord(c) ? api.save(c.key, list, { batch: c.w.verses[0]!.batch, question: c.w.id }, true) : api.save(c.d.batch, list, undefined, true);
 }
 
 /** Save each card's judged answer in turn, through the harness, as the person's. */

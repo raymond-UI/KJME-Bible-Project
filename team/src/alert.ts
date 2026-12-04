@@ -1,4 +1,4 @@
-// Emails Raymond when something waits on him: a helper held after practice, or someone asking to join. Sent through
+// Emails Raymond when something waits on him: someone asking on kjmebible.com to join the review team. Sent through
 // Cloudflare Email Routing, which only delivers to verified addresses; the address is a secret, never in the repo.
 
 /** The Workers send_email binding. */
