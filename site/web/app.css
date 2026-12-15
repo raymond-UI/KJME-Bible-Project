@@ -30,9 +30,51 @@ a { color: var(--brand) }
 
 /* the text */
 .doc { padding: 18px 20px 120px; max-width: 700px; margin: 0 auto; min-width: 0 }
-.about h1 { font: 600 26px/1.15 var(--serif); margin: 0; letter-spacing: -.01em }
-.about p { margin: 8px 0 0; color: var(--muted); font-size: 15px; max-width: 36em }
-.about a { font-weight: 500; text-decoration: none; white-space: nowrap }
+/* the intro: one real change first, how it got in, then more of them; the book starts below */
+.intro { margin: 0 auto; max-width: 680px; padding-bottom: 8px; border-bottom: 1px solid var(--line) }
+.intro del { text-decoration: line-through; text-decoration-color: var(--bad); color: var(--muted); margin-right: 4px }
+.intro ins { text-decoration: none; color: var(--new); background: var(--new-soft); border-bottom: 2px solid var(--new); border-radius: 2px; padding: 0 2px }
+.in-ref { font: 600 12px var(--sans); color: var(--faint) }
+.in-hero { text-align: center; padding: 22px 0 40px }
+.in-verse { font: 400 23px/1.6 var(--serif); margin: 0 auto; max-width: 30em; text-wrap: pretty }
+.in-hero .in-ref { display: block; margin-top: 10px }
+.in-hero.kjv ins, .in-hero.kjv .pl { display: none } .in-hero.kjv del { text-decoration: none; color: var(--ink); margin: 0 }
+.in-hero.new del { display: none }
+.in-hero:not(.kjv) .in-verse ins { display: inline-block; animation: in-pop .28s ease-out }
+@keyframes in-pop { from { opacity: 0; transform: translateY(5px) } }
+.flip { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; margin-top: 14px; font-size: 13px; font-weight: 500 }
+.flip button { padding: 6px 13px; border-radius: 999px; color: var(--muted); transition: background .15s ease-out, color .15s ease-out }
+.flip button[aria-pressed=true] { background: var(--ink); color: var(--bg) }
+.intro h1 { font: 600 28px/1.15 var(--serif); margin: 34px 0 0; letter-spacing: -.01em; text-wrap: balance }
+.in-lead { color: var(--muted); font-size: 16px; margin: 10px auto 0; max-width: 28em; text-wrap: pretty }
+.in-go { display: inline-block; margin-top: 20px; background: var(--brand); color: var(--bg); border-radius: 999px; padding: 11px 20px; font-weight: 600; text-align: center }
+.in-sec { padding: 36px 0; border-top: 1px solid var(--line) }
+.in-sec h2 { font: 600 22px/1.25 var(--serif); margin: 0 0 6px; text-wrap: balance }
+.in-sub { color: var(--muted); margin: 0 0 22px }
+.trail { list-style: none; margin: 0; padding: 0 }
+.trail li { position: relative; padding: 0 0 24px 30px }
+.trail li > * { display: block } .trail b { font-weight: 600; margin-bottom: 6px }
+.trail li::before { content: ""; position: absolute; left: 5px; top: 6px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--brand); background: var(--bg); box-sizing: border-box }
+.trail li:last-child::before { background: var(--brand) }
+.trail li:not(:last-child)::after { content: ""; position: absolute; left: 10px; top: 21px; bottom: 4px; width: 1px; background: var(--line) }
+.trail .drafts { display: flex; gap: 8px; flex-wrap: wrap }
+.drafts span { font: 400 17px var(--serif); padding: 4px 12px; border-radius: 8px; background: var(--hover) }
+.drafts .good { background: var(--new-soft); color: var(--new) }
+.trail q, .in-note { font: italic 400 16.5px/1.6 var(--serif); color: var(--muted) }
+.in-final { font: 400 18px/1.7 var(--serif) }
+.helps { display: flex; gap: 6px 16px; align-items: center; flex-wrap: wrap; padding: 16px 18px; background: var(--hover); border-radius: 12px }
+.helps p { margin: 0; flex: 1; min-width: 15em } .helps .in-go { margin: 6px 0 0 }
+.exr { padding: 16px 0; border-bottom: 1px solid var(--line) } .exr:last-child { border-bottom: 0; padding-bottom: 0 }
+.in-k { font: 400 18px/1.65 var(--serif); margin: 0 }
+.exr details { margin-top: 4px }
+.exr summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 36px; border-radius: 6px }
+.exr summary::-webkit-details-marker { display: none }
+.wl { font-size: 13px; font-weight: 500; color: var(--brand); display: inline-flex; gap: 5px; align-items: center }
+.wl::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); transition: transform .2s ease-out }
+.exr details[open] .wl::after { transform: translateY(1px) rotate(-135deg) }
+.whys { display: grid; gap: 10px; padding: 4px 0 2px }
+.whys p { margin: 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--c); color: var(--muted); font-size: 14.5px; line-height: 1.5 }
+.whys b { display: block; color: var(--ink); font: 600 15.5px/1.5 var(--serif); margin-bottom: 1px }
 .loading { color: var(--faint) }
 h2.bk { display: none }
 h3.ch { font: 600 24px/1.2 var(--serif); margin: 34px 0 10px; scroll-margin-top: calc(var(--bar) + 12px) }
@@ -144,7 +186,7 @@ ins.u.on { background: color-mix(in srgb, var(--new) 28%, transparent) }
 
   .grid { display: grid; grid-template-columns: 1fr minmax(300px, 360px); align-items: start }
   .doc { padding: 44px 28px 80px; width: 100% } .doc.wide { max-width: none }
-  .about h1 { font-size: 34px } .about p { font-size: 16px; margin-top: 12px }
+  .in-hero { padding-top: 10px } .in-verse { font-size: 25px } .intro h1 { font-size: 32px } .in-k { font-size: 19px; line-height: 1.7 }
   h2.bk { display: block; font: 600 26px/1.2 var(--serif); margin: 44px 0 0 }
   h3.ch { font: 600 13px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); margin: 40px 0 14px }
   .para { font-size: 18.5px; margin-bottom: 22px }
@@ -179,4 +221,4 @@ ins.u.on { background: color-mix(in srgb, var(--new) 28%, transparent) }
 @media (min-width: 900px) and (max-width: 1100px) { .brand, .join-top { display: none } .seg button { padding: 6px 9px; font-size: 12.5px } }
 
 @media (prefers-reduced-motion: reduce) { *, .join[open] { transition: none !important; animation: none !important; scroll-behavior: auto !important } }
-.about .links { display: inline-flex; gap: 14px; flex-wrap: wrap } .brandlink { color: var(--brand); font-weight: 500 }
+#text { scroll-margin-top: var(--bar) }

@@ -253,6 +253,16 @@ for (const d of [join, how]) d.addEventListener("click", (e) => {
   if (t === d || t.closest("[data-close]")) d.close();
 });
 
+// ---- the intro ----------------------------------------------------------------------------------------------
+
+/** The opening verse as the 1769 text, both, or today's wording. */
+function flip(as: string): void {
+  $("inHero").className = `in-hero ${as === "track" ? "" : as}`;
+  for (const b of $("flip").querySelectorAll<HTMLElement>("[data-flip]")) b.setAttribute("aria-pressed", String(b.dataset.flip === as));
+}
+// It opens as the 1769 text, then the change appears once.
+setTimeout(() => flip("track"), smooth() === "smooth" ? 900 : 0);
+
 // ---- events -----------------------------------------------------------------------------------------------
 
 function toggleSheet(k: Sheet): void {
@@ -266,6 +276,8 @@ const CLICKS: [selector: string, act: (el: HTMLElement) => void][] = [
   ["[data-join]", openJoin],
   ["[data-how]", openHow],
   ["dialog", () => {}],
+  ["[data-flip]", (el) => flip(el.dataset.flip!)],
+  ["[data-read]", () => $("text").scrollIntoView({ behavior: smooth() })],
   ["[data-k]", (el) => (wide() ? pick(el.dataset.k!, el.closest("#side") ? "rail" : "text") : show(el.dataset.k!))],
   ["[data-go]", (el) => { setSheet(null); setTimeout(() => show(el.dataset.go!), 200); }],
   ["[data-step]", (el) => step(Number(el.dataset.step))],
