@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>King James Margin Edition</title>
   <meta name="description" content="The 1769 King James Bible in today's English, with its meaning unchanged. Every change is marked and explained.">
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#15171b" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ffffff" id="themeColor">
+  <script>document.documentElement.dataset.theme = localStorage.getItem("kjme-theme") === "dark" ? "dark" : "light";</script>
   <link rel="stylesheet" href="./app.css">
 </head>
 <body>
@@ -16,7 +16,12 @@
     <button class="where" id="where" data-open="book" aria-haspopup="dialog"><span id="whereTxt">&nbsp;</span>
       <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>
     <span class="grow"></span>
-    <div class="seg" id="seg" role="group" aria-label="Show the text as"></div>
+    <button class="pick" id="viewTop" data-open="view" aria-haspopup="dialog" aria-expanded="false"></button>
+    <button class="pick railbtn" id="railBtn" data-rail aria-pressed="false" aria-controls="side"></button>
+    <button class="themebtn" data-theme-toggle aria-label="Dark theme" aria-pressed="false">
+      <svg class="moon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1Z"/></svg>
+      <svg class="sun" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.3M8 13.2v1.3M1.5 8h1.3M13.2 8h1.3M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/></svg>
+    </button>
     <button class="join-top" data-join>Become a reviewer</button>
   </header>
 

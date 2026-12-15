@@ -85,12 +85,26 @@ function drawText(): void {
 
 // ---- the rail (wide) and the dock (phone) -------------------------------------------------------------------
 
+const CHEVRON = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg>`;
+const DOTS = `<span class="dots" aria-hidden="true"><i class="t-meaning"></i><i class="t-words"></i><i class="t-forms"></i></span>`;
+
+/** Wide: the view is one menu in the bar, and the list of changes opens beside the text on request. */
 function drawSeg(): void {
-  $("seg").innerHTML = (Object.keys(VIEWS) as View[]).map((v) => `<button aria-pressed="${v === view}" data-view="${v}">${VIEWS[v].wide}</button>`).join("");
+  $("viewTop").innerHTML = `${VIEWS[view].wide}${CHEVRON}`;
+  $("railBtn").innerHTML = `${DOTS}${items.length} changes`;
+  $("railBtn").setAttribute("aria-pressed", String(railOpen));
+}
+
+let railOpen = localStorage.getItem("kjme-rail") === "open";
+function setRail(open: boolean): void {
+  railOpen = open; localStorage.setItem("kjme-rail", open ? "open" : "closed");
+  document.body.classList.toggle("rail-open", open);
+  if (!open && active) { active = null; drawText(); }
+  drawSeg(); drawRail();
 }
 
 function drawRail(): void {
-  if (!wide()) { $("side").innerHTML = ""; return; }
+  if (!wide() || !railOpen) { $("side").innerHTML = ""; return; }
   const mark = (vi: number, which: 2 | 3, k: string) => book.verses[vi]![which].map(([t, c, rk, m]) => m ? "" : rk === k ? `<mark>${esc(t)}</mark>` : c === "it" ? `<i>${esc(t)}</i>` : esc(t)).join("");
   $("side").innerHTML = `<div class="sh2"><h2>${items.length} changes</h2>
     <div class="tabs">${(Object.keys(TIERS) as Tab[]).map((t) => `<button aria-pressed="${t === tab}" data-tab="${t}" class="${tone(t)}">${t === "all" ? "" : "<i></i>"}${TIERS[t]}<span>${count(t)}</span></button>`).join("")}</div></div>
@@ -102,7 +116,7 @@ function drawRail(): void {
 
 function drawDock(): void {
   $("viewBtn").innerHTML = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h7"/></svg>${VIEWS[view].phone}`;
-  $("listBtn").innerHTML = `<span class="dots" aria-hidden="true"><i class="t-meaning"></i><i class="t-words"></i><i class="t-forms"></i></span>${items.length} changes`;
+  $("listBtn").innerHTML = `${DOTS}${items.length} changes`;
 }
 
 // ---- sheets -----------------------------------------------------------------------------------------------
@@ -129,7 +143,7 @@ const listSheet = () => `<p class="sh" id="sheetTitle">${items.length} changes i
   <div class="chips">${(Object.keys(TIERS) as Tab[]).map(chip).join("")}</div>
   ${list().map((i) => `<button class="row ${tone(i.tier)}" data-go="${i.id}"><span class="dot"></span><del>${esc(i.from)}</del><span class="arr">→</span><b>${esc(i.to)}</b><span class="ref">${ref(i.vi)}</span></button>`).join("")}`;
 
-const viewSheet = () => `<p class="sh" id="sheetTitle">Show the text as</p>${(Object.keys(VIEWS) as View[]).map((k) => `<button class="opt" data-view="${k}" aria-pressed="${k === view}"><span><b>${VIEWS[k].phone}</b><small>${VIEWS[k].about}</small></span>${k === view ? '<span class="tick" aria-hidden="true">✓</span>' : ""}</button>`).join("")}`;
+const viewSheet = () => `<p class="sh" id="sheetTitle">Show the text as</p>${(Object.keys(VIEWS) as View[]).map((k) => `<button class="opt" data-view="${k}" aria-pressed="${k === view}"><span><b>${wide() ? VIEWS[k].wide : VIEWS[k].phone}</b><small>${VIEWS[k].about}</small></span>${k === view ? '<span class="tick" aria-hidden="true">✓</span>' : ""}</button>`).join("")}`;
 
 function bookSheet(): string {
   const now = curCh(), grid = `<div class="chgrid">${chapters.map((c) => `<button data-ch="${c}" class="${c === now ? "on" : ""}" aria-label="Chapter ${c}">${c}</button>`).join("")}</div>`;
@@ -143,6 +157,12 @@ function drawSheet(): void {
   if (sheet) $("sbody").innerHTML = SHEETS[sheet]();
 }
 
+/** Wide, the view menu drops from its own button; the book menu from the title. */
+function anchor(kind: Sheet): void {
+  const x = kind === "view" && wide() ? Math.min($("viewTop").getBoundingClientRect().left, innerWidth - 336) : 60;
+  $("sheet").style.setProperty("--sheet-x", `${x}px`);
+}
+
 function setSheet(kind: Sheet): void {
   sheet = kind;
   drawSheet();
@@ -151,6 +171,8 @@ function setSheet(kind: Sheet): void {
   $("scrim").classList.toggle("on", open && kind !== "detail");
   $("dock").classList.toggle("away", open);
   $("where").setAttribute("aria-expanded", String(kind === "book"));
+  $("viewTop").setAttribute("aria-expanded", String(kind === "view"));
+  anchor(kind);
   if (open) { $("sbody").scrollTop = 0; if (kind !== "detail") $("sbody").focus({ preventScroll: true }); }
 }
 
@@ -182,6 +204,7 @@ function show(id: string): void {
 
 /** Wide: opens one change in the rail and lights it in the text. */
 function pick(id: string, from: "text" | "rail"): void {
+  if (!railOpen) { setRail(true); active = null; }
   active = active === id ? null : id;
   reveal(); drawText(); drawRail();
   if (active) bringIntoView(active, from);
@@ -263,6 +286,22 @@ function flip(as: string): void {
 // It opens as the 1769 text, then the change appears once.
 setTimeout(() => flip("track"), smooth() === "smooth" ? 900 : 0);
 
+// ---- theme: light unless dark was chosen here --------------------------------------------------------------
+
+function setTheme(dark: boolean): void {
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  localStorage.setItem("kjme-theme", dark ? "dark" : "light");
+  paintTheme();
+}
+function paintTheme(): void {
+  const dark = document.documentElement.dataset.theme === "dark";
+  $("themeColor").setAttribute("content", dark ? "#1e1f21" : "#ffffff");
+  const b = document.querySelector<HTMLElement>("[data-theme-toggle]")!;
+  b.setAttribute("aria-pressed", String(dark));
+}
+paintTheme();
+document.body.classList.toggle("rail-open", railOpen);
+
 // ---- events -----------------------------------------------------------------------------------------------
 
 function toggleSheet(k: Sheet): void {
@@ -277,6 +316,8 @@ const CLICKS: [selector: string, act: (el: HTMLElement) => void][] = [
   ["[data-how]", openHow],
   ["dialog", () => {}],
   ["[data-flip]", (el) => flip(el.dataset.flip!)],
+  ["[data-theme-toggle]", () => setTheme(document.documentElement.dataset.theme !== "dark")],
+  ["[data-rail]", () => setRail(!railOpen)],
   ["[data-read]", () => $("text").scrollIntoView({ behavior: smooth() })],
   ["[data-k]", (el) => (wide() ? pick(el.dataset.k!, el.closest("#side") ? "rail" : "text") : show(el.dataset.k!))],
   ["[data-go]", (el) => { setSheet(null); setTimeout(() => show(el.dataset.go!), 200); }],
