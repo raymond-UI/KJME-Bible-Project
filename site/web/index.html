@@ -22,10 +22,59 @@
 
   <div class="grid">
     <main class="doc" id="doc">
-      <div class="about">
-        <h1>King James Margin Edition</h1>
-        <p>The 1769 King James Bible in today's English, with its meaning unchanged. Every change is marked and explained.
-          <span class="links"><button class="linkish brandlink" data-how>How it's made</button> <button class="linkish brandlink" data-join>Become a reviewer</button></span></p>
+      <div class="intro">
+        <section class="in-hero kjv" id="inHero">
+          <p class="in-verse">Yet I supposed it necessary to send to you Epaphroditus, my brother, … and he that ministered to my <del>wants</del><ins>needs</ins>.</p>
+          <span class="in-ref">Philippians 2:25</span>
+          <div class="flip" id="flip" role="group" aria-label="Show this verse as"><button data-flip="kjv" aria-pressed="true">1769</button><button data-flip="track" aria-pressed="false">Both</button><button data-flip="new" aria-pressed="false">Today</button></div>
+          <h1>The King James Bible in today's English</h1>
+          <p class="in-lead">Only words that have changed meaning or fallen out of use are updated, and every change is marked.</p>
+          <button class="in-go" data-read>Read Philippians</button>
+        </section>
+
+        <section class="in-sec">
+          <h2>How "needs" got into Philippians 2:25</h2>
+          <p class="in-sub">In the King James, "wants" means needs. Today it means desires.</p>
+          <ol class="trail">
+            <li><b>Three AI drafts</b><span class="drafts"><span>my wants</span><span>my wants</span><span class="good">my needs</span></span></li>
+            <li><b>A meaning check</b><q>A modern reader takes plural 'wants' as desires, so keeping it changes the meaning.</q></li>
+            <li><b>A person decides</b><span class="in-note">Raymond chose the draft with "needs".</span></li>
+            <li><b>Marked in the text</b><span class="in-final">… he that ministered to my <del>wants</del><ins>needs</ins>.</span></li>
+          </ol>
+          <div class="helps"><p>Reviewers help with the third step, a few wordings at a time.</p><button class="in-go" data-join>Become a reviewer</button></div>
+        </section>
+
+        <section class="in-sec">
+          <h2>89 changes in Philippians</h2>
+          <div class="exr">
+            <p class="in-k">For God is my <del>record</del><ins>witness</ins>, how greatly I long after you all in the <del>bowels</del><ins>affection</ins> of Jesus Christ.</p>
+            <details><summary><span class="in-ref">Philippians 1:8</span><span class="wl">Why</span></summary><div class="whys">
+              <p class="t-meaning"><b>record → witness</b>KJV "record" here means testimony borne by a witness, which a modern reader would take for a written account.</p>
+              <p class="t-meaning"><b>bowels → affection</b>The KJV sense is the seat of tender feeling, not entrails.</p></div></details>
+          </div>
+          <div class="exr">
+            <p class="in-k">That <del>ye</del><ins>you</ins><sup class="pl">pl</sup> may approve things that are excellent; that <del>ye</del><ins>you</ins><sup class="pl">pl</sup> may be sincere and without offence till the day of Christ;</p>
+            <details><summary><span class="in-ref">Philippians 1:10</span><span class="wl">Why</span></summary><div class="whys">
+              <p class="t-forms"><b>ye → you<sup class="pl">pl</sup></b>"Ye" meant more than one person. It becomes "you", marked pl.</p></div></details>
+          </div>
+          <div class="exr">
+            <p class="in-k">And many of the <del>brethren</del><ins>brothers</ins> in the Lord, <del>waxing</del><ins>growing</ins> confident by my bonds, are much more bold to speak the word without fear.</p>
+            <details><summary><span class="in-ref">Philippians 1:14</span><span class="wl">Why</span></summary><div class="whys">
+              <p class="t-words"><b>brethren → brothers</b>The glossary gives "brothers" for fellow believers.</p>
+              <p class="t-words"><b>waxing → growing</b>"Waxing" in the sense of increasing is no longer in common use; "growing" is the same meaning, one word for one word.</p></div></details>
+          </div>
+          <div class="exr">
+            <p class="in-k">For it is God which <del>worketh</del><ins>works</ins> in you both to will and to do of his good pleasure.</p>
+            <details><summary><span class="in-ref">Philippians 2:13</span><span class="wl">Why</span></summary><div class="whys">
+              <p class="t-forms"><b>worketh → works</b>An old verb form: "worketh" is now "works".</p></div></details>
+          </div>
+          <div class="exr">
+            <p class="in-k">And I <del>intreat</del><ins>entreat</ins> <del>thee</del><ins>you</ins><sup class="pl">sg</sup> also, true yokefellow, help those women which laboured with me in the gospel…</p>
+            <details><summary><span class="in-ref">Philippians 4:3</span><span class="wl">Why</span></summary><div class="whys">
+              <p class="t-words"><b>intreat → entreat</b>Old spelling of the same word.</p>
+              <p class="t-forms"><b>thee → you<sup class="pl">sg</sup></b>"Thee" meant one person. It becomes "you", marked sg.</p></div></details>
+          </div>
+        </section>
       </div>
       <div id="text"><p class="loading">Loading…</p></div>
     </main>
