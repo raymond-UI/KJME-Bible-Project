@@ -4,12 +4,11 @@
   --bg: #fff; --rail: #fafbfc; --sheet: #fff; --ink: #1d2027; --muted: #5d6370; --faint: #8b919c; --line: #e7e9ed; --hover: #f3f4f7;
   --brand: #0d7a6a; --meaning: #c03181; --archaic: #2563d6; --other: #7c8291; --bad: #c8343a; --new: #127a43; --new-soft: #e3f4e9;
   --serif: "Literata", Georgia, "Times New Roman", serif; --sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --bar: 52px; color-scheme: light dark;
+  --bar: 52px; color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #15171b; --rail: #1a1d22; --sheet: #1d2025; --ink: #e8eaee; --muted: #a6acb7; --faint: #78808c; --line: #2a2e35; --hover: #22262c;
-    --brand: #4cc6b2; --meaning: #ef7ab6; --archaic: #7aa7f5; --other: #9aa0ad; --bad: #f2777b; --new: #6dd39b; --new-soft: #183526 }
-}
+/* graphite: neutral greys with no blue cast, softer accents */
+:root[data-theme=dark] { --bg: #1e1f21; --rail: #232426; --sheet: #2a2b2e; --ink: #e7e6e3; --muted: #a9a8a5; --faint: #7f7f7f; --line: #343538; --hover: #2c2d30;
+  --brand: #7cbfb1; --meaning: #e48db9; --archaic: #93b2ea; --other: #a3a3a6; --bad: #e98b8c; --new: #86cfa3; --new-soft: #263a2e; color-scheme: dark }
 * { box-sizing: border-box }
 html { -webkit-text-size-adjust: 100% }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans) }
@@ -26,7 +25,10 @@ a { color: var(--brand) }
 .brand { display: none; font-weight: 600; white-space: nowrap } .brand .sl { color: var(--faint); font-weight: 400; margin-left: 4px }
 .where { display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 16px; padding: 8px 6px; margin-left: -4px; border-radius: 8px; white-space: nowrap }
 .where:active, .where:hover { background: var(--hover) }
-.seg, .join-top { display: none }
+.join-top, .pick { display: none }
+.themebtn { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); flex: none }
+.themebtn:hover { background: var(--hover); color: var(--ink) }
+.themebtn .sun, [data-theme=dark] .themebtn .moon { display: none } [data-theme=dark] .themebtn .sun { display: block }
 
 /* the text */
 .doc { padding: 18px 20px 120px; max-width: 700px; margin: 0 auto; min-width: 0 }
@@ -178,13 +180,16 @@ ins.u.on { background: color-mix(in srgb, var(--new) 28%, transparent) }
   .bar { border-bottom-color: var(--line); background: var(--bg); backdrop-filter: none; gap: 12px }
   .mark { width: 30px; height: 30px; font-size: 12px }
   .brand { display: inline } .where { font-size: 15px }
-  .seg { display: inline-flex; background: var(--hover); border-radius: 999px; padding: 3px }
-  .seg button { padding: 6px 12px; border-radius: 999px; color: var(--muted); font-weight: 500; font-size: 13px; white-space: nowrap; transition: background .15s ease-out, color .15s ease-out }
-  .seg button[aria-pressed=true] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .12) }
+  .pick { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); font-weight: 500; font-size: 13px; white-space: nowrap; transition: background .15s ease-out }
+  .pick:hover, .pick[aria-expanded=true], .pick[aria-pressed=true] { background: var(--hover) }
+  .pick svg { color: var(--faint) }
   .join-top { display: inline-flex; padding: 8px 14px; border-radius: 999px; background: var(--brand); color: var(--bg); font-weight: 600; font-size: 13px; white-space: nowrap }
   .dock, .scrim { display: none }
 
-  .grid { display: grid; grid-template-columns: 1fr minmax(300px, 360px); align-items: start }
+  .grid { display: grid; grid-template-columns: 1fr; align-items: start }
+  .rail-open .grid { grid-template-columns: 1fr minmax(300px, 360px) }
+  .side { display: none } .rail-open .side { display: block; animation: rail-in .2s ease-out }
+  @keyframes rail-in { from { opacity: 0; transform: translateX(12px) } }
   .doc { padding: 44px 28px 80px; width: 100% } .doc.wide { max-width: none }
   .in-hero { padding-top: 10px } .in-verse { font-size: 25px } .intro h1 { font-size: 32px } .in-k { font-size: 19px; line-height: 1.7 }
   h2.bk { display: block; font: 600 26px/1.2 var(--serif); margin: 44px 0 0 }
@@ -212,13 +217,13 @@ ins.u.on { background: color-mix(in srgb, var(--new) 28%, transparent) }
   .foot { padding: 20px 28px }
 
   /* the book menu drops from the bar */
-  .sheet { position: fixed; top: calc(var(--bar) - 4px); bottom: auto; left: 60px; right: auto; width: 320px; border-radius: 14px; border: 1px solid var(--line);
+  .sheet { position: fixed; top: calc(var(--bar) - 4px); bottom: auto; left: var(--sheet-x, 60px); right: auto; width: 320px; border-radius: 14px; border: 1px solid var(--line);
     box-shadow: 0 8px 24px rgba(0, 0, 0, .12); transform: translateY(-6px); opacity: 0; transition: transform .15s ease-out, opacity .15s ease-out, visibility 0s .15s; padding: 14px 0 6px; max-height: 70vh }
   .sheet.open { transform: none; opacity: 1; transition: transform .15s ease-out, opacity .15s ease-out }
   .grab { display: none } .sbody { padding: 0 16px }
   .chgrid button { height: 44px; font-size: 16px }
 }
-@media (min-width: 900px) and (max-width: 1100px) { .brand, .join-top { display: none } .seg button { padding: 6px 9px; font-size: 12.5px } }
+@media (min-width: 900px) and (max-width: 1100px) { .brand, .join-top { display: none } }
 
 @media (prefers-reduced-motion: reduce) { *, .join[open] { transition: none !important; animation: none !important; scroll-behavior: auto !important } }
 #text { scroll-margin-top: var(--bar) }
