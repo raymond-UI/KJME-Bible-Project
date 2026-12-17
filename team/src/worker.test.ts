@@ -195,6 +195,20 @@ test("a person can check one book; it frees what they held elsewhere, and home l
   expect((await call("ada@example.com", "GET", "/api/progress", undefined, all)).body.active).toEqual({ JER: 1, GEN: 1 });
 });
 
+test("checks left in a book leave out the ones a person answered or someone else holds", async () => {
+  await setUp();
+  const progress = async (who: string) => (await call(who, "GET", "/api/progress")).body;
+  expect((await progress("grace@example.com")).left).toEqual({ JER: 2 });
+  // Grace disagrees with the judge, so the check stays open, but not for her.
+  await call("grace@example.com", "POST", "/api/answer", { card: wax.id, answers: [say("JER.6.24|wax feeble", null)] });
+  expect(await progress("grace@example.com")).toMatchObject({ books: { JER: { open: 2 } }, left: { JER: 1 } });
+  expect((await progress("tom@example.com")).left).toEqual({ JER: 2 });
+  // Tom picks up the first one, so Ada could only be handed the other.
+  await call("tom@example.com", "GET", "/api/next");
+  expect((await progress("tom@example.com")).left).toEqual({ JER: 2 });
+  expect((await progress("ada@example.com")).left).toEqual({ JER: 1 });
+});
+
 test("re-uploading closes cards ruled on the Mac and keeps decisions", async () => {
   await setUp();
   await call("grace@example.com", "POST", "/api/answer", { card: wax.id, answers: [say("JER.6.24|wax feeble", "grow feeble")] });

@@ -154,6 +154,10 @@ export async function practiceCards(db: Db, email: string, owner = false) {
   };
 }
 
+/** A card this person hasn't answered and nobody else is holding. Binds their email twice, then the time. */
+const FREE = `NOT EXISTS (SELECT 1 FROM answers a WHERE a.card_id = c.id AND a.email = ?)
+    AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.card_id = c.id AND l.email <> ? AND l.until > ?)`;
+
 /**
  * The next real card for a person: one already handed to them, else a decided card picked to measure agreement, else
  * the first open card in book order nobody else is looking at. With a book, only that book's cards; cards they were
@@ -175,15 +179,13 @@ export async function next(db: Db, email: string, books: string[], now: number, 
   if (mine) return { card: forHelper(parse(mine)), practice };
 
   const inBooks = `c.book IN (${placeholders(books.length)})`;
-  const free = `NOT EXISTS (SELECT 1 FROM answers a WHERE a.card_id = c.id AND a.email = ?)
-    AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.card_id = c.id AND l.email <> ? AND l.until > ?)`;
   // Decided cards answered by one helper only, a fixed one in five of them, go to a second helper.
   // In reading order: books as listed, then chapter and verse.
   const order = `ORDER BY instr(?, c.book), c.seq`, list = books.join(" ");
-  const extras = (await db.prepare(`SELECT c.* FROM cards c WHERE c.practice = 0 AND c.status IN ('decided','applied') AND ${inBooks} AND ${free}
+  const extras = (await db.prepare(`SELECT c.* FROM cards c WHERE c.practice = 0 AND c.status IN ('decided','applied') AND ${inBooks} AND ${FREE}
       AND (SELECT COUNT(DISTINCT a.email) FROM answers a WHERE a.card_id = c.id) = 1 ${order} LIMIT 200`).bind(...books, email, email, t, list).all<CardRow>()).results
     .filter((r) => sampled(r.id));
-  const pick = extras[0] ?? (await db.prepare(`SELECT c.* FROM cards c WHERE c.practice = 0 AND c.status = 'open' AND ${inBooks} AND ${free} ${order} LIMIT 1`)
+  const pick = extras[0] ?? (await db.prepare(`SELECT c.* FROM cards c WHERE c.practice = 0 AND c.status = 'open' AND ${inBooks} AND ${FREE} ${order} LIMIT 1`)
     .bind(...books, email, email, t, list).first<CardRow>());
   return pick ? hand(pick) : null;
 }
@@ -320,6 +322,13 @@ export async function progress(db: Db) {
   const books: Record<string, Record<string, number>> = {};
   for (const r of rows) (books[r.book] ??= {})[r.status] = r.n;
   return books;
+}
+
+/** Open cards per book this person could be handed now. One they answered may stay open until a second person agrees. */
+export async function leftFor(db: Db, email: string, now: number): Promise<Record<string, number>> {
+  const rows = (await db.prepare(`SELECT c.book, COUNT(*) AS n FROM cards c WHERE c.practice = 0 AND c.status = 'open' AND ${FREE} GROUP BY c.book`)
+    .bind(email, email, iso(now)).all<{ book: string; n: number }>()).results;
+  return Object.fromEntries(rows.map((r) => [r.book, r.n]));
 }
 
 /** How many people checked in each book in the last week, or hold a card there now, so helpers can spread out. */

@@ -125,23 +125,26 @@ export function hardChoices(s: SpotView, judge: Wording | undefined, answers: Ha
   return { choices, unsure: mine.filter((a) => "unsure" in a.value).map((a) => a.name) };
 }
 
-/** Per book: checks decided (or saved), still open, and hard, in the order books are worked through. */
-export function progressRows(books: Record<string, Record<string, number>>, order: string[]) {
+/**
+ * Per book: checks decided (or saved), still open, and hard, in the order books are worked through. `left` is how many
+ * of the open ones this person can still answer; the rest wait for someone else.
+ */
+export function progressRows(books: Record<string, Record<string, number>>, order: string[], left?: Record<string, number>) {
   const codes = Object.keys(books).sort((a, b) => rank(order, a) - rank(order, b));
   return codes.map((book) => {
     const n = (k: string) => books[book]?.[k] ?? 0;
     const done = n("decided") + n("applied");
-    return { book, done, open: n("open"), hard: n("hard"), total: done + n("open") + n("hard") };
+    return { book, done, open: n("open"), left: left ? (left[book] ?? 0) : n("open"), hard: n("hard"), total: done + n("open") + n("hard") };
   });
 }
 
 type Row = ReturnType<typeof progressRows>[number];
 /**
- * The book home's main button goes to: the one this person last checked in while it has checks left, else the first
+ * The book home's main button goes to: the one this person last checked in while it has checks left for them, else the first
  * book in order that nobody is working in, else the one with fewest people, so helpers spread across the Bible.
  */
 export function homeBook(rows: Row[], active: Record<string, number>, last: string | undefined): { row: Row; carry: boolean } | undefined {
-  const open = rows.filter((r) => r.open > 0), mine = open.find((r) => r.book === last);
+  const open = rows.filter((r) => r.left > 0), mine = open.find((r) => r.book === last);
   if (mine) return { row: mine, carry: true };
   const quiet = [...open].sort((a, b) => (active[a.book] ?? 0) - (active[b.book] ?? 0))[0];
   return quiet && { row: quiet, carry: false };

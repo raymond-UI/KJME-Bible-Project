@@ -68,8 +68,8 @@ test("a hard card lists each wording once, with who chose it and why", () => {
 
 test("progress counts saved checks as decided and lists books in working order", () => {
   expect(progressRows({ ISA: { open: 4 }, JER: { open: 2, decided: 1, applied: 3, hard: 1, closed: 9 } }, ["JER", "ISA"])).toEqual([
-    { book: "JER", done: 4, open: 2, hard: 1, total: 7 },
-    { book: "ISA", done: 0, open: 4, hard: 0, total: 4 },
+    { book: "JER", done: 4, open: 2, left: 2, hard: 1, total: 7 },
+    { book: "ISA", done: 0, open: 4, left: 4, hard: 0, total: 4 },
   ]);
 });
 
