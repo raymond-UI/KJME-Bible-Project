@@ -13,7 +13,7 @@ export interface Stmt {
 export interface Db { prepare(sql: string): Stmt; batch(statements: Stmt[]): Promise<unknown[]> }
 
 /** Who is asking: a helper, Raymond, or the Mac's sync job. */
-export type Who = { kind: "helper" | "owner"; email: string; name: string } | { kind: "machine" };
+export type Who = { kind: "helper" | "owner"; email: string; name: string; share: boolean } | { kind: "machine" };
 
 /** How long a card handed out stays with that helper. */
 const LEASE_MS = 24 * 60 * 60 * 1000;
@@ -38,7 +38,7 @@ const placeholders = (n: number) => Array.from({ length: n }, () => "?").join(",
 
 // ---- helpers ----------------------------------------------------------------------------------------------
 
-export interface Helper { email: string; name: string; added_at: string }
+export interface Helper { email: string; name: string; added_at: string; can_share: number }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -61,8 +61,13 @@ export async function addHelper(db: Db, name: string, email: string, now: number
   if (!EMAIL.test(e)) throw new Told("That email doesn't look right.");
   const n = await nameFor(db, name, e);
   await db.prepare(`INSERT INTO helpers (email, name, added_at) VALUES (?, ?, ?)
-    ON CONFLICT(email) DO UPDATE SET name = excluded.name, removed_at = NULL`).bind(e, n, iso(now)).run();
-  return { email: e, name: n, added_at: iso(now) };
+    ON CONFLICT(email) DO UPDATE SET name = excluded.name, removed_at = NULL, can_share = 1`).bind(e, n, iso(now)).run();
+  return { email: e, name: n, added_at: iso(now), can_share: 1 };
+}
+
+/** Turns a helper's Share button on or off. */
+export async function setSharing(db: Db, email: string, on: boolean): Promise<void> {
+  await db.prepare("UPDATE helpers SET can_share = ? WHERE email = ? AND removed_at IS NULL").bind(on ? 1 : 0, email.trim().toLowerCase()).run();
 }
 
 export async function removeHelper(db: Db, email: string, now: number): Promise<void> {
@@ -74,7 +79,7 @@ export async function removeHelper(db: Db, email: string, now: number): Promise<
 }
 
 export const findHelper = (db: Db, email: string) =>
-  db.prepare("SELECT email, name, added_at FROM helpers WHERE email = ? AND removed_at IS NULL").bind(email.toLowerCase()).first<Helper>();
+  db.prepare("SELECT email, name, added_at, can_share FROM helpers WHERE email = ? AND removed_at IS NULL").bind(email.toLowerCase()).first<Helper>();
 
 // ---- upload -----------------------------------------------------------------------------------------------
 
@@ -342,7 +347,7 @@ export async function active(db: Db, now: number): Promise<Record<string, number
 
 /** Each helper with how much they answered and how often the final answer matched theirs. */
 export async function team(db: Db, now: number) {
-  const helpers = (await db.prepare("SELECT email, name, added_at FROM helpers WHERE removed_at IS NULL ORDER BY added_at").all<Helper>()).results;
+  const helpers = (await db.prepare("SELECT email, name, added_at, can_share FROM helpers WHERE removed_at IS NULL ORDER BY added_at").all<Helper>()).results;
   const rows = (await db.prepare(`SELECT a.email, a.spot, a.value, c.outcome FROM answers a JOIN cards c ON c.id = a.card_id
     WHERE c.practice = 0 AND c.outcome IS NOT NULL`).all<AnswerRow & { outcome: string }>()).results;
   const agree = new Map<string, { same: number; of: number }>();

@@ -16,7 +16,7 @@ const me = (extra: Partial<Me> = {}): Me => ({ name: "Grace", owner: false, toda
 test("text from people and cards is escaped", () => {
   expect(esc(`<script>"x"&'y'`)).toBe("&#60;script&#62;&#34;x&#34;&#38;&#39;y&#39;");
   expect(bar(me({ name: "<script>" }), "home", 0)).not.toContain("<script>");
-  const h: Helper = { email: "a@b.c", name: "<img onerror=x>", added_at: "", total: 0, today: 0, practice: { done: 0, total: 10 }, agreement: { same: 0, of: 0 } };
+  const h: Helper = { email: "a@b.c", name: "<img onerror=x>", added_at: "", can_share: 1, total: 0, today: 0, practice: { done: 0, total: 10 }, agreement: { same: 0, of: 0 } };
   expect(teamPage([h], false)).not.toContain("<img");
   expect(check({ card: card(), practice: { done: 0, total: 0 }, picks: [undefined], reason: "</textarea><script>" }, 0, false)).not.toContain("<script>");
 });
@@ -112,7 +112,7 @@ test("the team page lists helpers with practice, counts and agreement", () => {
   expect(teamPage(undefined, false)).toContain("Loading");
   expect(teamPage([], true)).toContain("No helpers yet");
   expect(teamPage([], true)).toContain(`type="submit" disabled`);
-  const h: Helper = { email: "g@x.org", name: "Grace", added_at: "", total: 1200, today: 4, practice: { done: 3, total: 10 }, agreement: { same: 9, of: 10 } };
+  const h: Helper = { email: "g@x.org", name: "Grace", added_at: "", can_share: 1, total: 1200, today: 4, practice: { done: 3, total: 10 }, agreement: { same: 9, of: 10 } };
   const page = teamPage([h, { ...h, name: "Tom", practice: { done: 10, total: 10 }, agreement: { same: 0, of: 0 } }], false);
   expect(page).toContain("3 of 10");
   expect(page).toContain(">Done<");
@@ -188,4 +188,19 @@ test("people who asked to join show above the team, with a safe profile link", (
   expect(html).not.toContain("<b>");
   expect(html).not.toContain('grace"x');
   expect(teamPage([], false, [])).not.toContain("Asked to join");
+});
+
+test("a check just sent can be shared, above the next one or once the book is done", () => {
+  const c = { card: card(), practice: { done: 0, total: 0 }, picks: [undefined], reason: "" };
+  expect(check(c, 0, false)).not.toContain(`data-act="share"`);
+  for (const html of [check(c, 0, false, undefined, "Ruth 1:4"), check(null, 0, false, "RUT", "Ruth 1:4")]) {
+    expect(html).toContain("Saved Ruth 1:4");
+    expect(html).toContain(`data-act="share"`);
+  }
+});
+
+test("each helper has a switch for sharing, which asks for the other setting", () => {
+  const h: Helper = { email: "g@x.org", name: "Grace", added_at: "", can_share: 1, total: 0, today: 0, practice: { done: 5, total: 5 }, agreement: { same: 0, of: 0 } };
+  expect(teamPage([h], false)).toMatch(/role="switch" aria-checked="true" aria-label="Grace can share"[^>]*data-on=""/);
+  expect(teamPage([{ ...h, can_share: 0 }], false)).toMatch(/aria-checked="false"[^>]*data-on="1"/);
 });

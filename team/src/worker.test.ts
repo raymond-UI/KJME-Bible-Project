@@ -42,6 +42,19 @@ test("helpers can't manage the team or sync", async () => {
   }
 });
 
+test("every helper can share until Raymond turns it off for them; Raymond always can", async () => {
+  await setUp();
+  const share = async (who: string) => (await call(who, "GET", "/api/me")).body.share;
+  expect(await share("grace@example.com")).toBe(true);
+  expect((await call("grace@example.com", "PATCH", "/api/helpers", { email: "tom@example.com", share: false })).status).toBe(404);
+  expect((await call(OWNER, "PATCH", "/api/helpers", { email: "Grace@example.com", share: false })).status).toBe(200);
+  expect([await share("grace@example.com"), await share("tom@example.com"), await share(OWNER)]).toEqual([false, true, true]);
+  expect((await call(OWNER, "GET", "/api/team")).body.helpers.map((h: any) => [h.name, h.can_share])).toEqual([["Grace", 0], ["Tom", 1], ["Ada", 1]]);
+  await call(OWNER, "PATCH", "/api/helpers", { email: "grace@example.com", share: true });
+  expect(await share("grace@example.com")).toBe(true);
+  expect((await call(OWNER, "PATCH", "/api/helpers", { email: "grace@example.com" })).status).toBe(400);
+});
+
 test("off localhost, the dev email lets nobody in", async () => {
   const env: Env = { DB: db, DEV_EMAIL: OWNER, OWNER_EMAIL: OWNER };
   expect((await api(new Request("https://review.example.org/api/me"), env, now)).status).toBe(403);

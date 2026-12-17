@@ -1,11 +1,12 @@
 // The screen's pages as HTML strings, built from plain data so they can be tested without a browser. Every piece of
 // text from a card or a person goes through `esc`.
+import { SHARE_ICON } from "../../site/web/share/sheet";
 import type { Wording } from "../src/rule";
 import type { Card } from "../src/types";
 import { answersOf, hardChoices, homeBook, practiceRows, progressRows, shown, verses, type CardView, type HardAnswer, type Pick, type SpotView } from "./logic";
 
-export interface Me { name: string; owner: boolean; today: number; total: number; book?: string; practice: { done: number; total: number } }
-export interface Helper { email: string; name: string; added_at: string; total: number; today: number; practice: { done: number; total: number }; agreement: { same: number; of: number } }
+export interface Me { name: string; owner: boolean; share?: boolean; today: number; total: number; book?: string; practice: { done: number; total: number } }
+export interface Helper { email: string; name: string; added_at: string; can_share: number; total: number; today: number; practice: { done: number; total: number }; agreement: { same: number; of: number } }
 export interface Hard { card: Card; answers: HardAnswer[]; unsaved?: boolean }
 export type Progress = { books: Record<string, Record<string, number>>; left?: Record<string, number>; active?: Record<string, number>; order: string[] };
 export type PracticeResult = { ruled: { key: string; ruled: Wording | undefined }[]; note?: string };
@@ -14,7 +15,7 @@ export interface Check { card: Card; practice: { done: number; total: number }; 
 export type Page = "home" | "check" | "team" | "progress" | "hard";
 
 const BOOKS: Record<string, string> = Object.fromEntries(("GEN Genesis|EXO Exodus|LEV Leviticus|NUM Numbers|DEU Deuteronomy|JOS Joshua|JDG Judges|RUT Ruth|1SA 1 Samuel|2SA 2 Samuel|1KI 1 Kings|2KI 2 Kings|1CH 1 Chronicles|2CH 2 Chronicles|EZR Ezra|NEH Nehemiah|EST Esther|JOB Job|PSA Psalms|PRO Proverbs|ECC Ecclesiastes|SNG Song of Solomon|ISA Isaiah|JER Jeremiah|LAM Lamentations|EZK Ezekiel|DAN Daniel|HOS Hosea|JOL Joel|AMO Amos|OBA Obadiah|JON Jonah|MIC Micah|NAH Nahum|HAB Habakkuk|ZEP Zephaniah|HAG Haggai|ZEC Zechariah|MAL Malachi|MAT Matthew|MRK Mark|LUK Luke|JHN John|ACT Acts|ROM Romans|1CO 1 Corinthians|2CO 2 Corinthians|GAL Galatians|EPH Ephesians|PHP Philippians|COL Colossians|1TH 1 Thessalonians|2TH 2 Thessalonians|1TI 1 Timothy|2TI 2 Timothy|TIT Titus|PHM Philemon|HEB Hebrews|JAS James|1PE 1 Peter|2PE 2 Peter|1JN 1 John|2JN 2 John|3JN 3 John|JUD Jude|REV Revelation").split("|").map((s) => [s.slice(0, 3), s.slice(4)]));
-const bookName = (code: string) => BOOKS[code] ?? code;
+export const bookName = (code: string) => BOOKS[code] ?? code;
 
 export const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const n = (x: number) => x.toLocaleString("en-GB");
@@ -106,15 +107,20 @@ function progLine(c: Check, today: number): string {
   return `<div class="prog"><span>${label}</span><div class="meter"><i style="width:${width}%"></i></div></div>`;
 }
 
-export function check(c: Check | null | undefined, today: number, busy: boolean, book?: string): string {
+const allDone = (book: string | undefined) => book
+  ? `<main class="pad narrow"><h1 class="t">${esc(bookName(book))} is done for now</h1><p class="sub">Nothing in it is waiting for you. Some checks stay open until a second person agrees. Thank you.</p><a class="btn" href="#/home">Pick another book</a></main>`
+  : `<main class="pad narrow"><h1 class="t">All done for now</h1><p class="sub">There are no checks waiting for you. Thank you.</p><a class="btn ghost" href="#/home">Home</a></main>`;
+
+/** Above the next check: the one just sent, ready to share. */
+const sentRow = (ref: string | undefined) => when(ref, `<div class="sent"><span class="grow">Saved ${esc(ref)}</span><button data-act="share">${SHARE_ICON}Share</button></div>`);
+
+export function check(c: Check | null | undefined, today: number, busy: boolean, book?: string, sent?: string): string {
   if (c === undefined) return loading("narrow");
-  if (c === null) return book
-    ? `<main class="pad narrow"><h1 class="t">${esc(bookName(book))} is done for now</h1><p class="sub">Nothing in it is waiting for you. Some checks stay open until a second person agrees. Thank you.</p><a class="btn" href="#/home">Pick another book</a></main>`
-    : `<main class="pad narrow"><h1 class="t">All done for now</h1><p class="sub">There are no checks waiting for you. Thank you.</p><a class="btn ghost" href="#/home">Home</a></main>`;
+  if (c === null) return sentRow(sent) + allDone(book);
   const v = c.card.view as CardView;
   if (c.result) return practiceResult(v, c.result, c.picks);
   const ready = !("missing" in answersOf(v.spots, c.picks, ""));
-  return `${progLine(c, today)}
+  return `${progLine(c, today)}${sentRow(sent)}
   <main class="pad narrow">
     <div class="title">${esc(v.title)}</div>
     <h2 class="ask">${esc(v.question)}</h2>
@@ -193,6 +199,7 @@ function helperRow(h: Helper): string {
   return `<tr>
     <td><span class="who-cell"><span class="av">${esc(h.name.slice(0, 1))}</span><span>${esc(h.name)}<br><span class="small">${esc(h.email)}</span></span></span></td>
     <td class="n">${practice}</td><td class="n">${n(h.total)}</td><td class="n">${n(h.today)}</td><td class="n">${agree}</td>
+    <td><button class="switch" role="switch" aria-checked="${!!h.can_share}" aria-label="${esc(h.name)} can share" data-act="sharing" data-email="${esc(h.email)}" data-on="${h.can_share ? "" : "1"}"></button></td>
     <td class="n"><button class="link" data-act="remove" data-email="${esc(h.email)}" data-name="${esc(h.name)}">Remove</button></td>
   </tr>`;
 }
@@ -214,7 +221,7 @@ function asked(list: Applicant[] | undefined, busy: boolean): string {
 
 export function teamPage(team: Helper[] | undefined, busy: boolean, applicants?: Applicant[]): string {
   const table = !team ? `<p class="small">Loading…</p>` : !team.length ? `<p>No helpers yet.</p>` : `<div class="scroll"><table>
-    <tr><th>Helper</th><th>Practice</th><th>Answered</th><th>Today</th><th>Matched the final answer</th><th></th></tr>${team.map(helperRow).join("")}</table></div>`;
+    <tr><th>Helper</th><th>Practice</th><th>Answered</th><th>Today</th><th>Matched the final answer</th><th>Can share</th><th></th></tr>${team.map(helperRow).join("")}</table></div>`;
   return `<main class="pad wide">
     <form class="add" data-form="add">
       <label><span class="l">Name</span><input class="field" name="name" required autocomplete="off"></label>

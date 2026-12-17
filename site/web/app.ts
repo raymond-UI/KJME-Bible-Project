@@ -1,6 +1,8 @@
 // kjmebible.com: one finished book at a time, every change marked. On a phone the controls sit in a dock and
 // open as bottom sheets; from 900px the views sit in the bar and every change is listed in a rail.
 import { esc, inTab, itemsOf, KIND, numberMark, runs, TIERS, tone, type Book, type Item, type Tab, type View } from "./model";
+import { changeSubject } from "./share/change";
+import { openShare, SHARE_ICON } from "./share/sheet";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const wideMq = matchMedia("(min-width: 900px)");
@@ -86,6 +88,7 @@ function drawText(): void {
 // ---- the rail (wide) and the dock (phone) -------------------------------------------------------------------
 
 const CHEVRON = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg>`;
+const SHARE = `<button class="share" data-share>${SHARE_ICON}Share</button>`;
 const DOTS = `<span class="dots" aria-hidden="true"><i class="t-meaning"></i><i class="t-words"></i><i class="t-forms"></i></span>`;
 
 /** Wide: the view is one menu in the bar, and the list of changes opens beside the text on request. */
@@ -111,7 +114,7 @@ function drawRail(): void {
     <div class="list">${list().map((i) => `<div class="item ${tone(i.tier)}${active === i.id ? " on" : ""}" id="i-${i.id.replace("|", "-")}">
       <button data-k="${i.id}" aria-expanded="${active === i.id}"><span class="from">${esc(i.from)}</span><span class="arr">→</span><span class="to">${esc(i.to)}</span><span class="ref">${ref(i.vi)}</span></button>
       ${active === i.id ? `<div class="det"><span class="kind">${KIND[i.cat] ?? i.cat}</span><p>${esc(i.why)}</p>
-        <div class="pair old"><span class="lab">KJV</span>${mark(i.vi, 3, i.k)}</div><div class="pair"><span class="lab">KJME</span>${mark(i.vi, 2, i.k)}</div></div>` : ""}</div>`).join("")}</div>`;
+        <div class="pair old"><span class="lab">KJV</span>${mark(i.vi, 3, i.k)}</div><div class="pair"><span class="lab">KJME</span>${mark(i.vi, 2, i.k)}</div>${SHARE}</div>` : ""}</div>`).join("")}</div>`;
 }
 
 function drawDock(): void {
@@ -131,6 +134,7 @@ function detailSheet(): string {
   return `<div class="dh ${tone(i.tier)}"><span class="kind" id="sheetTitle">${KIND[i.cat] ?? i.cat}</span><span class="ref">${esc(book.name)} ${ref(i.vi)}</span></div>
     <p class="swap"><del>${esc(i.from)}</del><span class="arr">→</span>${esc(i.to)}${numberMark(i.cat)}</p>
     <p class="why">${esc(i.why)}</p>
+    ${SHARE}
     ${stepper(at, l.length)}`;
 }
 
@@ -214,6 +218,11 @@ function pick(id: string, from: "text" | "rail"): void {
 function bringIntoView(id: string, from: "text" | "rail"): void {
   const el = from === "rail" ? document.querySelector(`.u[data-k="${id}"]`) : document.getElementById("i-" + id.replace("|", "-"));
   el?.scrollIntoView({ block: from === "rail" ? "center" : "nearest", behavior: smooth() });
+}
+
+function shareActive(): void {
+  const i = active ? byId.get(active) : undefined;
+  if (i) openShare(`${book.name} ${ref(i.vi)}`, [changeSubject(book, i)]);
 }
 
 function step(d: number): void {
@@ -315,6 +324,7 @@ const CLICKS: [selector: string, act: (el: HTMLElement) => void][] = [
   ["[data-join]", openJoin],
   ["[data-how]", openHow],
   ["dialog", () => {}],
+  ["[data-share]", shareActive],
   ["[data-flip]", (el) => flip(el.dataset.flip!)],
   ["[data-theme-toggle]", () => setTheme(document.documentElement.dataset.theme !== "dark")],
   ["[data-rail]", () => setRail(!railOpen)],
@@ -342,7 +352,7 @@ document.addEventListener("click", (e) => {
 });
 
 const KEYS: Record<string, number> = { j: 1, k: -1 };
-const typing = (e: KeyboardEvent) => join.open || how.open || (e.target instanceof Element && !!e.target.closest("input,textarea"));
+const typing = (e: KeyboardEvent) => !!document.querySelector("dialog[open]") || (e.target instanceof Element && !!e.target.closest("input,textarea"));
 const chord = (e: KeyboardEvent) => e.metaKey || e.ctrlKey || e.altKey;
 const stepKey = (e: KeyboardEvent) => (book && !chord(e) ? KEYS[e.key] : undefined);
 addEventListener("keydown", (e: KeyboardEvent) => {

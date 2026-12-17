@@ -2,9 +2,11 @@
 // Plain DOM: each page is an HTML string from views.ts, rendered into #app from `state`; clicks are routed by their
 // data attributes to small handlers. Anything with a decision in it lives in logic.ts or views.ts, where it is tested.
 import "./app.css";
+import { openShare } from "../../site/web/share/sheet";
 import type { Card } from "../src/types";
 import { answersOf, draftOf, emptyPicks, failMessage, keepTyped, ruling, shuffleSpots, type CardView, type Pick } from "./logic";
-import { bookIn, check, nextPath, practiceOver, practising, staleCheck, hardPage, home, pageFor, progressPage, shell, signedOut, teamPage, type Applicant, type Check, type Hard, type Helper, type Me, type Page, type PracticeResult, type Progress } from "./views";
+import { sentCheck } from "./share";
+import { bookIn, bookName, check, nextPath, practiceOver, practising, staleCheck, hardPage, home, pageFor, progressPage, shell, signedOut, teamPage, type Applicant, type Check, type Hard, type Helper, type Me, type Page, type PracticeResult, type Progress } from "./views";
 
 /** A failed request, with its status: 409 means the check changed while it was open. */
 class ApiError extends Error { constructor(message: string, readonly status: number) { super(message); } }
@@ -40,6 +42,8 @@ const dropDraft = (id: string) => { try { sessionStorage.removeItem(draftKey(id)
 const state: {
   me?: Me; error?: string; toast?: string; busy: boolean;
   check?: Check | null; practice?: Practice[]; team?: Helper[]; applicants?: Applicant[]; progress?: Progress; hard?: Hard[]; hardAt?: string; hardPicks: Record<string, Pick>;
+  /** The check just sent, ready to share. */
+  sent?: ReturnType<typeof sentCheck>;
 } = { busy: false, hardPicks: {} };
 
 const page = (): Page => pageFor(location.hash, state.me?.owner === true);
@@ -48,7 +52,7 @@ const app = document.getElementById("app")!;
 
 const BODIES: Record<Page, () => string> = {
   home: () => home(state.me!, state.progress),
-  check: () => check(state.check, state.me?.today ?? 0, state.busy, bookIn(location.hash)),
+  check: () => check(state.check, state.me?.today ?? 0, state.busy, bookIn(location.hash), state.sent?.title),
   team: () => teamPage(state.team, state.busy, state.applicants),
   progress: () => progressPage(state.progress),
   hard: () => hardPage(state.hard, state.hardAt, state.hardPicks, state.busy),
@@ -162,18 +166,24 @@ function sendPractice(c: Check, ruling: PracticeResult): void {
   void api("POST", "/api/answer", { card: c.card.id, answers }).catch((e: unknown) => { state.error = message(e); render(); });
 }
 
+/** Keeps a sent check ready to share, for people who can; for anyone else, just says it was saved. */
+function saved(c: Check, status: string): void {
+  state.sent = state.me?.share ? sentCheck(c.card.view as CardView, c.picks, status, bookName(c.card.book)) : undefined;
+  if (!state.sent) toast("Saved. Next one.");
+}
+
 /** Sends the answers. A check changed while it was open comes back fresh, with the reason the send failed. */
 async function send(): Promise<void> {
   const c = state.check;
   if (!c) return;
   if (c.ruling) return sendPractice(c, c.ruling);
-  await api("POST", "/api/answer", { card: c.card.id, answers: answersFor(c) }).catch(async (e: unknown) => {
+  const { status } = await api<{ status: string }>("POST", "/api/answer", { card: c.card.id, answers: answersFor(c) }).catch(async (e: unknown) => {
     if (e instanceof ApiError && e.status === 409) { dropDraft(c.card.id); await loadCheck(); }
     throw e;
   });
   dropDraft(c.card.id);
   await loadMe();
-  toast("Saved. Next one.");
+  saved(c, status);
   await loadCheck();
 }
 
@@ -212,6 +222,8 @@ const ACTIONS: Record<string, (d: DOMStringMap) => void> = {
   "all-unsure": allUnsure,
   // The last practice card leads home, to pick a book.
   next: () => { if (practiceOver(location.hash, state.me?.practice)) location.hash = "#/home"; else void run(loadCheck); },
+  share: () => { if (state.sent) openShare(state.sent.title, state.sent.subjects); },
+  sharing: (d) => { if (d.email) void run(async () => { await api("PATCH", "/api/helpers", { email: d.email, share: d.on === "1" }); await loadTeam(); }); },
   remove: (d) => { if (d.email && confirm(`Remove ${d.name}? Their answers stay, but they can no longer sign in.`)) void run(() => removeHelper(d.email!)); },
   accept: (d) => { if (d.email) void run(async () => { const r = await api<{ name: string }>("POST", "/api/applicants/add", { email: d.email }); await loadTeam(); await invite(r.name); }); },
   dismiss: (d) => { if (d.email && confirm(`Dismiss ${d.name}'s request?`)) void run(async () => { await api("DELETE", `/api/applicants?email=${encodeURIComponent(d.email!)}`); await loadTeam(); }); },
@@ -266,7 +278,7 @@ app.addEventListener("submit", (e) => {
 });
 
 const show = () => run(LOADS[page()]);
-addEventListener("hashchange", () => { state.error = undefined; void show(); });
+addEventListener("hashchange", () => { state.error = undefined; state.sent = undefined; void show(); });
 
 async function start(): Promise<void> {
   try { await loadMe(); } catch (e) { state.error = message(e); return render(); }
