@@ -98,6 +98,13 @@ test("home welcomes a first visit, keeps helpers in practice, then lists every b
   expect(later).toContain("All books: 4 of 14 checks done.");
   expect(home(me({ book: "JER" }), progress)).toContain("Carry on with Jeremiah<small>3 left</small>");
   expect(home(me(), { books: { RUT: { applied: 3 } }, order: ["RUT"] })).toContain("Every check is done");
+  // All of Jeremiah's open checks are answered by this person and wait for a second one: don't send them back there.
+  const waiting = home(me({ book: "JER" }), { ...progress, left: { GEN: 2, MAT: 5 } });
+  expect(waiting).not.toContain("Carry on");
+  expect(waiting).toContain("Start with Matthew");
+  expect(waiting).toMatch(/<b>Jeremiah<\/b><span class="n">1 of 4<\/span><span class="small people">Waiting for someone else/);
+  expect(home(me({ book: "JER" }), { ...progress, left: { JER: 1 } })).toContain("Carry on with Jeremiah<small>1 left</small>");
+  expect(home(me(), { ...progress, left: {} })).toContain("Nothing is waiting for you right now");
   expect(home(me(), undefined)).toContain("Loading");
 });
 

@@ -1,7 +1,7 @@
 // The review team's API. Helpers fetch a check and answer it; Raymond manages helpers and rules hard cards; the
 // Mac uploads cards and pulls decided ones. Everything else is the helper screen, served from public/.
 import { identity, type AuthEnv } from "./auth";
-import { active, addHelper, answer, bookOrder, decidedCards, findHelper, hardCards, markApplied, markFailed, me, next, practiceCards, progress, removeHelper, rule, setOwnerName, team, upload, type Db, type Who } from "./store";
+import { active, addHelper, answer, bookOrder, decidedCards, findHelper, hardCards, leftFor, markApplied, markFailed, me, next, practiceCards, progress, removeHelper, rule, setOwnerName, team, upload, type Db, type Who } from "./store";
 import type { Card, SpotAnswer } from "./types";
 import { accept, applicants, settle } from "./apply";
 import { crossSite, failure, json, Told } from "./http";
@@ -45,7 +45,7 @@ const ROUTES: Record<string, [Gate, Route]> = {
     if (typeof b.card !== "string" || !Array.isArray(b.answers)) return fail(400, "Those answers don't match the check.");
     return json(await answer(c.db, c.email, b.card, b.answers, c.now));
   }],
-  "GET /api/progress": ["person", async (c) => json({ books: await progress(c.db), active: await active(c.db, c.now), order: bookOrder(c.env.BOOK_ORDER) })],
+  "GET /api/progress": ["person", async (c) => json({ books: await progress(c.db), left: await leftFor(c.db, c.email, c.now), active: await active(c.db, c.now), order: bookOrder(c.env.BOOK_ORDER) })],
 
   "GET /api/team": ["owner", async (c) => json({ helpers: await team(c.db, c.now) })],
   "POST /api/helpers": ["owner", async (c) => {
