@@ -58,7 +58,7 @@ export function shell(me: Me, page: Page, s: { hardCount: number; error?: string
 export function bar(me: Me, page: Page, hardCount: number): string {
   const tab = (to: Page, label: string) => `<a href="#/${to}" class="${page === to ? "on" : ""}">${label}</a>`;
   const tabs = me.owner ? `<nav class="tabs">${tab("home", "Checks")}${tab("team", "Team")}${tab("progress", "Progress")}${tab("hard", `Hard cards${when(hardCount, ` ${hardCount}`)}`)}</nav>` : "";
-  return `<header class="bar"><a class="mark" href="#/home">KJ</a><b class="name">KJME review</b>${tabs}<span class="grow"></span><span class="who">${esc(me.name)}</span></header>`;
+  return `<header class="bar"><a class="mark" href="#/home" aria-label="KJME review, home"></a><b class="name">Review</b>${tabs}<span class="grow"></span><span class="who">${esc(me.name)}</span></header>`;
 }
 
 // ---- a check ----------------------------------------------------------------------------------------------
