@@ -227,3 +227,6 @@ ins.u.on { background: color-mix(in srgb, var(--new) 28%, transparent) }
 
 @media (prefers-reduced-motion: reduce) { *, .join[open] { transition: none !important; animation: none !important; scroll-behavior: auto !important } }
 #text { scroll-margin-top: var(--bar) }
+
+/* share, on an opened change */
+.share { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin: 6px 0 -8px; color: var(--brand); font-weight: 600; font-size: 14.5px }
