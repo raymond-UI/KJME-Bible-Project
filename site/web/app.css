@@ -21,8 +21,8 @@ a { color: var(--brand) }
 .bar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px; height: var(--bar); padding: 0 16px;
   background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid transparent; transition: border-color .2s }
 .bar.scrolled { border-bottom-color: var(--line) }
-.mark { width: 28px; height: 28px; border-radius: 50%; background: var(--brand); color: var(--bg); display: grid; place-items: center; font: 600 11px/1 var(--serif); flex: none; text-decoration: none }
-.brand { display: none; font-weight: 600; white-space: nowrap } .brand .sl { color: var(--faint); font-weight: 400; margin-left: 4px }
+.mark { width: 36px; height: 42px; background: url(./logo.svg) center / contain no-repeat; flex: none }
+[data-theme=dark] .mark { background-image: url(./logo-dark.svg) }
 .where { display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 16px; padding: 8px 6px; margin-left: -4px; border-radius: 8px; white-space: nowrap }
 .where:active, .where:hover { background: var(--hover) }
 .join-top, .pick { display: none }
@@ -178,8 +178,8 @@ ins.u.on { background: color-mix(in srgb, var(--new) 28%, transparent) }
 @media (min-width: 900px) {
   :root { --bar: 56px }
   .bar { border-bottom-color: var(--line); background: var(--bg); backdrop-filter: none; gap: 12px }
-  .mark { width: 30px; height: 30px; font-size: 12px }
-  .brand { display: inline } .where { font-size: 15px }
+  .mark { width: 39px; height: 46px }
+  .where { font-size: 15px }
   .pick { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); font-weight: 500; font-size: 13px; white-space: nowrap; transition: background .15s ease-out }
   .pick:hover, .pick[aria-expanded=true], .pick[aria-pressed=true] { background: var(--hover) }
   .pick svg { color: var(--faint) }
@@ -223,7 +223,7 @@ ins.u.on { background: color-mix(in srgb, var(--new) 28%, transparent) }
   .grab { display: none } .sbody { padding: 0 16px }
   .chgrid button { height: 44px; font-size: 16px }
 }
-@media (min-width: 900px) and (max-width: 1100px) { .brand, .join-top { display: none } }
+@media (min-width: 900px) and (max-width: 1100px) { .join-top { display: none } }
 
 @media (prefers-reduced-motion: reduce) { *, .join[open] { transition: none !important; animation: none !important; scroll-behavior: auto !important } }
 #text { scroll-margin-top: var(--bar) }
