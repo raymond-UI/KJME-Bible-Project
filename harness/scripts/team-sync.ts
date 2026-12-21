@@ -2,7 +2,7 @@
 // Keeps the review team's site and the runs in step. First it saves every card the team decided, through the same
 // harness commands the viewer uses, and re-exports those books (one whose wording no longer fits the text goes to
 // Raymond's hard cards instead); then it uploads each book's open cards, which also
-// closes any card Raymond has since ruled himself.
+// closes any card Raymond has since ruled himself, and each book's draft text for reading it whole.
 //
 //   bun scripts/team-sync.ts [--site https://review.example.org] [--books JER,ISA] [--dry] [--all]
 //
@@ -12,7 +12,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { applyArgs, decidedBy, firstError, savedAs, teamCards, type BookData, type Decided, type Saved } from "../src/team.js";
+import { applyArgs, bookText, decidedBy, firstError, savedAs, teamCards, type BookData, type Decided, type Saved } from "../src/team.js";
 import { loadEnv } from "../src/util.js";
 
 const HARNESS = join(import.meta.dir, ".."), DATA = join(HARNESS, "..", "viewer", "public", "data");
@@ -89,14 +89,25 @@ const report = (code: string, r: { added: number; updated: number; closed: numbe
 const counts = (code: string, cards: { practice?: boolean }[]) =>
   console.log(`${code}: ${cards.filter((c) => !c.practice).length} cards, ${cards.filter((c) => c.practice).length} practice`);
 
+const hashOf = (x: unknown) => createHash("sha256").update(JSON.stringify(x)).digest("hex");
+
 async function uploadBook(code: string, file: string): Promise<void> {
-  const cards = teamCards(bookData(file), code);
+  const data = bookData(file), cards = teamCards(data, code);
   if (DRY) return counts(code, cards);
-  const hash = createHash("sha256").update(JSON.stringify(cards)).digest("hex");
+  await uploadText(code, data);
+  const hash = hashOf(cards);
   if (fresh(code, hash)) return;
   const r = await call<{ added: number; updated: number; closed: number }>("POST", "/api/sync/cards", { book: code, cards });
   sent[code] = { hash, at: Date.now() }; remember();
   report(code, r);
+}
+
+/** The book's draft text, for reading it whole on the site. Sent only when it changed, or once a day. */
+async function uploadText(code: string, data: BookData): Promise<void> {
+  const chapters = bookText(data as Parameters<typeof bookText>[0]), hash = hashOf(chapters), key = `text:${code}`;
+  if (!chapters.length || fresh(key, hash)) return;
+  await call("POST", "/api/sync/text", { book: code, chapters });
+  sent[key] = { hash, at: Date.now() }; remember();
 }
 
 if (!DRY) await applyDecided();

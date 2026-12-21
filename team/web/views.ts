@@ -12,9 +12,9 @@ export type Progress = { books: Record<string, Record<string, number>>; left?: R
 export type PracticeResult = { ruled: { key: string; ruled: Wording | undefined }[]; note?: string };
 /** A check on screen. A practice one carries Raymond's ruling, shown as `result` once it is answered. */
 export interface Check { card: Card; practice: { done: number; total: number }; picks: (Pick | undefined)[]; reason: string; ruling?: PracticeResult; result?: PracticeResult }
-export type Page = "home" | "check" | "team" | "progress" | "hard";
+export type Page = "home" | "check" | "read" | "team" | "progress" | "hard";
 
-const BOOKS: Record<string, string> = Object.fromEntries(("GEN Genesis|EXO Exodus|LEV Leviticus|NUM Numbers|DEU Deuteronomy|JOS Joshua|JDG Judges|RUT Ruth|1SA 1 Samuel|2SA 2 Samuel|1KI 1 Kings|2KI 2 Kings|1CH 1 Chronicles|2CH 2 Chronicles|EZR Ezra|NEH Nehemiah|EST Esther|JOB Job|PSA Psalms|PRO Proverbs|ECC Ecclesiastes|SNG Song of Solomon|ISA Isaiah|JER Jeremiah|LAM Lamentations|EZK Ezekiel|DAN Daniel|HOS Hosea|JOL Joel|AMO Amos|OBA Obadiah|JON Jonah|MIC Micah|NAH Nahum|HAB Habakkuk|ZEP Zephaniah|HAG Haggai|ZEC Zechariah|MAL Malachi|MAT Matthew|MRK Mark|LUK Luke|JHN John|ACT Acts|ROM Romans|1CO 1 Corinthians|2CO 2 Corinthians|GAL Galatians|EPH Ephesians|PHP Philippians|COL Colossians|1TH 1 Thessalonians|2TH 2 Thessalonians|1TI 1 Timothy|2TI 2 Timothy|TIT Titus|PHM Philemon|HEB Hebrews|JAS James|1PE 1 Peter|2PE 2 Peter|1JN 1 John|2JN 2 John|3JN 3 John|JUD Jude|REV Revelation").split("|").map((s) => [s.slice(0, 3), s.slice(4)]));
+export const BOOKS: Record<string, string> = Object.fromEntries(("GEN Genesis|EXO Exodus|LEV Leviticus|NUM Numbers|DEU Deuteronomy|JOS Joshua|JDG Judges|RUT Ruth|1SA 1 Samuel|2SA 2 Samuel|1KI 1 Kings|2KI 2 Kings|1CH 1 Chronicles|2CH 2 Chronicles|EZR Ezra|NEH Nehemiah|EST Esther|JOB Job|PSA Psalms|PRO Proverbs|ECC Ecclesiastes|SNG Song of Solomon|ISA Isaiah|JER Jeremiah|LAM Lamentations|EZK Ezekiel|DAN Daniel|HOS Hosea|JOL Joel|AMO Amos|OBA Obadiah|JON Jonah|MIC Micah|NAM Nahum|HAB Habakkuk|ZEP Zephaniah|HAG Haggai|ZEC Zechariah|MAL Malachi|MAT Matthew|MRK Mark|LUK Luke|JHN John|ACT Acts|ROM Romans|1CO 1 Corinthians|2CO 2 Corinthians|GAL Galatians|EPH Ephesians|PHP Philippians|COL Colossians|1TH 1 Thessalonians|2TH 2 Thessalonians|1TI 1 Timothy|2TI 2 Timothy|TIT Titus|PHM Philemon|HEB Hebrews|JAS James|1PE 1 Peter|2PE 2 Peter|1JN 1 John|2JN 2 John|3JN 3 John|JUD Jude|REV Revelation").split("|").map((s) => [s.slice(0, 3), s.slice(4)]));
 export const bookName = (code: string) => BOOKS[code] ?? code;
 
 export const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -24,11 +24,11 @@ const when = (test: unknown, html: string) => (test ? html : "");
 const disabled = (off: boolean) => (off ? " disabled" : "");
 const loading = (cls: string) => `<main class="pad ${cls}"><p class="small">Loading…</p></main>`;
 
-const PAGES: Page[] = ["home", "check", "team", "progress", "hard"];
+const PAGES: Page[] = ["home", "check", "read", "team", "progress", "hard"];
 const OWNER_ONLY: Page[] = ["team", "progress", "hard"];
 /** The page a location hash asks for; owner pages, or anything unknown, fall back to home for helpers. */
 export function pageFor(hash: string, owner: boolean): Page {
-  const p = hash.replace(/^#\/?/, "").replace(/^check\/.*/, "check") as Page;
+  const p = hash.replace(/^#\/?/, "").replace(/^(check|read)\/.*/, "$1") as Page;
   return PAGES.includes(p) && (owner || !OWNER_ONLY.includes(p)) ? p : "home";
 }
 
@@ -52,14 +52,16 @@ export const nextPath = (hash: string): string => { const b = bookIn(hash); retu
 export const signedOut = (error: string | undefined) => `<main class="pad narrow"><h1 class="t">KJME review</h1><p class="sub">${esc(error)}</p></main>`;
 
 /** A signed-in page: the bar, any error, the body, and any toast. */
-export function shell(me: Me, page: Page, s: { hardCount: number; error?: string; toast?: string }, body: string): string {
-  return `${bar(me, page, s.hardCount)}<div class="body${page === "check" ? " with-footer" : ""}">${when(s.error, `<p class="error">${esc(s.error)}</p>`)}${body}</div>${when(s.toast, `<div class="toast">${esc(s.toast)}</div>`)}`;
+export function shell(me: Me, page: Page, s: { hardCount: number; error?: string; toast?: string; switcher?: string }, body: string): string {
+  return `${bar(me, page, s.hardCount, s.switcher)}<div class="body${page === "check" ? " with-footer" : ""}">${when(s.error, `<p class="error">${esc(s.error)}</p>`)}${body}</div>${when(s.toast, `<div class="toast">${esc(s.toast)}</div>`)}`;
 }
 
-export function bar(me: Me, page: Page, hardCount: number): string {
-  const tab = (to: Page, label: string) => `<a href="#/${to}" class="${page === to ? "on" : ""}">${label}</a>`;
-  const tabs = me.owner ? `<nav class="tabs">${tab("home", "Checks")}${tab("team", "Team")}${tab("progress", "Progress")}${tab("hard", `Hard cards${when(hardCount, ` ${hardCount}`)}`)}</nav>` : "";
-  return `<header class="bar"><a class="mark" href="#/home" aria-label="KJME review, home"></a><b class="name">Review</b>${tabs}<span class="grow"></span><span class="who">${esc(me.name)}</span></header>`;
+/** The header: the logo, the pages, and on the read page the book and chapter switcher, always in reach. */
+export function bar(me: Me, page: Page, hardCount: number, switcher = ""): string {
+  const tab = (to: Page, label: string) => `<a href="#/${to}" class="${page === to || (to === "home" && page === "check") ? "on" : ""}">${label}</a>`;
+  const owner = me.owner ? `${tab("team", "Team")}${tab("progress", "Progress")}${tab("hard", `Hard cards${when(hardCount, ` ${hardCount}`)}`)}` : "";
+  const tabs = `<nav class="tabs">${tab("home", "Checks")}${tab("read", "Read")}${owner}</nav>`;
+  return `<header class="bar${switcher ? " reading-bar" : ""}"><a class="mark" href="#/home" aria-label="KJME review, home"></a><b class="name">Review</b>${tabs}${when(switcher, `<span class="rswitch">${switcher}</span>`)}<span class="grow"></span><span class="who">${esc(me.name)}</span></header>`;
 }
 
 // ---- a check ----------------------------------------------------------------------------------------------

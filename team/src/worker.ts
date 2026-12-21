@@ -3,6 +3,7 @@
 import { identity, type AuthEnv } from "./auth";
 import { active, addHelper, answer, bookOrder, decidedCards, findHelper, hardCards, leftFor, markApplied, markFailed, me, next, practiceCards, progress, removeHelper, rule, setOwnerName, setSharing, team, upload, type Db, type Who } from "./store";
 import type { Card, SpotAnswer } from "./types";
+import { readBooks, readChapter, uploadText } from "./read";
 import { accept, applicants, settle } from "./apply";
 import { crossSite, failure, json, Told } from "./http";
 
@@ -13,6 +14,7 @@ export interface Env extends AuthEnv {
   ASSETS?: { fetch(req: Request): Promise<Response> };
 }
 
+const BOOK = /^[0-9A-Z]{3}$/;
 const fail = (status: number, error: string) => json({ error }, status);
 
 async function who(req: Request, env: Env, now: number, fetcher?: typeof fetch): Promise<Who | null> {
@@ -45,6 +47,12 @@ const ROUTES: Record<string, [Gate, Route]> = {
     if (typeof b.card !== "string" || !Array.isArray(b.answers)) return fail(400, "Those answers don't match the check.");
     return json(await answer(c.db, c.email, b.card, b.answers, c.now));
   }],
+  "GET /api/read": ["person", async (c) => {
+    const book = (c.url.searchParams.get("book") ?? "").toUpperCase(), ch = Number(c.url.searchParams.get("ch"));
+    if (!BOOK.test(book) || !Number.isInteger(ch) || ch < 1) return fail(400, "Say which book and chapter.");
+    return json(await readChapter(c.db, c.email, book, ch));
+  }],
+  "GET /api/read/books": ["person", async (c) => json({ books: await readBooks(c.db, c.email) })],
   "GET /api/progress": ["person", async (c) => json({ books: await progress(c.db), left: await leftFor(c.db, c.email, c.now), active: await active(c.db, c.now), order: bookOrder(c.env.BOOK_ORDER) })],
 
   "GET /api/team": ["owner", async (c) => json({ helpers: await team(c.db, c.now) })],
@@ -71,8 +79,13 @@ const ROUTES: Record<string, [Gate, Route]> = {
 
   "POST /api/sync/cards": ["sync", async (c) => {
     const b = await read<{ book: string; cards: Card[] }>(c.req);
-    if (!/^[0-9A-Z]{3}$/.test(String(b.book)) || !Array.isArray(b.cards)) return fail(400, "Send a book code and its cards.");
+    if (!BOOK.test(String(b.book)) || !Array.isArray(b.cards)) return fail(400, "Send a book code and its cards.");
     return json(await upload(c.db, String(b.book), b.cards, c.now));
+  }],
+  "POST /api/sync/text": ["sync", async (c) => {
+    const b = await read<{ book: string; chapters: unknown[] }>(c.req);
+    if (!BOOK.test(String(b.book)) || !Array.isArray(b.chapters)) return fail(400, "Send a book code and its chapters.");
+    return json(await uploadText(c.db, String(b.book), b.chapters));
   }],
   "GET /api/sync/decided": ["sync", async (c) => json({ cards: await decidedCards(c.db) })],
   "POST /api/sync/applied": ["sync", async (c) => {

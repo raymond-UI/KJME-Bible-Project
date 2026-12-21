@@ -24,6 +24,13 @@ A private site where Raymond and invited helpers review the judge's cards. Helpe
 - After sending a check, a helper can share it as a picture for Instagram, WhatsApp and the like: each disputed wording as a question for friends. Helpers answer blind, so a picture of their own pick is only offered once the check is finished. Raymond turns sharing on or off for each helper on the Team page; it starts on. Readers of kjmebible.com can share any finished change. The pictures are drawn on the person's own device (`site/web/share/`), and nothing is uploaded.
 - Every book is open. Home lists the books with checks done and how many people worked in each this week; anyone can tap a book. The main button carries on in the last book checked, or starts in the first book nobody is working in, so helpers spread out. Picking a book frees the cards held in others. `BOOK_ORDER` can still limit the site to some books.
 
+## Reading a chapter
+
+- **Read** in the header opens any book with text on the site, including books not published yet. Each verse sits on its own line. The book and chapter switcher stays in the header, so changing place never needs a scroll to the top: tap it for the books in Bible order (each with how many words are left to answer, and its chapters), or tap the search button and type a reference such as "John 3:16" or "1 cor 13".
+- Words still open are marked in amber where they sit in the text. Tapping one opens a sheet with the same question and choices as a check (a side panel on a wide screen), with the surrounding verses still in view. Saving answers that one word: it turns green and counts toward the decision like any other answer.
+- Anyone past practice can answer any marked word, even one on a check someone else is holding. Words the rule has already decided, or sent to Raymond, read as plain text. A word answered here also counts as answered on its check, so that check isn't handed to the same person again.
+- The text comes from the Mac: the sync uploads each book's draft text (`/api/sync/text`, table `chapters`) when it changes, and once a day anyway.
+
 ## How a card gets decided (no waiting on Raymond)
 
 Each spot (one disputed span in one verse) is decided on its own. The judge's answer is one vote, each helper's is one, and **Not sure** is none.

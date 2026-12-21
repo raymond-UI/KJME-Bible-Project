@@ -43,6 +43,11 @@ function joined(spots: SpotView[], g: number[]): VerseView | null {
   if (g.some((i) => spots[i]!.parts.join("") !== text)) return null;
   const spans = g.map((i) => ({ i, from: spots[i]!.parts[0].length, to: spots[i]!.parts[0].length + spots[i]!.parts[1].length })).sort((a, b) => a.from - b.from);
   if (spans.some((s, n) => n > 0 && s.from < spans[n - 1]!.to)) return null;
+  return { ref: spots[g[0]!]!.ref, spots: spans.map((s) => s.i), runs: runsOver(text, spans) };
+}
+
+/** Text cut around marked spans (sorted, not overlapping): plain stretches between the marked ones. */
+export function runsOver(text: string, spans: { from: number; to: number; i: number }[]): Run[] {
   const runs: Run[] = [];
   let at = 0;
   for (const s of spans) {
@@ -51,7 +56,7 @@ function joined(spots: SpotView[], g: number[]): VerseView | null {
     at = s.to;
   }
   if (at < text.length) runs.push({ text: text.slice(at) });
-  return { ref: spots[g[0]!]!.ref, spots: spans.map((s) => s.i), runs };
+  return runs;
 }
 
 /** What a spot should read with this pick: the KJV words, or the KJV struck through and the new words. */

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { applyArgs, firstError, plainQuestion, savedAs, suggested, teamCards, type BookData } from "./team.js";
+import { applyArgs, bookText, firstError, plainQuestion, savedAs, suggested, teamCards, type BookData } from "./team.js";
 
 const parts = (pre: string, kjv: string, post: string): [string, string, string] => [pre, kjv, post];
 
@@ -122,4 +122,13 @@ test("a save that fails for any other reason is tried again on the next sync", (
   expect(savedAs(false, "Error: glossary.json is in use by process 412; wait for it to finish")).toBe("retry");
   expect(savedAs(false, "Segmentation fault")).toBe("retry");
   expect(savedAs(false, "")).toBe("retry");
+});
+
+test("a book's draft text goes to the site chapter by chapter, each verse as it reads now", () => {
+  const verse = (ch: number, v: number, ...t: string[]) => ({ ch, v, runs: { read: t.map((x) => ({ t: x })) } });
+  expect(bookText({ verses: [verse(2, 1, "And it came"), verse(1, 1, "In the ", "beginning"), verse(1, 2, "And the earth")] })).toEqual([
+    { ch: 1, verses: [[1, "In the beginning"], [2, "And the earth"]] },
+    { ch: 2, verses: [[1, "And it came"]] },
+  ]);
+  expect(bookText({})).toEqual([]);
 });
