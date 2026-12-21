@@ -6,6 +6,7 @@ import { openShare } from "../../site/web/share/sheet";
 import type { Card } from "../src/types";
 import { answersOf, draftOf, emptyPicks, failMessage, keepTyped, ruling, shuffleSpots, type CardView, type Pick } from "./logic";
 import { sentCheck } from "./share";
+import { answerBody, closeIn, findRef, keyAction, openAt, openPicker, placeIn, readHash, readPage, readSwitch, sameChapter, saveButton, saved as savedIn, saveOf, pickerScroll, scrollFor, startPlace, toggleBookIn, type Books, type Place, type Reading, type ReadSpot } from "./read";
 import { bookIn, bookName, check, nextPath, practiceOver, practising, staleCheck, hardPage, home, pageFor, progressPage, shell, signedOut, teamPage, type Applicant, type Check, type Hard, type Helper, type Me, type Page, type PracticeResult, type Progress } from "./views";
 
 /** A failed request, with its status: 409 means the check changed while it was open. */
@@ -44,7 +45,8 @@ const state: {
   check?: Check | null; practice?: Practice[]; team?: Helper[]; applicants?: Applicant[]; progress?: Progress; hard?: Hard[]; hardAt?: string; hardPicks: Record<string, Pick>;
   /** The check just sent, ready to share. */
   sent?: ReturnType<typeof sentCheck>;
-} = { busy: false, hardPicks: {} };
+  read: Reading;
+} = { busy: false, hardPicks: {}, read: { place: { book: "GEN", ch: 1 }, reason: "" } };
 
 const page = (): Page => pageFor(location.hash, state.me?.owner === true);
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -54,14 +56,17 @@ const BODIES: Record<Page, () => string> = {
   home: () => home(state.me!, state.progress),
   check: () => check(state.check, state.me?.today ?? 0, state.busy, bookIn(location.hash), state.sent?.title),
   team: () => teamPage(state.team, state.busy, state.applicants),
+  read: () => (readGated() ? READ_GATE : readPage(state.read)),
   progress: () => progressPage(state.progress),
   hard: () => hardPage(state.hard, state.hardAt, state.hardPicks, state.busy),
 };
 
 const html = () => (state.me ? signedIn(state.me) : signedOut(state.error));
+const hardCount = () => state.hard?.length ?? 0;
+const switcherFor = (p: Page) => (p === "read" && !readGated() ? readSwitch(state.read) : undefined);
 function signedIn(me: Me): string {
   const p = page();
-  return shell(me, p, { hardCount: state.hard?.length ?? 0, error: state.error, toast: state.toast }, BODIES[p]());
+  return shell(me, p, { hardCount: hardCount(), error: state.error, toast: state.toast, switcher: switcherFor(p) }, BODIES[p]());
 }
 
 type Caret = { id: string; from: number | null; to: number | null };
@@ -82,11 +87,16 @@ function render(): void {
   if (caret?.id) restore(caret);
 }
 
-/** Updates only the parts marked data-live (the verse preview, Send and Rule), so a field being typed in is left alone. */
-function refresh(): void {
+/**
+ * Updates only the parts marked data-live (the verse preview, Send and Rule), or just the ones named, so a field being
+ * typed in is left alone.
+ */
+function refresh(only?: string[]): void {
   const fresh = document.createElement("div");
   fresh.innerHTML = html();
-  for (const el of fresh.querySelectorAll<HTMLElement>("[data-live]")) app.querySelector(`[data-live="${el.dataset.live}"]`)?.replaceWith(el);
+  for (const el of fresh.querySelectorAll<HTMLElement>("[data-live]")) {
+    if (!only || only.includes(el.dataset.live!)) app.querySelector(`[data-live="${el.dataset.live}"]`)?.replaceWith(el);
+  }
 }
 
 /** Runs one request at a time, showing its error if it fails. */
@@ -143,10 +153,125 @@ const LOADS: Record<Page, () => Promise<void>> = {
   home: async () => { await Promise.all([loadMe(), loadProgress()]); },
   // After "All done" too, so cards uploaded since then show up.
   check: async () => { if (staleCheck(state.check, bookIn(location.hash))) await loadCheck(); },
+  read: () => (readGated() ? Promise.resolve() : loadRead()),
   team: loadTeam,
   progress: loadProgress,
   hard: loadHard,
 };
+
+// ---- reading a chapter ------------------------------------------------------------------------------------
+
+/** Helpers read once practice is done, so they have seen how Raymond rules before answering in the text. */
+const readGated = () => !state.me?.owner && practising(state.me?.practice);
+const READ_GATE = `<main class="pad narrow"><h1 class="t">Practice first</h1><p class="sub">Finish the practice checks, then you can read any chapter and answer the marked words as you go.</p><a class="btn wide" href="#/check">Go to practice</a></main>`;
+
+const PLACE_KEY = "kjme-read";
+function lastPlace(): Place | null {
+  try { return placeIn(readHash(JSON.parse(localStorage.getItem(PLACE_KEY) ?? "null") as Place)); } catch { return null; }
+}
+
+async function loadRead(): Promise<void> {
+  const r = state.read;
+  r.books ??= (await api<{ books: Books }>("GET", "/api/read/books")).books;
+  const at = placeIn(location.hash);
+  if (!at) return location.replace(readHash(startPlace(r.books, lastPlace())));
+  r.place = at; r.find = undefined;
+  if (!sameChapter(r.chapter, at)) await loadChapter(at);
+}
+
+async function loadChapter(at: Place): Promise<void> {
+  const r = state.read;
+  r.chapter = undefined; r.at = undefined; render(); scrollTo(0, 0);
+  const c = await api<{ verses: [number, string][] | null; spots: ReadSpot[] }>("GET", `/api/read?book=${at.book}&ch=${at.ch}`);
+  r.chapter = { book: at.book, ch: at.ch, ...c };
+  try { localStorage.setItem(PLACE_KEY, JSON.stringify({ book: at.book, ch: at.ch })); } catch { /* storage off */ }
+}
+
+/** After a chapter loads: to the verse the address names, lit for a moment. */
+function placeRead(): void {
+  const v = state.read.place.v, el = v ? document.getElementById(`v${v}`) : null;
+  if (!el) return;
+  el.scrollIntoView({ block: "center" });
+  el.classList.add("lit");
+  setTimeout(() => el.classList.remove("lit"), 1600);
+}
+
+const motion = (): ScrollBehavior => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+
+/** Opens the sheet for a word and scrolls so the word stays in sight above it (or beside it on a wide screen). */
+function openSpot(i: number): void {
+  if (!openAt(state.read, i)) return;
+  render();
+  const el = app.querySelector<HTMLElement>(`.rspot[data-read="${i}"]`);
+  if (el) keepInSight(el);
+}
+
+function keepInSight(el: HTMLElement): void {
+  const by = scrollFor(el.getBoundingClientRect().top, innerHeight, innerWidth >= 1000, sheetHeight());
+  if (by) scrollBy({ top: by, behavior: motion() });
+}
+const sheetHeight = () => app.querySelector<HTMLElement>(".sheet")?.offsetHeight;
+
+function closeRead(): void {
+  if (closeIn(state.read)) render();
+}
+
+function pickRead(d: DOMStringMap): void {
+  state.read.pick = parsePick(d.rpick);
+  refresh(["sheet"]);
+  if (state.read.pick && "own" in state.read.pick) document.getElementById("read-own")?.focus();
+}
+
+/** Scrolls the picker so the open book sits near its top; only when it is low down, unless `always`. */
+function scrollPicker(always: boolean): void {
+  const el = app.querySelector<HTMLElement>(".bk.on"), pane = app.querySelector<HTMLElement>(".pick");
+  if (el && pane) pane.scrollTop = pickerScroll(el.offsetTop, pane, always);
+}
+
+function toggleBook(d: DOMStringMap): void {
+  if (!toggleBookIn(state.read, d.rbook)) return;
+  refresh(["pick-list"]);
+  scrollPicker(false);
+}
+
+/** Opens or closes the book picker; from the search button, with the cursor in the search box. */
+function togglePicker(search: boolean): void {
+  if (state.read.find && !search) return closeRead();
+  openPicker(state.read); render();
+  if (search) document.getElementById("read-q")?.focus();
+  else scrollPicker(true);
+}
+
+function jump(): void {
+  const r = state.read, to = r.find ? findRef(r.find.q, r.books) : null;
+  if (!to) return;
+  const hash = readHash(to);
+  r.find = undefined;
+  if (location.hash === hash) { render(); placeRead(); } else location.hash = hash;
+}
+
+/** Saves the answer to the open word. It stays marked, now green, until the rule settles it. */
+async function saveRead(): Promise<void> {
+  const x = saveOf(state.read);
+  if (!x || state.busy) return;
+  state.busy = true; app.querySelector("[data-live=read-save]")?.replaceWith(htmlOf(saveButton(state.read, true)));
+  try {
+    await api("POST", "/api/answer", answerBody(x));
+  } catch (e) {
+    state.busy = false;
+    return saveFailed(e);
+  }
+  state.busy = false;
+  toast(savedIn(state.read, x));
+}
+
+/** A word someone else settled meanwhile reloads the chapter; anything else is told. */
+async function saveFailed(e: unknown): Promise<void> {
+  if (e instanceof ApiError && e.status === 409) { state.read.chapter = undefined; state.read.at = undefined; await run(loadRead); }
+  toast(message(e));
+}
+
+const htmlOf = (h: string) => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstChild!; };
 
 // ---- actions ----------------------------------------------------------------------------------------------
 
@@ -228,6 +353,12 @@ const ACTIONS: Record<string, (d: DOMStringMap) => void> = {
   accept: (d) => { if (d.email) void run(async () => { const r = await api<{ name: string }>("POST", "/api/applicants/add", { email: d.email }); await loadTeam(); await invite(r.name); }); },
   dismiss: (d) => { if (d.email && confirm(`Dismiss ${d.name}'s request?`)) void run(async () => { await api("DELETE", `/api/applicants?email=${encodeURIComponent(d.email!)}`); await loadTeam(); }); },
   rule: (d) => { if (d.card) void run(() => ruleCard(d.card!)); },
+  find: () => togglePicker(false),
+  search: () => togglePicker(true),
+  close: closeRead,
+  "close-find": () => { state.read.find = undefined; setTimeout(render, 0); },
+  jump,
+  "read-save": () => void saveRead(),
 };
 
 function pickSpot(d: DOMStringMap): void {
@@ -250,10 +381,11 @@ function openHard(d: DOMStringMap): void {
 
 const CLICKS: [string, (d: DOMStringMap) => void][] = [
   ["pick", pickSpot], ["key", pickHard], ["hard", openHard], ["act", (d) => ACTIONS[d.act!]?.(d)],
+  ["read", (d) => openSpot(Number(d.read))], ["rpick", pickRead], ["rbook", toggleBook],
 ];
 
 app.addEventListener("click", (e) => {
-  const t = (e.target as HTMLElement).closest<HTMLElement>("[data-pick],[data-key],[data-act],[data-hard]");
+  const t = (e.target as HTMLElement).closest<HTMLElement>("[data-pick],[data-key],[data-act],[data-hard],[data-read],[data-rpick],[data-rbook]");
   if (t) CLICKS.find(([k]) => t.dataset[k] !== undefined)?.[1](t.dataset);
 });
 
@@ -261,6 +393,9 @@ const INPUTS: Record<string, (t: HTMLInputElement) => void> = {
   own: (t) => { if (state.check) { state.check.picks[Number(t.dataset.own)] = { own: t.value }; saveDraft(); refresh(); } },
   hown: (t) => { state.hardPicks[t.dataset.hown!] = { own: t.value }; refresh(); },
   reason: (t) => { if (state.check) { state.check.reason = t.value; saveDraft(); } },
+  rown: (t) => { state.read.pick = { own: t.value }; refresh(["read-save"]); },
+  rreason: (t) => { state.read.reason = t.value; },
+  rfind: (t) => { const f = state.read.find; if (f) { f.q = t.value; f.book = findRef(t.value, state.read.books)?.book ?? f.book; refresh(["pick-list"]); } },
 };
 
 app.addEventListener("input", (e) => {
@@ -277,7 +412,13 @@ app.addEventListener("submit", (e) => {
   void run(async () => { const h = await api<{ name: string }>("POST", "/api/helpers", { name, email }); await loadTeam(); await invite(h.name); });
 });
 
-const show = () => run(LOADS[page()]);
+const READ_KEYS = { close: closeRead, jump };
+document.addEventListener("keydown", (e) => {
+  const a = page() === "read" ? keyAction(e.key, (e.target as HTMLElement).id) : null;
+  if (a) READ_KEYS[a]();
+});
+
+const show = async () => { await run(LOADS[page()]); if (page() === "read") placeRead(); };
 addEventListener("hashchange", () => { state.error = undefined; state.sent = undefined; void show(); });
 
 async function start(): Promise<void> {

@@ -23,16 +23,16 @@ const PRACTICE = 5;
 const MAX_WORDING = 200;
 
 /** Book order: the canonical order, or the books a pilot is limited to. */
-const CANON = "GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO ECC SNG ISA JER LAM EZK DAN HOS JOL AMO OBA JON MIC NAH HAB ZEP HAG ZEC MAL MAT MRK LUK JHN ACT ROM 1CO 2CO GAL EPH PHP COL 1TH 2TH 1TI 2TI TIT PHM HEB JAS 1PE 2PE 1JN 2JN 3JN JUD REV".split(" ");
+const CANON = "GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO ECC SNG ISA JER LAM EZK DAN HOS JOL AMO OBA JON MIC NAM HAB ZEP HAG ZEC MAL MAT MRK LUK JHN ACT ROM 1CO 2CO GAL EPH PHP COL 1TH 2TH 1TI 2TI TIT PHM HEB JAS 1PE 2PE 1JN 2JN 3JN JUD REV".split(" ");
 export const bookOrder = (setting: string | undefined): string[] => {
   const list = (setting ?? "").split(/[\s,]+/).map((b) => b.trim().toUpperCase()).filter((b) => CANON.includes(b));
   return list.length ? list : CANON;
 };
 
-interface CardRow { id: string; book: string; run: string; kind: string; seq: number; practice: number; body: string; status: string; outcome: string | null }
+export interface CardRow { id: string; book: string; run: string; kind: string; seq: number; practice: number; body: string; status: string; outcome: string | null }
 interface AnswerRow { card_id: string; spot: string; email: string; value: string; reason: string | null; at: string; name?: string | null }
 
-const parse = (r: CardRow): Card => JSON.parse(r.body) as Card;
+export const parse = (r: CardRow): Card => JSON.parse(r.body) as Card;
 const iso = (now: number) => new Date(now).toISOString();
 const placeholders = (n: number) => Array.from({ length: n }, () => "?").join(",");
 
@@ -233,7 +233,7 @@ const ownerName = { current: "Raymond" };
 export const setOwnerName = (n: string | undefined) => { if (n) ownerName.current = n; };
 
 /** Each spot's votes in answer order, with names. A removed helper's answers no longer count; Raymond has no row. */
-async function votes(db: Db, cardId: string): Promise<Map<string, Vote[]>> {
+export async function votes(db: Db, cardId: string): Promise<Map<string, Vote[]>> {
   const rows = (await db.prepare(`SELECT a.spot, a.email, a.value, a.at, h.name FROM answers a LEFT JOIN helpers h ON h.email = a.email
     WHERE a.card_id = ? AND h.removed_at IS NULL ORDER BY a.at, a.rowid`).bind(cardId).all<AnswerRow>()).results;
   const out = new Map<string, Vote[]>();
@@ -242,22 +242,28 @@ async function votes(db: Db, cardId: string): Promise<Map<string, Vote[]>> {
 }
 
 /** The wordings a spot offers, so a matching typed one is saved as listed. */
-function listed(card: Card, key: string): Wording[] {
+export function listed(card: Card, key: string): Wording[] {
   const spots = (card.view as { spots?: { key: string; options?: { wording: Wording }[] }[] } | undefined)?.spots;
   return (spots?.find((s) => s.key === key)?.options ?? []).map((o) => o.wording);
 }
 
-/** Runs the rule over an open card and records the outcome once every spot is settled. */
+/**
+ * Runs the rule over an open card and records each spot's outcome. A card stays open while any spot is; the spots
+ * already settled are kept on it too, so reading a chapter can leave them out.
+ */
 async function settle(db: Db, cardId: string, now: number): Promise<string> {
   const row = await db.prepare("SELECT * FROM cards WHERE id = ?").bind(cardId).first<CardRow>();
   if (!row || row.status !== "open" || row.practice) return row?.status ?? "gone";
   const card = parse(row), by = await votes(db, cardId);
   const outcomes = card.spots.map((s) => decide(s.judge, by.get(s.key) ?? [], listed(card, s.key)));
   const status = cardStatus(outcomes);
-  if (status === "open") return status;
-  const record = Object.fromEntries(card.spots.map((s, i) => [s.key, outcomes[i]]));
+  const record = JSON.stringify(Object.fromEntries(card.spots.map((s, i) => [s.key, outcomes[i]])));
+  if (status === "open") {
+    await db.prepare("UPDATE cards SET outcome = ? WHERE id = ? AND status = 'open'").bind(record, cardId).run();
+    return status;
+  }
   await db.prepare("UPDATE cards SET status = ?, outcome = ?, decided_at = ? WHERE id = ? AND status = 'open'")
-    .bind(status, JSON.stringify(record), iso(now), cardId).run();
+    .bind(status, record, iso(now), cardId).run();
   return status;
 }
 

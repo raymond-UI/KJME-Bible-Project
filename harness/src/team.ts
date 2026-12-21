@@ -257,3 +257,17 @@ export const savedAs = (ok: boolean, out: string): Saved =>
 
 /** The error line from a harness command's output. */
 export const firstError = (out: string): string => out.split("\n").find((l) => l.startsWith("Error")) ?? out.split("\n")[0] ?? "";
+
+/** A book's draft text as the review site's read mode shows it: each chapter's verses as [verse number, text]. */
+export interface BookText { ch: number; verses: [number, string][] }
+interface TextVerse { ch: number; v: number; runs: { read: { t: string }[] } }
+
+export function bookText(data: { verses?: TextVerse[] }): BookText[] {
+  const out = new Map<number, BookText>();
+  for (const v of data.verses ?? []) {
+    const ch = out.get(v.ch) ?? { ch: v.ch, verses: [] };
+    ch.verses.push([v.v, v.runs.read.map((r) => r.t).join("")]);
+    out.set(v.ch, ch);
+  }
+  return [...out.values()].sort((a, b) => a.ch - b.ch);
+}
