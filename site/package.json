@@ -7,7 +7,7 @@
   "description": "kjmebible.com: the finished books of the King James Margin Edition, every change marked and explained",
   "packageManager": "bun@1.4.4",
   "scripts": {
-    "build": "rm -rf public && bun build web/index.html --outdir public --minify && bun scripts/data.ts",
+    "build": "rm -rf public && bun build web/index.html --outdir public --minify && cp web/_headers public/ && bun scripts/data.ts",
     "dev": "bun run build && npx wrangler dev",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",

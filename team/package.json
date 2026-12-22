@@ -7,7 +7,7 @@
   "description": "KJME review team: helpers answer the judge's open cards; their answers become rulings on their own",
   "packageManager": "bun@1.4.4",
   "scripts": {
-    "build": "rm -rf public && bun build web/index.html --outdir public --minify",
+    "build": "rm -rf public && bun build web/index.html --outdir public --minify && cp web/_headers public/",
     "dev": "bun run build && npx wrangler dev",
     "db:local": "npx wrangler d1 migrations apply kjme-team --local",
     "typecheck": "tsc --noEmit",
